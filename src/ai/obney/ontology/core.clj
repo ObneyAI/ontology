@@ -58,62 +58,113 @@
     (supported-entries! (:concepts request) :concept-entry "import concept entry")
     (supported-entries! (:relationships request) :relationship-entry "import relationship entry")))
 
+(defn- check-create-ontology! [_ request]
+  (request! request)
+  (supported! request :create-ontology! "create-ontology!")
+  (when (contains? request :ontology-id) (ontology-id! (:ontology-id request))))
+(defn- check-create-concept! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :create-concept! "create-concept!")
+  (when (contains? request :concept-id)
+    (errors/require! (uuid? (:concept-id request)) "Concept ID must be a UUID")))
+(defn- check-concept-command! [fields {:keys [ontology-id concept-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request fields (name fields))
+  (errors/require! (uuid? concept-id) "Concept ID must be a UUID"))
+(defn- check-update-concept! [positional request]
+  (request! request)
+  (supported! request :update-concept! "update-concept!")
+  (when (map? (:changes request))
+    (supported! (:changes request) :changes "update-concept! changes"))
+  (check-concept-command! :update-concept! positional request))
+(defn- check-create-relationship! [_ request]
+  (request! request)
+  (supported! request :create-relationship! "create-relationship!")
+  (when (contains? request :relationship-id)
+    (errors/require! (uuid? (:relationship-id request)) "Relationship ID must be a UUID"))
+  (ontology-id! (:source-ontology-id request))
+  (ontology-id! (:target-ontology-id request)))
+(defn- check-relationship-command! [fields {:keys [ontology-id relationship-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request fields (name fields))
+  (errors/require! (uuid? relationship-id) "Relationship ID must be a UUID"))
+(defn- check-register-predicate! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :register-predicate! "register-predicate!"))
+(defn- check-import! [operation {:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported-import! request operation))
+
+(def ^:private operation-checks
+  "Each batchable operation: the positional identifiers its single form takes, and the
+   validation that single form runs before dispatching."
+  {:create-ontology {:positional [] :check check-create-ontology!}
+   :create-concept {:positional [:ontology-id] :check check-create-concept!}
+   :update-concept {:positional [:ontology-id :concept-id] :check check-update-concept!}
+   :delete-concept {:positional [:ontology-id :concept-id] :check (partial check-concept-command! :delete-concept!)}
+   :rename-concept {:positional [:ontology-id :concept-id] :check (partial check-concept-command! :rename-concept!)}
+   :merge-concepts {:positional [:ontology-id :concept-id] :check (partial check-concept-command! :merge-concepts!)}
+   :create-relationship {:positional [] :check check-create-relationship!}
+   :update-relationship {:positional [:ontology-id :relationship-id]
+                         :check (partial check-relationship-command! :update-relationship!)}
+   :retract-relationship {:positional [:ontology-id :relationship-id]
+                          :check (partial check-relationship-command! :retract-relationship!)}
+   :register-predicate {:positional [:ontology-id] :check check-register-predicate!}
+   :import-contribution {:positional [:ontology-id] :check (partial check-import! :import-contribution!)}})
+
+(defn validated-command
+  "Validate [operation args] exactly as the operation's single form would, and return the
+   command name and request it sends. Throws an anomaly for an unknown operation or invalid args."
+  [operation args]
+  (let [{:keys [positional check]} (get operation-checks operation)]
+    (errors/require! (some? check) (str "Unknown operation: " (pr-str operation)))
+    (errors/require! (map? args) "Request must be a map")
+    (let [fixed (select-keys args positional)
+          request (apply dissoc args positional)]
+      (check fixed request)
+      {:command-name (operations/command-names operation)
+       :request (operations/command-request operation args)})))
+
 (defn create-ontology! [ctx request]
-  (errors/call ctx
-    #(do (request! request)
-         (supported! request :create-ontology! "create-ontology!")
-         (when (contains? request :ontology-id) (ontology-id! (:ontology-id request)))
-         (operations/create-ontology! ctx request))))
+  (errors/call ctx #(do (check-create-ontology! nil request)
+                        (operations/create-ontology! ctx request))))
 (defn create-concept! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request
-    #(do (supported! request :create-concept! "create-concept!")
-         (when (contains? request :concept-id)
-           (errors/require! (uuid? (:concept-id request)) "Concept ID must be a UUID"))
-         (operations/create-concept! ctx ontology-id request))))
-(defn- concept-command! [fields operation ctx ontology-id concept-id request]
-  (scoped-request ctx ontology-id request
-    #(do (supported! request fields (name fields))
-         (errors/require! (uuid? concept-id) "Concept ID must be a UUID")
-         (operation ctx ontology-id concept-id request))))
+  (errors/call ctx #(do (check-create-concept! {:ontology-id ontology-id} request)
+                        (operations/create-concept! ctx ontology-id request))))
 (defn update-concept! [ctx ontology-id concept-id request]
-  (errors/call ctx
-    #(do (request! request)
-         (supported! request :update-concept! "update-concept!")
-         (when (map? (:changes request))
-           (supported! (:changes request) :changes "update-concept! changes"))
-         (concept-command! :update-concept! operations/update-concept! ctx ontology-id concept-id request))))
+  (errors/call ctx #(do (check-update-concept! {:ontology-id ontology-id :concept-id concept-id} request)
+                        (operations/update-concept! ctx ontology-id concept-id request))))
 (defn delete-concept! [ctx ontology-id concept-id request]
-  (concept-command! :delete-concept! operations/delete-concept! ctx ontology-id concept-id request))
+  (errors/call ctx #(do (check-concept-command! :delete-concept! {:ontology-id ontology-id :concept-id concept-id} request)
+                        (operations/delete-concept! ctx ontology-id concept-id request))))
 (defn merge-concepts! [ctx ontology-id concept-id request]
-  (concept-command! :merge-concepts! operations/merge-concepts! ctx ontology-id concept-id request))
+  (errors/call ctx #(do (check-concept-command! :merge-concepts! {:ontology-id ontology-id :concept-id concept-id} request)
+                        (operations/merge-concepts! ctx ontology-id concept-id request))))
 (defn rename-concept! [ctx ontology-id concept-id request]
-  (concept-command! :rename-concept! operations/rename-concept! ctx ontology-id concept-id request))
+  (errors/call ctx #(do (check-concept-command! :rename-concept! {:ontology-id ontology-id :concept-id concept-id} request)
+                        (operations/rename-concept! ctx ontology-id concept-id request))))
 (defn create-relationship! [ctx request]
-  (errors/call ctx
-    #(do (request! request)
-         (supported! request :create-relationship! "create-relationship!")
-         (when (contains? request :relationship-id)
-           (errors/require! (uuid? (:relationship-id request)) "Relationship ID must be a UUID"))
-         (ontology-id! (:source-ontology-id request))
-         (ontology-id! (:target-ontology-id request))
-         (operations/create-relationship! ctx request))))
-(defn- relationship-command! [fields operation ctx ontology-id relationship-id request]
-  (scoped-request ctx ontology-id request
-    #(do (supported! request fields (name fields))
-         (errors/require! (uuid? relationship-id) "Relationship ID must be a UUID")
-         (operation ctx ontology-id relationship-id request))))
+  (errors/call ctx #(do (check-create-relationship! nil request)
+                        (operations/create-relationship! ctx request))))
 (defn update-relationship! [ctx ontology-id relationship-id request]
-  (relationship-command! :update-relationship! operations/update-relationship! ctx ontology-id relationship-id request))
+  (errors/call ctx #(do (check-relationship-command! :update-relationship!
+                                                     {:ontology-id ontology-id :relationship-id relationship-id} request)
+                        (operations/update-relationship! ctx ontology-id relationship-id request))))
 (defn retract-relationship! [ctx ontology-id relationship-id request]
-  (relationship-command! :retract-relationship! operations/retract-relationship! ctx ontology-id relationship-id request))
+  (errors/call ctx #(do (check-relationship-command! :retract-relationship!
+                                                     {:ontology-id ontology-id :relationship-id relationship-id} request)
+                        (operations/retract-relationship! ctx ontology-id relationship-id request))))
 (defn register-predicate! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request
-    #(do (supported! request :register-predicate! "register-predicate!")
-         (operations/register-predicate! ctx ontology-id request))))
+  (errors/call ctx #(do (check-register-predicate! {:ontology-id ontology-id} request)
+                        (operations/register-predicate! ctx ontology-id request))))
 (defn import-contribution! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request
-    #(do (supported-import! request :import-contribution!)
-         (operations/import-contribution! ctx ontology-id request))))
+  (errors/call ctx #(do (check-import! :import-contribution! {:ontology-id ontology-id} request)
+                        (operations/import-contribution! ctx ontology-id request))))
 (defn import-rdf! [ctx ontology-id request]
   (scoped-request ctx ontology-id request
     #(do (supported-import! request :import-rdf!)

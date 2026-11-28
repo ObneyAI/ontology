@@ -13,7 +13,32 @@
             [clojure.string :as str]
             [clojure.set :as set]))
 
-(defn- dispatch! [ctx command-name request]
+(def command-names
+  {:create-ontology :ontology/create-ontology
+   :create-concept :ontology/create-concept
+   :update-concept :ontology/update-concept
+   :delete-concept :ontology/delete-concept
+   :rename-concept :ontology/rename-concept
+   :merge-concepts :ontology/merge-concepts
+   :create-relationship :ontology/create-relationship
+   :update-relationship :ontology/update-relationship
+   :retract-relationship :ontology/retract-relationship
+   :register-predicate :ontology/register-predicate
+   :import-contribution :ontology/import-contribution})
+
+(defn command-request
+  "The request map a single operation sends its command, from its request and positional
+   identifiers (:ontology-id, :concept-id, :relationship-id) gathered in args."
+  [operation args]
+  (let [normalize (fn [request ks] (reduce (fn [r k] (cond-> r (contains? r k) (update k state/normalize-id)))
+                                           request ks))]
+    (case operation
+      :create-relationship (normalize args [:source-ontology-id :target-ontology-id])
+      (normalize args [:ontology-id]))))
+
+(defn request-anomaly
+  "The anomaly a request's envelope fields earn, if any."
+  [command-name request]
   (let [import? (= command-name :ontology/import-contribution)]
     (cond
       (and import? (contains? request :request-id))
@@ -26,50 +51,51 @@
 
       (and (contains? request :expected-revision) (not (int? (:expected-revision request))))
       {:cognitect.anomalies/category :cognitect.anomalies/incorrect
-       :cognitect.anomalies/message "Expected revision must be an integer"}
+       :cognitect.anomalies/message "Expected revision must be an integer"})))
 
-      :else
-      (let [command (assoc (dissoc request :request-id)
-                           :command/id (or (:request-id request) (random-uuid))
-                           :command/timestamp (time/now)
-                           :command/name command-name)
-            result (cp/process-command (assoc ctx :command command))]
+(defn ->command
+  "The command a request becomes: its retry key moves to the command identifier."
+  [command-name request]
+  (assoc (dissoc request :request-id)
+         :command/id (or (:request-id request) (random-uuid))
+         :command/timestamp (time/now)
+         :command/name command-name))
+
+(defn- dispatch! [ctx command-name request]
+  (or (request-anomaly command-name request)
+      (let [result (cp/process-command (assoc ctx :command (->command command-name request)))]
         (if-let [exception (::commands/exception result)]
           (throw exception)
-          (if (:cognitect.anomalies/category result) result (:command-result/data result)))))))
+          (if (:cognitect.anomalies/category result) result (:command-result/data result))))))
 
 (defn create-ontology! [ctx params]
-  (let [params (cond-> params (contains? params :ontology-id) (update :ontology-id state/normalize-id))]
-    (dispatch! ctx :ontology/create-ontology params)))
+  (dispatch! ctx :ontology/create-ontology (command-request :create-ontology params)))
 (defn create-concept! [ctx ontology-id concept]
-  (dispatch! ctx :ontology/create-concept (assoc concept :ontology-id (state/normalize-id ontology-id))))
-(defn- concept-command! [ctx command ontology-id concept-id request]
-  (dispatch! ctx command
-             (assoc request :ontology-id (state/normalize-id ontology-id) :concept-id concept-id)))
+  (dispatch! ctx :ontology/create-concept (command-request :create-concept (assoc concept :ontology-id ontology-id))))
+(defn- concept-command! [ctx operation ontology-id concept-id request]
+  (dispatch! ctx (command-names operation)
+             (command-request operation (assoc request :ontology-id ontology-id :concept-id concept-id))))
 (defn update-concept! [ctx ontology-id concept-id request]
-  (concept-command! ctx :ontology/update-concept ontology-id concept-id request))
+  (concept-command! ctx :update-concept ontology-id concept-id request))
 (defn delete-concept! [ctx ontology-id concept-id request]
-  (concept-command! ctx :ontology/delete-concept ontology-id concept-id request))
+  (concept-command! ctx :delete-concept ontology-id concept-id request))
 (defn merge-concepts! [ctx ontology-id concept-id request]
-  (concept-command! ctx :ontology/merge-concepts ontology-id concept-id request))
+  (concept-command! ctx :merge-concepts ontology-id concept-id request))
 (defn rename-concept! [ctx ontology-id concept-id request]
-  (concept-command! ctx :ontology/rename-concept ontology-id concept-id request))
+  (concept-command! ctx :rename-concept ontology-id concept-id request))
 (defn create-relationship! [ctx edge]
-  (dispatch! ctx :ontology/create-relationship
-             (-> edge (update :source-ontology-id state/normalize-id) (update :target-ontology-id state/normalize-id))))
-(defn- relationship-command! [ctx command ontology-id relationship-id request]
-  (dispatch! ctx command
-             (assoc request :ontology-id (state/normalize-id ontology-id) :relationship-id relationship-id)))
+  (dispatch! ctx :ontology/create-relationship (command-request :create-relationship edge)))
+(defn- relationship-command! [ctx operation ontology-id relationship-id request]
+  (dispatch! ctx (command-names operation)
+             (command-request operation (assoc request :ontology-id ontology-id :relationship-id relationship-id))))
 (defn update-relationship! [ctx ontology-id relationship-id request]
-  (relationship-command! ctx :ontology/update-relationship ontology-id relationship-id request))
+  (relationship-command! ctx :update-relationship ontology-id relationship-id request))
 (defn retract-relationship! [ctx ontology-id relationship-id request]
-  (relationship-command! ctx :ontology/retract-relationship ontology-id relationship-id request))
+  (relationship-command! ctx :retract-relationship ontology-id relationship-id request))
 (defn register-predicate! [ctx ontology-id request]
-  (dispatch! ctx :ontology/register-predicate
-             (assoc request :ontology-id (state/normalize-id ontology-id))))
+  (dispatch! ctx :ontology/register-predicate (command-request :register-predicate (assoc request :ontology-id ontology-id))))
 (defn import-contribution! [ctx ontology-id request]
-  (dispatch! ctx :ontology/import-contribution
-             (assoc request :ontology-id (state/normalize-id ontology-id))))
+  (dispatch! ctx :ontology/import-contribution (command-request :import-contribution (assoc request :ontology-id ontology-id))))
 
 (defn import-rdf!
   "Import the supported N-Triples subset without any model or workflow."

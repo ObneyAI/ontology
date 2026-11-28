@@ -363,15 +363,24 @@
 (defn read-events [ctx]
   (projection/authorize! ctx)
   (into [] (es/read (:event-store ctx) {:tenant-id (:tenant-id ctx) :types events})))
+(defn read-head
+  "The id of the last graph event in the tenant's history, or nil for an empty history."
+  [ctx]
+  (:event/id (first (into [] (es/read (:event-store ctx)
+                                      {:tenant-id (:tenant-id ctx) :types events :reverse? true :limit 1})))))
+(defn read-state-for
+  "Graph state connected to the given ontology IDs, with the read position it was taken at.
+   The position is read first, so the state is at least as new as the position."
+  [ctx ids]
+  (projection/authorize! ctx)
+  (let [head (read-head ctx)]
+    (assoc (connected-state ctx (set ids)) :read-head head)))
 (defn read-state [ctx]
   (trace/span :ontology.trace/load-state
     (projection/authorize! ctx)
     (if-let [command (:command ctx)]
-      (let [head (:event/id (first (into [] (es/read (:event-store ctx)
-                                                    {:tenant-id (:tenant-id ctx) :types events :reverse? true :limit 1}))))
-            ids (set (remove nil? [(or (:ontology-id command) (:source-ontology-id command))
-                                  (:target-ontology-id command)]))]
-        (assoc (connected-state ctx ids) :read-head head))
+      (read-state-for ctx (remove nil? [(or (:ontology-id command) (:source-ontology-id command))
+                                        (:target-ontology-id command)]))
       (let [ids (:ontology/ids ctx)]
         (with-policies ctx (graph-state ctx ids nil) ids nil)))))
 (defn state-at [ctx oid requested-revision]
