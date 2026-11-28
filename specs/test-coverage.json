@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "f1e7695d103df29240d3ff4b0b828bbc32381dd54304b2b1a3915f78cddbc5f2",
+  "spec_sha256": "5bb66e7e69cf8e07ba3ac5c68a9c4a4fe9e45b3c8b740bd510d5b0bb1d92912b",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1481,6 +1481,125 @@
         "ai.obney.ontology.import-options-more-test/a-merge-then-a-rename-of-the-survivor-still-redirects"
       ],
       "review": "Replace (default), keep and fail behave as specified, with every field whose incoming value (what replacing would store) differs reported with both values, also on a failed import; deleted URIs are recreated by default or skipped with the parent links and relationships naming them, and reported with the deleting event; renamed and merged URIs lead to the survivor wherever the import names them, following the survivor's later renames and merges, never a later holder of a passed URI, unless a live concept holds the URI again; a URI whose survivor was deleted counts as deleted; relationship metadata is one field; unknown option values are rejected."
+    },
+    "contract-signature.GraphContributions.declare_class": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+      ],
+      "review": "declare-class! records a class declaration and returns it; prepare accepts :declare-class."
+    },
+    "entity-fields.ClassDeclaration": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+      ],
+      "review": "A declaration reads back with its class, superclasses, disjoint classes and exactly-once restrictions."
+    },
+    "entity-optional.PredicatePolicy.domain": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "A policy reads back with or without a domain."
+    },
+    "entity-optional.PredicatePolicy.range": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "A policy reads back with or without a range."
+    },
+    "entity-relationship.Ontology.classes": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "get-ontology returns the ontology's class declarations by name."
+    },
+    "rule-success.DeclareClass": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.schema-constraints-test/a-batch-may-declare-the-schema-its-data-needs"
+      ],
+      "review": "A consistent declaration commits, alone or in a batch with its data."
+    },
+    "rule-entity-creation.DeclareClass.1": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "The created declaration carries the requested fields."
+    },
+    "rule-failure.DeclareClass.1": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "A blank class name is rejected."
+    },
+    "rule-failure.DeclareClass.2": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "A class is declared once; a second declaration conflicts."
+    },
+    "rule-failure.DeclareClass.3": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "An undeclared superclass is rejected."
+    },
+    "rule-failure.DeclareClass.4": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "An undeclared disjoint class is rejected."
+    },
+    "rule-failure.DeclareClass.5": {
+      "tests": [
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+      ],
+      "review": "A restriction naming an unregistered property, or an unknown direction, is rejected."
+    },
+    "rule-failure.DeclareClass.6": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected"
+      ],
+      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+    },
+    "rule-failure.RegisterPredicate.3": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "A refined property that is not registered is rejected."
+    },
+    "rule-failure.RegisterPredicate.4": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "An undeclared domain class is rejected."
+    },
+    "rule-failure.RegisterPredicate.5": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "An undeclared range class is rejected."
+    },
+    "prose.SchemaConstraintsCheckedOnWrite": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked",
+        "ai.obney.ontology.schema-constraints-test/relationships-respect-domain-and-range-across-refinements",
+        "ai.obney.ontology.schema-constraints-test/functional-properties-allow-one-value-across-refinements",
+        "ai.obney.ontology.schema-constraints-test/inverse-functional-properties-allow-one-subject",
+        "ai.obney.ontology.schema-constraints-test/a-batch-may-declare-the-schema-its-data-needs",
+        "ai.obney.ontology.schema-constraints-test/concurrent-writes-that-break-a-rule-together-conflict",
+        "ai.obney.ontology.schema-constraints-test/imported-schema-records-are-not-checked",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable",
+        "ai.obney.ontology.exactly-once-test/an-instance-is-created-together-with-its-required-relationship",
+        "ai.obney.ontology.exactly-once-test/a-second-or-a-missing-relationship-is-rejected",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.exactly-once-test/a-concurrent-relationship-that-breaks-a-restriction-conflicts"
+      ],
+      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once."
     }
   }
 }

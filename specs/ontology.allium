@@ -251,6 +251,32 @@ contract CustomOntologyMutation {
         -- Readers see those changes together with the host record in one commit.
         -- A stale preparation fails as a unit. Retrying preserves existing identities.
 
+    @invariant SchemaConstraintsCheckedOnWrite
+        -- An ontology declares classes and properties through its own
+        -- commands, at any time, including in one batch with the data that
+        -- needs them. A concept's class is its entity type; a class's declared
+        -- superclasses make its instances instances of those too.
+        -- A property may refine more general properties, and may declare a
+        -- domain, a range, and that it is functional or inverse-functional. A
+        -- class may declare the classes it is disjoint with, and properties its
+        -- instances hold exactly once, outgoing or incoming.
+        -- The rules hold for every writer, checked against the graph as each
+        -- append leaves it, so one batch may create an instance together with
+        -- the relationship it requires. A property's rules cover its
+        -- refinements: a functional property allows one value across all of
+        -- them, and an exactly-once restriction counts all of them.
+        -- A relationship's subject is an instance of its property's domain and
+        -- its object of its range. No concept is an instance of two disjoint
+        -- classes, and a class that would make its instances so cannot be
+        -- declared. Class and property hierarchies have no cycles.
+        -- A declaration the existing graph already breaks is rejected.
+        -- Declarations conflict with every concurrent change to their
+        -- ontology. A write that checked a functional, inverse-functional or
+        -- exactly-once rule conflicts with a concurrent change to the
+        -- relationships it counted.
+        -- Schema records carried by imports describe and export the schema;
+        -- they are not checked.
+
     @invariant HierarchyConsistency
         -- Broader and narrower are inverse views of one hierarchy. Updating
         -- parents removes obsolete inverse edges. Reject self-links and cycles.
@@ -336,6 +362,7 @@ contract GraphContributions {
     import_contribution: (ontology: Ontology, request: ContributionRequest) -> Contribution
     import_rdf: (ontology: Ontology, request: ContributionRequest, ntriples: String) -> Contribution
     register_predicate: (ontology: Ontology, policy: PredicatePolicy) -> PredicatePolicy
+    declare_class: (ontology: Ontology, declaration: ClassDeclaration) -> ClassDeclaration
 
     @invariant ContributionIdentity
         -- Idempotency is tenant and ontology scoped. Same key and same request
@@ -407,6 +434,7 @@ entity Ontology {
     created_at: Timestamp
     concepts: Concept with ontology = this
     predicate_policies: PredicatePolicy with ontology = this
+    classes: ClassDeclaration with ontology = this
 }
 
 entity Concept {
@@ -453,6 +481,19 @@ entity PredicatePolicy {
     symmetric: Boolean
     inverse: String?
     hierarchical: Boolean
+    refines: List<String>
+    domain: String?
+    range: String?
+    functional: Boolean
+    inverse_functional: Boolean
+}
+
+entity ClassDeclaration {
+    ontology: Ontology
+    name: String
+    superclasses: List<String>
+    disjoint_with: List<String>
+    exactly_once: List<Any>
 }
 
 entity RegisteredSource {
@@ -607,11 +648,30 @@ rule MergeConcepts {
 }
 
 rule RegisterPredicate {
-    when: PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical)
+    when: PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
+        refines, domain, range, functional, inverse_functional)
     requires: nonblank(predicate)
     requires: registered_policy(ontology, predicate) = null
+    requires: refines.all(general => registered_policy(ontology, general) != null)
+    requires: domain = null or declared_class(ontology, domain) != null
+    requires: range = null or declared_class(ontology, range) != null
     ensures: PredicatePolicy.created(ontology: ontology, predicate: predicate,
-        cross_ontology: cross_ontology, symmetric: symmetric, inverse: inverse, hierarchical: hierarchical)
+        cross_ontology: cross_ontology, symmetric: symmetric, inverse: inverse, hierarchical: hierarchical,
+        refines: refines, domain: domain, range: range, functional: functional,
+        inverse_functional: inverse_functional)
+    ensures: ontology.revision = ontology.revision + 1
+}
+
+rule DeclareClass {
+    when: ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once)
+    requires: nonblank(name)
+    requires: declared_class(ontology, name) = null
+    requires: superclasses.all(general => declared_class(ontology, general) != null)
+    requires: disjoint_with.all(other => declared_class(ontology, other) != null)
+    requires: restricted_properties_registered(ontology, exactly_once)
+    requires: graph_satisfies_class(ontology, name, superclasses, disjoint_with, exactly_once)
+    ensures: ClassDeclaration.created(ontology: ontology, name: name, superclasses: superclasses,
+        disjoint_with: disjoint_with, exactly_once: exactly_once)
     ensures: ontology.revision = ontology.revision + 1
 }
 
@@ -750,7 +810,9 @@ surface OntologyGraph {
         RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
         RelationshipMetadataUpdateRequested(relationship, metadata)
         RelationshipRetractionRequested(relationship)
-        PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical)
+        PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
+            refines, domain, range, functional, inverse_functional)
+        ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
         GraphExportRequested(ontology, revision)
@@ -760,6 +822,7 @@ surface OntologyGraph {
         Concept
         ConceptRelationship
         PredicatePolicy
+        ClassDeclaration
         RegisteredSource
         for contribution in Contributions where contribution.ontology.tenant_id = consumer.tenant_id:
             contribution.idempotency_key
