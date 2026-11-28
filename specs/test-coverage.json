@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "4c06c7ea27b9facbcfc8970700977d6f826ba4ee9fdeb4a80807fd901a7b41fc",
+  "spec_sha256": "ad4a79091f27162b03a4fa0e7d88fc227e3fca8572da997b9183d52600b285fa",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1289,6 +1289,33 @@
         "ai.obney.ontology.lifecycle-test/edits-update-qualified-views-history-and-retries"
       ],
       "review": "Each command returns a schema-checked result containing the qualified UUID, URI and committed revision. A retry after replay returns an equal result."
+    },
+    "prose.CallerChosenIdentifiers": {
+      "tests": [
+        "ai.obney.ontology.identity-test/caller-chosen-ontology-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/caller-chosen-concept-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default",
+        "ai.obney.ontology.identity-test/same-identifier-and-request-replays-the-original-result"
+      ],
+      "review": "Chosen ontology and concept identifiers are honoured; generation remains the default; repeating a creation with the same identifier and request returns the original result without new events or revisions."
+    },
+    "prose.UnsupportedFieldsAreRejected": {
+      "tests": [
+        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected"
+      ],
+      "review": "Every mutation and import rejects an unsupported request field as incorrect input naming the field, and records nothing."
+    },
+    "rule-failure.InitializeOntology.2": {
+      "tests": [
+        "ai.obney.ontology.identity-test/chosen-ontology-identifier-already-taken-is-a-conflict"
+      ],
+      "review": "A chosen ontology identifier that already identifies a different ontology in the tenant is a conflict; the existing ontology is unchanged."
+    },
+    "rule-failure.AddConcept.7": {
+      "tests": [
+        "ai.obney.ontology.identity-test/chosen-concept-identifier-already-taken-is-a-conflict"
+      ],
+      "review": "A chosen concept identifier already used in the ontology is a conflict; nothing is created."
     }
   }
 }

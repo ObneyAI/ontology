@@ -4,6 +4,7 @@
 external entity OntologyConsumer { tenant_id: String }
 
 value ConceptDefinition {
+    concept_id: String?
     uri: String
     label: String
     description: String
@@ -103,7 +104,19 @@ contract CustomOntologyMutation {
         -- forbidden context, missing resources or conflicting writes. Unexpected
         -- implementation exceptions retain their diagnostic information.
         -- Created entity identifiers are independent of command identifiers;
-        -- retries recover the originally generated entity identifiers.
+        -- retries recover the original entity identifiers.
+
+    @invariant CallerChosenIdentifiers
+        -- A caller may choose the identifier of an ontology it creates or of a
+        -- concept it creates; when it does not, the library generates one. A
+        -- chosen identifier that already identifies a different entity is a
+        -- conflict. Repeating a creation with the same identifier and the same
+        -- request returns the original result and records nothing new.
+
+    @invariant UnsupportedFieldsAreRejected
+        -- A request carrying a field its operation does not support is rejected
+        -- as invalid input naming that field. Nothing a caller sends is silently
+        -- ignored.
 
     @invariant ExplicitConceptLifecycle
         -- Delete removes the concept and all incident links from current views.
@@ -351,9 +364,10 @@ config {
 }
 
 rule InitializeOntology {
-    when: InitializeOntologyRequested(consumer, name, scope, description, base_uri, predicate_policies)
+    when: InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, predicate_policies)
     requires: nonblank(name)
-    let ontology_id = new_identifier()
+    requires: requested_ontology_id = null or not ontology_identifier_taken(consumer, requested_ontology_id)
+    let ontology_id = requested_ontology_id ?? new_identifier()
     ensures:
         let ontology = Ontology.created(
             tenant_id: consumer.tenant_id,
@@ -384,9 +398,10 @@ rule AddConcept {
     requires: ontology.concepts.none(concept => concept.uri = definition.uri)
     requires: definition.broader_uris = null or definition.broader_uris.all(uri => ontology.concepts.any(concept => concept.uri = uri))
     requires: hierarchy_definition_is_valid(ontology, definition)
+    requires: definition.concept_id = null or ontology.concepts.none(concept => concept.concept_id = definition.concept_id)
 
     ensures: Concept.created(
-        concept_id: new_identifier(),
+        concept_id: definition.concept_id ?? new_identifier(),
         ontology: ontology,
         uri: definition.uri,
         label: definition.label,
@@ -586,7 +601,7 @@ invariant SourceVersionsAreScoped {
 surface OntologyGraph {
     facing consumer: OntologyConsumer
     provides:
-        InitializeOntologyRequested(consumer, name, scope, description, base_uri, predicate_policies)
+        InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, predicate_policies)
         ConceptCreationRequested(ontology, definition)
         ConceptUpdateRequested(ontology, concept, changes)
         ConceptDeletionRequested(ontology, concept)
