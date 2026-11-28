@@ -131,15 +131,18 @@ contract CustomOntologyMutation {
         -- the library sets them and replaces any that a caller supplies.
 
     @invariant RelationshipLifecycle
-        -- Every relationship has an identifier, unique within its source
-        -- ontology. This includes relationships an import creates and the
-        -- hierarchy relationships that mirror a concept's parents.
+        -- Every relationship has an identifier, unique within every ontology
+        -- it connects, so either connected ontology can address it. This
+        -- includes relationships an import creates and the hierarchy
+        -- relationships that mirror a concept's parents.
         -- A caller may choose the identifier of a relationship it creates,
         -- directly or through an import entry, under the rules for concept
         -- identifiers: the same identifier and definition replay the original
         -- result, any other reuse is a conflict, and a retired identifier is
-        -- never reused. An import entry for an existing relationship under a
-        -- different identifier is a conflict.
+        -- never reused. An import entry that matches an existing relationship,
+        -- directly or through its symmetric or inverse view, is that
+        -- relationship: it keeps its identifier, and a different chosen
+        -- identifier is a conflict.
         -- Identifiers are fixed when a change is prepared and recorded with it,
         -- so replaying history reproduces them. A relationship recorded before
         -- identifiers existed receives a stable identifier derived from what
@@ -544,7 +547,7 @@ rule LinkConcepts {
     requires: policy.cross_ontology or source.ontology = target.ontology
     requires: source.outgoing.none(edge => edge.target = target and edge.predicate = predicate)
     requires: hierarchy_remains_valid(source, target, policy)
-    requires: requested_relationship_id = null or not relationship_identifier_taken(source.ontology, requested_relationship_id)
+    requires: requested_relationship_id = null or not (relationship_identifier_taken(source.ontology, requested_relationship_id) or relationship_identifier_taken(target.ontology, requested_relationship_id))
     ensures: ConceptRelationship.created(relationship_id: requested_relationship_id ?? new_identifier(),
         source: source, target: target,
         predicate: predicate, metadata: metadata, created_at: now)

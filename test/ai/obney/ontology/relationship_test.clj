@@ -215,3 +215,62 @@
           (is (= :cognitect.anomalies/incorrect (category result)))
           (is (re-find #"colour" (str (:cognitect.anomalies/message result)))))
         (is (some? (stored ctx graph "urn:a" "app:partOf" "urn:b")))))))
+
+(deftest symmetric-and-inverse-imports-resolve-to-the-existing-relationship
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          concepts [(h/concept "urn:a") (h/concept "urn:b")]
+          import! (fn [relationships]
+                    (h/ok! (o/import-contribution! ctx graph (assoc (h/request ctx graph concepts) :relationships relationships))))
+          stored-count (fn [predicates]
+                         (count (filter #(predicates (:predicate %)) (:relationships (o/export-snapshot ctx graph)))))]
+      (h/ok! (o/register-predicate! ctx graph {:predicate "app:peer" :policy {:symmetric? true}}))
+      (h/ok! (o/register-predicate! ctx graph {:predicate "app:owns" :policy {:inverse "app:owned-by"}}))
+      (h/ok! (o/register-predicate! ctx graph {:predicate "app:owned-by" :policy {:inverse "app:owns"}}))
+      (testing "a symmetric relationship imported in the other direction is the same relationship"
+        (import! [{:subject "urn:a" :predicate "app:peer" :object "urn:b"}])
+        (let [id (:relationship-id (stored ctx graph "urn:a" "app:peer" "urn:b"))]
+          (import! [{:subject "urn:b" :predicate "app:peer" :object "urn:a"}])
+          (is (= 1 (stored-count #{"app:peer"})))
+          (is (= id (:relationship-id (stored ctx graph "urn:b" "app:peer" "urn:a"))))
+          (h/ok! (o/retract-relationship! ctx graph id {}))
+          (is (nil? (stored ctx graph "urn:a" "app:peer" "urn:b")))
+          (is (nil? (stored ctx graph "urn:b" "app:peer" "urn:a")))))
+      (testing "an inverse relationship imported through its inverse predicate is the same relationship"
+        (import! [{:subject "urn:a" :predicate "app:owns" :object "urn:b"}])
+        (let [id (:relationship-id (stored ctx graph "urn:a" "app:owns" "urn:b"))]
+          (import! [{:subject "urn:b" :predicate "app:owned-by" :object "urn:a"}])
+          (is (= 1 (stored-count #{"app:owns" "app:owned-by"})))
+          (h/ok! (o/retract-relationship! ctx graph id {}))
+          (is (nil? (stored ctx graph "urn:b" "app:owned-by" "urn:a"))))))))
+
+(deftest either-connected-ontology-addresses-a-relationship
+  (h/with-context [ctx]
+    (let [a (h/graph ctx) b (h/graph ctx)]
+      (h/add! ctx a "urn:left") (h/add! ctx b "urn:right")
+      (h/ok! (o/register-predicate! ctx a {:predicate "app:link" :policy {:cross-ontology? true :symmetric? true}}))
+      (let [{:keys [relationship-id]} (h/ok! (o/create-relationship! ctx {:source-ontology-id a :source-uri "urn:left"
+                                                                         :target-ontology-id b :target-uri "urn:right"
+                                                                         :predicate "app:link"}))
+            seen-from-b (into #{} (map :relationship-id) (o/get-relationships ctx b))]
+        (is (= #{relationship-id} seen-from-b))
+        (h/ok! (o/update-relationship! ctx b relationship-id {:metadata {:via "b"}}))
+        (is (every? #(= {:via "b"} (:metadata %)) (o/get-relationships ctx a)))
+        (h/ok! (o/retract-relationship! ctx b relationship-id {}))
+        (is (empty? (o/get-relationships ctx a)))
+        (is (empty? (o/get-relationships ctx b)))))))
+
+(deftest relationship-identifier-is-unique-in-every-connected-ontology
+  (h/with-context [ctx]
+    (let [a (h/graph ctx) b (h/graph ctx)
+          wanted (random-uuid)]
+      (h/add! ctx a "urn:left") (h/add! ctx b "urn:right") (h/add! ctx b "urn:other")
+      (h/ok! (o/register-predicate! ctx a {:predicate "app:link" :policy {:cross-ontology? true}}))
+      (h/ok! (o/register-predicate! ctx b {:predicate "app:partOf" :policy {:symmetric? false}}))
+      (h/ok! (o/create-relationship! ctx {:source-ontology-id b :source-uri "urn:other" :target-ontology-id b
+                                          :target-uri "urn:right" :predicate "app:partOf" :relationship-id wanted}))
+      (is (= :cognitect.anomalies/conflict
+             (category (o/create-relationship! ctx {:source-ontology-id a :source-uri "urn:left"
+                                                    :target-ontology-id b :target-uri "urn:right"
+                                                    :predicate "app:link" :relationship-id wanted}))))
+      (is (empty? (o/get-relationships ctx a))))))

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "7d62cdcf767a1c9f6a983fda8492ffe15598f232ee880dc4deb55e8467587a1b",
+  "spec_sha256": "7bb8726c9ebd261ce9a687fb70be371f8312de7674b829059a195eb1a630fb63",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1340,7 +1340,10 @@
         "ai.obney.ontology.relationship-test/retracting-a-parent-relationship-removes-the-parent",
         "ai.obney.ontology.relationship-test/cross-ontology-retraction-advances-both-ontologies",
         "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers",
-        "ai.obney.ontology.relationship-test/merge-keeps-the-identifier-of-a-redirected-relationship"
+        "ai.obney.ontology.relationship-test/merge-keeps-the-identifier-of-a-redirected-relationship",
+        "ai.obney.ontology.relationship-test/symmetric-and-inverse-imports-resolve-to-the-existing-relationship",
+        "ai.obney.ontology.relationship-test/either-connected-ontology-addresses-a-relationship",
+        "ai.obney.ontology.relationship-test/relationship-identifier-is-unique-in-every-connected-ontology"
       ],
       "review": "Direct, hierarchy and imported relationships carry identifiers that are stable across reads and replay. Chosen relationship identifiers follow the concept rules, including imports. Metadata update replaces metadata; retraction removes and retires, and removes a mirrored parent. Each advances every affected ontology once and replays on retry. Rename keeps identifiers; merge keeps redirected ones and retires dropped collisions; delete retires incident ones. Uniqueness per source, predicate and target holds."
     },
@@ -1364,9 +1367,10 @@
       "tests": [
         "ai.obney.ontology.relationship-test/chosen-relationship-identifier-already-taken-is-a-conflict",
         "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
-        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers"
+        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/relationship-identifier-is-unique-in-every-connected-ontology"
       ],
-      "review": "A chosen relationship identifier already used in the source ontology, live or retired, is a conflict."
+      "review": "A chosen relationship identifier already used in either connected ontology, live or retired, is a conflict."
     },
     "rule-success.UpdateRelationshipMetadata": {
       "tests": [
