@@ -143,13 +143,48 @@
   "Remember the definition a caller-chosen identifier was created from, with its result."
   [state key e]
   (cond-> state
-    (:definition-hash e) (assoc-in [:definitions key] {:hash (:definition-hash e) :result (:result e)})))
+    (:definition-hash e) (assoc-in [:definitions key] {:hash (:definition-hash e) :result (:result e)
+                                                      :request [(streams/request-ontology-id e) (:request-id e)]})))
 
 (defn- affected-ontologies [event]
   (or (some-> (:affected-ontology-ids event) set)
       (set (keep event [:ontology-id :source-ontology-id :target-ontology-id]))))
 
-(defn apply-event [state event]
+(def marker-type
+  "Grain writes one of these after the events of every append, listing their identifiers."
+  :grain/tx)
+(def marker-events #{marker-type})
+
+(defn- marker-ids [marker] (:event-ids (merge marker (:body marker))))
+
+(defn- note-pending
+  "Remember an event of the append in progress. Revisions advance when the append's marker
+   arrives, because an ontology's revision counts appends, not events."
+  [state event e affected]
+  (update state :pending
+          (fn [pending]
+            (cond-> (-> pending
+                        (update :ids (fnil conj #{}) (:event/id event))
+                        (update :ontologies (fnil into #{}) affected))
+              (:request-id e) (update-in [:requests [(streams/request-ontology-id e) (:request-id e)]]
+                                         (fnil into #{}) affected)))))
+
+(defn- settle
+  "Advance each ontology the append just ended changed, once, in commit order. Returns the
+   state with the pending append cleared, or unchanged when the marker closes an append
+   this state saw none of."
+  [state marker advance]
+  (let [{:keys [ids ontologies requests] :as pending} (:pending state)]
+    (if (and pending (some #(contains? ids %) (marker-ids marker)))
+      (-> (reduce #(advance %1 %2 marker) state ontologies)
+          (dissoc :pending)
+          (assoc ::settled requests))
+      state)))
+
+(defn- advance-revision [state oid _marker]
+  (update-in state [:revisions oid] (fnil inc 0)))
+
+(defn- apply-graph-event [state event]
   (trace/span :ontology.trace/apply-event
     (let [e (merge event (:body event))
           oid (:ontology-id e)
@@ -225,15 +260,19 @@
             state)
           affected (affected-ontologies e)]
       (if (contains? events (:event/type event))
-        (cond-> (reduce #(update-in %1 [:revisions %2] (fnil inc 0))
-                        (update result :event-count (fnil inc 0)) affected)
+        (cond-> (note-pending (update result :event-count (fnil inc 0)) event e affected)
           (:request-id e)
           (assoc-in [:requests [(streams/request-ontology-id e) (:request-id e)]]
                     {:request-hash (:request-hash e) :result (:result e)}))
         result))))
 
+(defn apply-event [state event]
+  (if (= marker-type (:event/type event))
+    (dissoc (settle (or state {}) event advance-revision) ::settled)
+    (apply-graph-event state event)))
+
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
-                 :definitions :retired-ids :retired-relationship-ids])
+                 :definitions :retired-ids :retired-relationship-ids :pending])
 (def policy-events #{:ontology/ontology-created :ontology/predicate-registered})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))
@@ -243,19 +282,29 @@
   {:events events :version 1}
   [s e] (select-keys (apply-event (indexes/ensure-indexed (or s {})) e) graph-keys))
 
+(defn- advance-metadata [state oid marker]
+  (let [revision (inc (get-in state [:revisions oid] 0))]
+    (-> state
+        (assoc-in [:revisions oid] revision)
+        (assoc-in [:revision-events oid revision] (:event/id marker)))))
+
 (defn- metadata-event [s event]
   (let [e (event-data event) oid (:ontology-id e)
-        affected (affected-ontologies e)
-        s (case (:event/type e)
-            :ontology/ontology-created (assoc-in s [:ontologies oid]
-                                         (assoc (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
-                                                :predicate-policies (merge default-predicates (:predicate-policies e))))
-            :ontology/predicate-registered (assoc-in s [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
-            s)]
-    (reduce (fn [s id]
-              (let [revision (inc (get-in s [:revisions id] 0))]
-                (-> s (assoc-in [:revisions id] revision)
-                    (assoc-in [:revision-events id revision] (:event/id e))))) s affected)))
+        affected (affected-ontologies e)]
+    (if (= marker-type (:event/type e))
+      (let [settled (settle s e advance-metadata)]
+        (-> (reduce (fn [state [request-key oids]]
+                      (assoc-in state [:request-revisions request-key] (select-keys (:revisions state) oids)))
+                    settled (::settled settled))
+            (dissoc ::settled)))
+      (let [s (case (:event/type e)
+                :ontology/ontology-created (assoc-in s [:ontologies oid]
+                                             (assoc (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
+                                                    :predicate-policies (merge default-predicates (:predicate-policies e))))
+                :ontology/predicate-registered (assoc-in s [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
+                s)]
+        (cond-> s
+          (contains? events (:event/type e)) (note-pending event e affected))))))
 (defreadmodel :ontology.graph metadata {:events events :version 1}
   [s e] (metadata-event s e))
 (defreadmodel :ontology.graph policies {:events policy-events :version 1}
@@ -319,8 +368,20 @@
            % (assoc :tags #{[tag %]})
            as-of (assoc :as-of as-of))
         (if (nil? ids) [nil] (sort ids))))
+(defn- with-markers
+  "Revisions count appends, so projections that report them also read the markers that end each
+   append. The marker query comes first: the in-memory store runs a batch's queries one after
+   another, so a marker read before the events means its append's events are read too, and an
+   append seen only partly stays pending until its marker arrives."
+  [queries as-of]
+  (into [(cond-> {:types marker-events} as-of (assoc :as-of as-of))] queries))
 (defn metadata-state [ctx oid]
-  (projection/project ctx :ontology.graph/metadata (queries events (when oid #{oid}) :ontology nil)))
+  (projection/project ctx :ontology.graph/metadata
+                      (with-markers (queries events (when oid #{oid}) :ontology nil) nil)))
+(defn request-revision
+  "The revision an ontology reached with the append that recorded a request, read from the log."
+  [ctx request-ontology-id request-id oid]
+  (get-in (metadata-state ctx oid) [:request-revisions [request-ontology-id request-id] oid]))
 (defn history-state [ctx oid]
   (projection/project ctx :ontology.graph/history (queries history-events #{oid} :ontology nil)))
 (defn read-request [ctx oid request-id]
@@ -352,7 +413,7 @@
     (projection/project ctx :ontology.graph/relationships
                         [{:types events :tags #{[:ontology-relationships oid]}}]) #{oid} nil))
 (defn- graph-state [ctx ids as-of]
-  (projection/project ctx :ontology.graph/state (queries events ids :ontology as-of)))
+  (projection/project ctx :ontology.graph/state (with-markers (queries events ids :ontology as-of) as-of)))
 (defn- connected-state [ctx initial]
   (loop [ids initial]
     (let [s (graph-state ctx ids nil)

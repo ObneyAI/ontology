@@ -84,6 +84,12 @@
    With prior, an earlier prepared result, the operations see the earlier events and the
    result carries the events and results of both, under one guard covering both.
    A guard prepared against an empty history has no :after and covers all history.
+   The guard conflicts only with concurrent changes that overlap what the batch read
+   or changed; predicate registration, schema changes, imports that resolve by label
+   or similarity, and operations pinned to an :expected-revision keep a guard over the
+   whole ontology.
+   Results carry no :revision: an ontology's revision counts appends, and the host's
+   append has not happened yet. Read the revision of the append from the log afterwards.
    The host must append the events AND honor the guard in the same append."
   ([ctx operations] (prepare ctx operations nil))
   ([ctx operations prior] (prepare/prepare ctx operations prior)))

@@ -75,7 +75,7 @@
   (on-each-backend [ctx]
     (let [graph (h/graph ctx)
           prepared (grain/prepare ctx [(concept-op graph "urn:a") (concept-op graph "urn:b")])]
-      (h/add! ctx graph "urn:concurrent")
+      (h/ok! (o/register-predicate! ctx graph {:predicate "app:concurrent" :policy {:symmetric? true}}))
       (is (= :cognitect.anomalies/conflict
              (category (commit! ctx (:command-result/events prepared) (:command-result/cas prepared)))))
       (is (nil? (o/get-concept-by-uri ctx graph "urn:a")))
@@ -96,7 +96,7 @@
             :none nil
             :unrelated (do (h/add! ctx elsewhere "urn:elsewhere")
                            (commit! ctx [(host-event other-target)] nil))
-            :lib-overlap (h/add! ctx graph "urn:overlap")
+            :lib-overlap (h/ok! (o/register-predicate! ctx graph {:predicate "app:overlap" :policy {:symmetric? true}}))
             :host-overlap (commit! ctx [(host-event target)] nil)
             :third-overlap (commit! ctx [(host-event third-target)] nil))
           (let [result (commit! ctx (conj (vec (:command-result/events prepared)) (host-event target)) merged)]

@@ -3,6 +3,7 @@
    Derived from FootprintConflicts and OneRevisionPerAppend."
   (:require [clojure.test :refer [deftest is testing]]
             [ai.obney.grain.event-store-v3.interface :as es]
+            [ai.obney.grain.event-store-v3.interface.protocol :as event-protocol]
             ai.obney.grain.event-store-sqlite-v3.interface
             [ai.obney.ontology.grain :as grain]
             [ai.obney.ontology.interface :as o]
@@ -90,6 +91,20 @@
       (is (= :cognitect.anomalies/conflict (category (commit! ctx y-under-x))))
       (is (empty? (:broader (o/get-concept-by-uri ctx graph "urn:y")))))))
 
+(deftest a-concurrent-cycle-through-a-visited-ancestor-is-caught
+  (on-each-backend [ctx]
+    (let [graph (h/graph ctx)
+          x (h/add! ctx graph "urn:x")
+          y (h/add! ctx graph "urn:y")
+          z (h/add! ctx graph "urn:z")]
+      (h/ok! (o/update-concept! ctx graph (:concept-id y) {:changes {:broader ["urn:z"]}}))
+      (let [x-under-y (grain/prepare ctx [(update-op graph x {:broader ["urn:y"]})])
+            z-under-x (grain/prepare ctx [(update-op graph z {:broader ["urn:x"]})])]
+        (is (committed? ctx z-under-x))
+        (is (= :cognitect.anomalies/conflict (category (commit! ctx x-under-y)))
+            "the write validated y's ancestor z, which changed concurrently")
+        (is (empty? (:broader (o/get-concept-by-uri ctx graph "urn:x"))) "the rejected write left x without parents")))))
+
 (deftest whole-ontology-guards-remain-where-required
   (on-each-backend [ctx]
     (let [graph (h/graph ctx)]
@@ -161,3 +176,36 @@
         (is (= (:revision original)
                (:revision (h/ok! (o/create-concept! ctx graph (assoc (h/concept "urn:retried") :request-id request-id)))))
             "a retry reads the revision of its original append")))))
+
+(defn- skewed
+  "A store whose batch reads answer their queries one after another, with an append landing
+   between the first query and the rest, as the in-memory store allows."
+  [ctx inject!]
+  (let [store (:event-store ctx) armed (atom false)]
+    [(assoc ctx :event-store
+            (reify event-protocol/EventStore
+              (start [this] this) (stop [this] this)
+              (tenants [_] (es/tenants store))
+              (append [_ args] (es/append store args))
+              (read [_ query]
+                (if (and (vector? query) @armed)
+                  (let [[first-query & more] query
+                        head (into [] (es/read store first-query))]
+                    (reset! armed false)
+                    (inject!)
+                    (sort-by :event/id (into head (mapcat #(into [] (es/read store %))) more)))
+                  (es/read store query)))))
+     armed]))
+
+(deftest a-read-that-races-an-append-never-loses-its-revision
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          start (o/get-revision ctx graph)
+          [racing armed] (skewed ctx #(do (h/add! ctx graph "urn:raced-1") (h/add! ctx graph "urn:raced-2")))]
+      (is (= start (o/get-revision racing graph)) "primes the cached projection")
+      (reset! armed true)
+      (is (<= start (o/get-revision racing graph) (+ start 2)) "a read sees whole appends only")
+      (h/add! ctx graph "urn:after")
+      (is (= (+ start 3) (o/get-revision racing graph)) "each append is counted once, whichever read saw it first")
+      (is (= #{"urn:raced-1" "urn:raced-2" "urn:after"}
+             (into #{} (map :uri) (:concepts (o/export-snapshot racing graph (+ start 3)))))))))

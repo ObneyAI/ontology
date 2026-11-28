@@ -77,8 +77,8 @@
       (h/add! ctx oid "urn:later")
       (reset! reads [])
       (is (= result (o/import-contribution! ctx oid input)))
-      (is (= 1 (count (consumed reads))))
-      (is (every? #(= #{(streams/request-tag oid (:contribution-id input))} (:tags %)) (query-maps reads)))
+      (is (= 1 (count (filter #(= :ontology/contribution-imported (:event/type %)) (consumed reads)))))
+      (is (some #(= #{(streams/request-tag oid (:contribution-id input))} (:tags %)) (query-maps reads)))
       (is (= "urn:added" (:uri (o/get-concept-by-uri ctx oid "urn:added")))))))
 
 (deftest request-streams-isolate-ontology-and-tenant-on-both-stores

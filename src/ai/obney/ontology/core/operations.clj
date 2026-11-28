@@ -61,12 +61,26 @@
          :command/timestamp (time/now)
          :command/name command-name))
 
+(defn- with-revision
+  "Report the revision the request's own append reached, read from the log. Writers never
+   stamp revisions: concurrent writes and retries each read the revision of the append
+   that recorded them."
+  [ctx command-name command result]
+  (let [{:keys [oid request-id]} (commands/operation-plan command-name command)
+        [request-ontology request] (or (::commands/original-request (meta result)) [oid request-id])
+        revision (when (:ontology-id result)
+                   (state/request-revision ctx request-ontology request (:ontology-id result)))]
+    (cond-> (dissoc result :revision) revision (assoc :revision revision))))
+
 (defn- dispatch! [ctx command-name request]
   (or (request-anomaly command-name request)
-      (let [result (cp/process-command (assoc ctx :command (->command command-name request)))]
+      (let [command (->command command-name request)
+            result (cp/process-command (assoc ctx :command command))]
         (if-let [exception (::commands/exception result)]
           (throw exception)
-          (if (:cognitect.anomalies/category result) result (:command-result/data result))))))
+          (if (:cognitect.anomalies/category result)
+            result
+            (with-revision ctx command-name command (:command-result/data result)))))))
 
 (defn create-ontology! [ctx params]
   (dispatch! ctx :ontology/create-ontology (command-request :create-ontology params)))
@@ -145,9 +159,15 @@
   (commands/require-ontology! (state/metadata-state ctx oid) oid)
   (state/history-state ctx oid))
 (defn get-contributions [ctx oid]
-  (let [oid (state/normalize-id oid)]
-    (->> (:contributions (require-history ctx oid))
-         (keep (fn [[[id _] c]] (when (= id oid) c)))
+  (let [oid (state/normalize-id oid)
+        history (require-history ctx oid)
+        revisions (:request-revisions (state/metadata-state ctx oid))]
+    (->> (:contributions history)
+         (keep (fn [[[id _] c]]
+                 (when (= id oid)
+                   (let [revision (get-in revisions [[oid (:contribution-id c)] oid])]
+                     (cond-> (update c :result dissoc :revision)
+                       revision (assoc-in [:result :revision] revision))))))
          (sort-by (juxt :recorded-at (comp str :contribution-id)))
          (mapv #(select-keys % [:contribution-id :ontology-id :source :input
                                :canonical-map :resolution :result :recorded-at])))))
