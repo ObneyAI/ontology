@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "ad4a79091f27162b03a4fa0e7d88fc227e3fca8572da997b9183d52600b285fa",
+  "spec_sha256": "5e6590e6787dc3d11cc21961ec67516fbb60ea5457ee69af554ed92bd7e2eb51",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1295,15 +1295,22 @@
         "ai.obney.ontology.identity-test/caller-chosen-ontology-identifier-is-honoured",
         "ai.obney.ontology.identity-test/caller-chosen-concept-identifier-is-honoured",
         "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default",
-        "ai.obney.ontology.identity-test/same-identifier-and-request-replays-the-original-result"
+        "ai.obney.ontology.identity-test/same-identifier-and-request-replays-the-original-result",
+        "ai.obney.ontology.identity-test/same-identifier-and-definition-under-a-new-request-replays",
+        "ai.obney.ontology.identity-test/chosen-identifier-is-never-a-request-identifier",
+        "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused",
+        "ai.obney.ontology.identity-test/concept-identifiers-are-unique-within-their-ontology",
+        "ai.obney.ontology.identity-test/import-honours-a-chosen-concept-identifier",
+        "ai.obney.ontology.identity-test/import-entry-with-a-conflicting-identifier-is-a-conflict"
       ],
-      "review": "Chosen ontology and concept identifiers are honoured; generation remains the default; repeating a creation with the same identifier and request returns the original result without new events or revisions."
+      "review": "Chosen ontology and concept identifiers are honoured, including by imports; generation stays the default. A chosen identifier is never a request identifier. The same identifier and definition replays under any request identifier; deleted and merged-away identifiers are never reused; concept identifiers are unique within their ontology; an import entry that conflicts with an existing identity is a conflict."
     },
     "prose.UnsupportedFieldsAreRejected": {
       "tests": [
-        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected"
+        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected",
+        "ai.obney.ontology.mutation-test/payload-cannot-change-the-invoked-operation"
       ],
-      "review": "Every mutation and import rejects an unsupported request field as incorrect input naming the field, and records nothing."
+      "review": "Every mutation and import, including nested import entries and RDF import, rejects an unsupported field as incorrect input naming it and records nothing. Command-namespace fields are reserved and replaced by the library."
     },
     "rule-failure.InitializeOntology.2": {
       "tests": [
@@ -1313,9 +1320,10 @@
     },
     "rule-failure.AddConcept.7": {
       "tests": [
-        "ai.obney.ontology.identity-test/chosen-concept-identifier-already-taken-is-a-conflict"
+        "ai.obney.ontology.identity-test/chosen-concept-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused"
       ],
-      "review": "A chosen concept identifier already used in the ontology is a conflict; nothing is created."
+      "review": "A chosen concept identifier already used in the ontology, by a live, deleted or merged-away concept, is a conflict; nothing is created."
     }
   }
 }

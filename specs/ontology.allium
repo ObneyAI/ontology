@@ -107,16 +107,26 @@ contract CustomOntologyMutation {
         -- retries recover the original entity identifiers.
 
     @invariant CallerChosenIdentifiers
-        -- A caller may choose the identifier of an ontology it creates or of a
-        -- concept it creates; when it does not, the library generates one. A
-        -- chosen identifier that already identifies a different entity is a
-        -- conflict. Repeating a creation with the same identifier and the same
-        -- request returns the original result and records nothing new.
+        -- A caller may choose the identifier of an ontology it creates, unique
+        -- within its tenant, or of a concept it creates, unique within its
+        -- ontology. This includes a concept that an import creates. When the
+        -- caller chooses none, the library generates one.
+        -- A chosen identifier is entity identity, never request identity:
+        -- retries are matched by request identifier alone.
+        -- A creation whose chosen identifier names a live entity that was
+        -- created from the same definition returns the original result and
+        -- records nothing new. Any other reuse of an identifier is a conflict,
+        -- including the identifier of a deleted or merged-away concept.
+        -- An import entry that resolves to an existing concept with a different
+        -- identifier is a conflict.
 
     @invariant UnsupportedFieldsAreRejected
         -- A request carrying a field its operation does not support is rejected
-        -- as invalid input naming that field. Nothing a caller sends is silently
-        -- ignored.
+        -- as invalid input naming that field, and records nothing. Nested import
+        -- entries are checked the same way: a concept entry accepts the fields of
+        -- a concept creation. Opaque caller data belongs in attributes.
+        -- Fields in the command namespace are reserved for the command envelope:
+        -- the library sets them and replaces any that a caller supplies.
 
     @invariant ExplicitConceptLifecycle
         -- Delete removes the concept and all incident links from current views.
@@ -398,7 +408,7 @@ rule AddConcept {
     requires: ontology.concepts.none(concept => concept.uri = definition.uri)
     requires: definition.broader_uris = null or definition.broader_uris.all(uri => ontology.concepts.any(concept => concept.uri = uri))
     requires: hierarchy_definition_is_valid(ontology, definition)
-    requires: definition.concept_id = null or ontology.concepts.none(concept => concept.concept_id = definition.concept_id)
+    requires: definition.concept_id = null or not concept_identifier_taken(ontology, definition.concept_id)
 
     ensures: Concept.created(
         concept_id: definition.concept_id ?? new_identifier(),

@@ -59,28 +59,116 @@
       (is (= revision (o/get-revision ctx wanted)))
       (is (= events (count (h/graph-events ctx)))))))
 
+(defn- names-field? [result field]
+  (and (= :cognitect.anomalies/incorrect (category result))
+       (boolean (re-find (re-pattern (name field)) (str (:cognitect.anomalies/message result))))))
+
+(deftest chosen-identifier-is-never-a-request-identifier
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          shared (random-uuid)]
+      (h/ok! (o/create-concept! ctx graph (assoc (h/concept "urn:first") :request-id shared)))
+      (let [result (o/create-concept! ctx graph (assoc (h/concept "urn:second") :concept-id shared))]
+        (is (= shared (:concept-id (h/ok! result))))
+        (is (= "urn:second" (:uri (o/get-concept ctx graph shared))))))))
+
+(deftest same-identifier-and-definition-under-a-new-request-replays
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          wanted (random-uuid)
+          definition (assoc (h/concept "urn:replayed") :concept-id wanted)
+          first-result (h/ok! (o/create-concept! ctx graph (assoc definition :request-id (random-uuid))))
+          events (count (h/graph-events ctx))
+          second-result (h/ok! (o/create-concept! ctx graph (assoc definition :request-id (random-uuid))))]
+      (is (= first-result second-result))
+      (is (= events (count (h/graph-events ctx)))))))
+
+(deftest identifier-of-a-deleted-or-merged-concept-is-not-reused
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          deleted (random-uuid)
+          merged (random-uuid)
+          survivor (h/add! ctx graph "urn:survivor")]
+      (h/ok! (o/create-concept! ctx graph (assoc (h/concept "urn:deleted") :concept-id deleted)))
+      (h/ok! (o/delete-concept! ctx graph deleted {}))
+      (testing "re-creating with a deleted concept's identifier is a conflict, never a false success"
+        (is (= :cognitect.anomalies/conflict
+               (category (o/create-concept! ctx graph (assoc (h/concept "urn:deleted") :concept-id deleted)))))
+        (is (nil? (o/get-concept-by-uri ctx graph "urn:deleted"))))
+      (h/ok! (o/create-concept! ctx graph (assoc (h/concept "urn:merged") :concept-id merged)))
+      (h/ok! (o/merge-concepts! ctx graph merged {:target-concept-id (:concept-id survivor)}))
+      (testing "re-creating with a merged-away concept's identifier is a conflict"
+        (is (= :cognitect.anomalies/conflict
+               (category (o/create-concept! ctx graph (assoc (h/concept "urn:fresh") :concept-id merged)))))
+        (is (nil? (o/get-concept-by-uri ctx graph "urn:fresh")))))))
+
+(deftest concept-identifiers-are-unique-within-their-ontology
+  (h/with-context [ctx]
+    (let [first-graph (h/graph ctx)
+          second-graph (h/graph ctx)
+          wanted (random-uuid)]
+      (h/ok! (o/create-concept! ctx first-graph (assoc (h/concept "urn:shared") :concept-id wanted)))
+      (h/ok! (o/create-concept! ctx second-graph (assoc (h/concept "urn:shared") :concept-id wanted)))
+      (is (= wanted (:concept-id (o/get-concept-by-uri ctx second-graph "urn:shared")))))))
+
+(deftest import-honours-a-chosen-concept-identifier
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          wanted (random-uuid)]
+      (h/ok! (o/import-contribution! ctx graph (h/request ctx graph [(assoc (h/concept "urn:imported") :concept-id wanted)])))
+      (is (= wanted (:concept-id (o/get-concept-by-uri ctx graph "urn:imported")))))))
+
+(deftest import-entry-with-a-conflicting-identifier-is-a-conflict
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          existing (h/add! ctx graph "urn:existing")
+          before (count (h/graph-events ctx))]
+      (testing "an entry that resolves to a concept with a different identifier"
+        (is (= :cognitect.anomalies/conflict
+               (category (o/import-contribution! ctx graph
+                           (h/request ctx graph [(assoc (h/concept "urn:existing") :concept-id (random-uuid))]))))))
+      (testing "an entry whose identifier already names a different concept"
+        (is (= :cognitect.anomalies/conflict
+               (category (o/import-contribution! ctx graph
+                           (h/request ctx graph [(assoc (h/concept "urn:new") :concept-id (:concept-id existing))]))))))
+      (is (= before (count (h/graph-events ctx))))
+      (is (nil? (o/get-concept-by-uri ctx graph "urn:new"))))))
+
 (deftest unsupported-fields-are-rejected
   (h/with-context [ctx]
     (let [graph (h/graph ctx)
           concept (h/add! ctx graph "urn:a")
           _ (h/add! ctx graph "urn:b")
           before (count (h/graph-events ctx))]
-      (testing "create-ontology! names the unsupported field"
-        (let [result (o/create-ontology! ctx {:name "X" :colour "red"})]
-          (is (= :cognitect.anomalies/incorrect (category result)))
-          (is (re-find #"colour" (str (:cognitect.anomalies/message result))))))
+      (testing "create-ontology!"
+        (is (names-field? (o/create-ontology! ctx {:name "X" :colour "red"}) :colour)))
       (testing "create-concept!"
-        (is (= :cognitect.anomalies/incorrect
-               (category (o/create-concept! ctx graph (assoc (h/concept "urn:c") :colour "red"))))))
-      (testing "update-concept! changes"
-        (is (= :cognitect.anomalies/incorrect
-               (category (o/update-concept! ctx graph (:concept-id concept) {:changes {:colour "red"}})))))
+        (is (names-field? (o/create-concept! ctx graph (assoc (h/concept "urn:c") :colour "red")) :colour)))
+      (testing "update-concept! request"
+        (is (names-field? (o/update-concept! ctx graph (:concept-id concept) {:changes {:label "New"} :colour "red"}) :colour)))
+      (testing "update-concept! changes, alongside a real change"
+        (is (names-field? (o/update-concept! ctx graph (:concept-id concept) {:changes {:label "New" :colour "red"}}) :colour))
+        (is (= "urn:a" (:label (o/get-concept-by-uri ctx graph "urn:a")))))
       (testing "create-relationship!"
-        (is (= :cognitect.anomalies/incorrect
-               (category (o/create-relationship! ctx {:source-ontology-id graph :source-uri "urn:a"
-                                                      :target-ontology-id graph :target-uri "urn:b"
-                                                      :predicate "skos:related" :colour "red"})))))
-      (testing "import-contribution!"
-        (is (= :cognitect.anomalies/incorrect
-               (category (o/import-contribution! ctx graph (assoc (h/request ctx graph [(h/concept "urn:d")]) :colour "red"))))))
+        (is (names-field? (o/create-relationship! ctx {:source-ontology-id graph :source-uri "urn:a"
+                                                       :target-ontology-id graph :target-uri "urn:b"
+                                                       :predicate "skos:related" :colour "red"})
+                          :colour)))
+      (testing "import-contribution! request"
+        (is (names-field? (o/import-contribution! ctx graph (assoc (h/request ctx graph [(h/concept "urn:d")]) :colour "red"))
+                          :colour)))
+      (testing "import-contribution! concept entry"
+        (is (names-field? (o/import-contribution! ctx graph (h/request ctx graph [(assoc (h/concept "urn:e") :colour "red")]))
+                          :colour)))
+      (testing "import-contribution! relationship entry"
+        (is (names-field? (o/import-contribution! ctx graph
+                            (assoc (h/request ctx graph [(h/concept "urn:f") (h/concept "urn:g")])
+                                   :relationships [{:subject "urn:f" :predicate "skos:related" :object "urn:g" :colour "red"}]))
+                          :colour)))
+      (testing "import-rdf!"
+        (is (names-field? (o/import-rdf! ctx graph {:contribution-id (random-uuid) :expected-revision (o/get-revision ctx graph)
+                                                    :source {:source-id (random-uuid) :content-hash "rdf"}
+                                                    :content "<urn:h> <http://www.w3.org/2000/01/rdf-schema#label> \"H\" .\n"
+                                                    :colour "red"})
+                          :colour)))
       (is (= before (count (h/graph-events ctx))) "a rejected request records nothing"))))
