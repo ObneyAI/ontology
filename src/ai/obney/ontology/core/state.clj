@@ -88,6 +88,23 @@
                      (when new-uri [source new-uri])
                      [source target]))) mappings))
 
+(defn- retired-ids
+  "Concept identifiers a lifecycle event removes for good: removed concepts whose
+   identifier no upsert carries forward (a rename keeps its identifier)."
+  [state oid changes]
+  (let [carried (into #{} (keep :concept-id) (vals (get-in changes [:concepts :upserts])))]
+    (into #{}
+          (keep (fn [key]
+                  (let [id (get-in state [:concepts key :concept-id])]
+                    (when (and id (not (carried id))) [oid id]))))
+          (get-in changes [:concepts :removals]))))
+
+(defn- record-definition
+  "Remember the definition a caller-chosen identifier was created from, with its result."
+  [state key e]
+  (cond-> state
+    (:definition-hash e) (assoc-in [:definitions key] {:hash (:definition-hash e) :result (:result e)})))
+
 (defn- affected-ontologies [event]
   (or (some-> (:affected-ontology-ids event) set)
       (set (keep event [:ontology-id :source-ontology-id :target-ontology-id]))))
@@ -100,9 +117,11 @@
           result
           (case (:event/type event)
             :ontology/ontology-created
-            (assoc-in state [:ontologies oid]
-                      (-> (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
-                          (assoc :predicate-policies (merge default-predicates (:predicate-policies e)))))
+            (-> state
+                (assoc-in [:ontologies oid]
+                          (-> (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
+                              (assoc :predicate-policies (merge default-predicates (:predicate-policies e)))))
+                (record-definition oid e))
 
             :ontology/predicate-registered
             (indexes/reindex-policy
@@ -110,10 +129,11 @@
               oid (:predicate e) (get-in state [:ontologies oid :predicate-policies (:predicate e)]))
 
             :ontology/concept-created
-            (put-concept state oid
-                         (-> (select-keys e [:uri :label :description :scope :broader :indicators
-                                             :provenance :attributes :embedding :embedding-model :created-at :entity-type :alt-labels])
-                             (assoc :concept-id (:concept-id e))))
+            (-> (put-concept state oid
+                             (-> (select-keys e [:uri :label :description :scope :broader :indicators
+                                                 :provenance :attributes :embedding :embedding-model :created-at :entity-type :alt-labels])
+                                 (assoc :concept-id (:concept-id e))))
+                (record-definition [oid (:concept-id e)] e))
 
             :ontology/concept-updated
             (if-let [uri (or (:uri e)
@@ -127,7 +147,8 @@
                                            :target-uri :predicate :metadata :relationship-id :created-at]))
 
             (:ontology/concept-deleted :ontology/concept-renamed :ontology/concepts-merged)
-            (cond-> (delta/apply-changes state oid (:changes e))
+            (cond-> (-> (delta/apply-changes state oid (:changes e))
+                        (update :retired-ids (fnil into #{}) (retired-ids state oid (:changes e))))
               (get-in state [:mappings oid])
               (update-in [:mappings oid] redirect-mappings (:old-uri e) (:new-uri e)))
 
@@ -152,7 +173,8 @@
                     {:request-hash (:request-hash e) :result (:result e)}))
         result))))
 
-(def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples])
+(def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
+                 :definitions :retired-ids])
 (def policy-events #{:ontology/ontology-created :ontology/predicate-registered})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))

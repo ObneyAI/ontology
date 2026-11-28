@@ -9,11 +9,24 @@
     Ontology IDs accept UUIDs or nonblank strings. UUID strings are parsed;
     other strings normalize deterministically to UUIDs.
     Concept IDs are UUIDs. URIs are domain identifiers.
+    A caller may choose the ID of an ontology (:ontology-id) or concept
+    (:concept-id) it creates; otherwise the library generates one.
 
   Command options
     :request-id         Optional UUID for manual mutation retries.
     :expected-revision  Optional integer precondition on the graph revision.
     :contribution-id    Required import retry key, instead of :request-id.
+
+    A chosen :ontology-id or :concept-id is entity identity, never a retry
+    key; retries are matched by :request-id alone. Repeating a creation whose
+    chosen ID names a live entity created from the same definition (the
+    request without :request-id and :expected-revision) returns the original
+    result and records nothing. Any other reuse is a conflict, including the
+    ID of a deleted or merged-away concept.
+
+    A request field its operation does not support is rejected as incorrect
+    input naming the field, and nothing is recorded. Keys in the :command
+    namespace are reserved and overwritten.
 
     The same retry key and payload recover the original result. Changed
     payloads conflict. Ontology creation keys are tenant-scoped; other manual
@@ -41,7 +54,8 @@
 
   Request
     Required: :name (nonblank string).
-    Optional: :scope (keyword/string), :description, :base-uri and
+    Optional: :ontology-id (UUID or nonblank string, chosen by the caller),
+              :scope (keyword/string), :description, :base-uri and
               :predicate-policies (predicate strings mapped to policies).
     Commands: :request-id, :expected-revision.
 
@@ -50,7 +64,8 @@
 
   Returns
     {:ontology-id UUID :revision integer}, or an anomaly.
-    A retry returns the original generated ontology ID."
+    A retry returns the original ontology ID, generated or chosen.
+    A chosen :ontology-id in use by a different definition returns conflict."
   {:malli/schema (m/deref ::schemas/create-ontology!)}
   [ctx params]
   (core/create-ontology! ctx params))
@@ -61,6 +76,7 @@
   Request
     Required: :uri, :label and :description (nonblank strings).
     Optional:
+      :concept-id       UUID chosen by the caller; otherwise generated.
       :scope
       :broader          Vector of parent URIs.
       :indicators       Vector of strings.
@@ -75,7 +91,9 @@
     or an anomaly.
 
   Errors
-    Duplicate URI: conflict. Missing ontology: not-found."
+    Duplicate URI, or chosen :concept-id in use (live or retired) by a
+    different definition: conflict.
+    Missing ontology: not-found. Unsupported field: incorrect."
   {:malli/schema (m/deref ::schemas/create-concept!)}
   [ctx ontology-id concept]
   (core/create-concept! ctx ontology-id concept))
@@ -107,21 +125,24 @@
 
 (defn delete-concept!
   "Remove a concept and its incident relationships. Returns its former UUID and URI.
-  Accepts :request-id and :expected-revision. Returns a concept result or an anomaly."
+  Accepts :request-id and :expected-revision; any other request field is rejected
+  by name. Returns a concept result or an anomaly."
   {:malli/schema (m/deref ::schemas/delete-concept!)}
   [ctx ontology-id concept-id request]
   (core/delete-concept! ctx ontology-id concept-id request))
 
 (defn rename-concept!
   "Move a concept to :new-uri, preserving its UUID and redirecting incident relationships.
-  Accepts :request-id and :expected-revision. Returns a concept result or an anomaly."
+  Request: :new-uri, plus :request-id and :expected-revision. Any other field is
+  rejected by name. Returns a concept result or an anomaly."
   {:malli/schema (m/deref ::schemas/rename-concept!)}
   [ctx ontology-id concept-id request]
   (core/rename-concept! ctx ontology-id concept-id request))
 
 (defn merge-concepts!
   "Merge the source UUID into :target-concept-id in the same ontology. Returns the target.
-  Accepts :request-id and :expected-revision. Returns a concept result or an anomaly."
+  Request: :target-concept-id, plus :request-id and :expected-revision. Any other
+  field is rejected by name. Returns a concept result or an anomaly."
   {:malli/schema (m/deref ::schemas/merge-concepts!)}
   [ctx ontology-id concept-id request]
   (core/merge-concepts! ctx ontology-id concept-id request))
@@ -159,6 +180,7 @@
   Request
     {:predicate string :policy map}
     Optional command fields: :request-id, :expected-revision.
+    Any other request field is rejected by name.
 
   Policy fields
     :symmetric?       Boolean.
@@ -197,6 +219,14 @@
     :predicate. Endpoints must belong to this graph.
     Omitted records are not deleted. Supplied parent lists replace prior parents.
     Existing concept identities are preserved.
+
+  Identifiers and fields
+    A concept entry accepts the create-concept! fields and may carry :concept-id,
+    honoured when the entry creates a concept. It conflicts when the entry
+    resolves to an existing concept with a different ID, or when the ID names
+    a different live or retired concept. Nothing is recorded on conflict.
+    Unsupported fields in the request, a concept entry or a relationship
+    entry are rejected by name; opaque data belongs in :attributes.
 
   Resolution
     :resolution-policy {:match-labels? true :similarity-threshold 0.85}

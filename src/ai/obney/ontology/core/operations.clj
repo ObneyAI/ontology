@@ -38,7 +38,9 @@
           (throw exception)
           (if (:cognitect.anomalies/category result) result (:command-result/data result)))))))
 
-(defn create-ontology! [ctx params] (dispatch! ctx :ontology/create-ontology params))
+(defn create-ontology! [ctx params]
+  (let [params (cond-> params (contains? params :ontology-id) (update :ontology-id state/normalize-id))]
+    (dispatch! ctx :ontology/create-ontology params)))
 (defn create-concept! [ctx ontology-id concept]
   (dispatch! ctx :ontology/create-concept (assoc concept :ontology-id (state/normalize-id ontology-id))))
 (defn- concept-command! [ctx command ontology-id concept-id request]

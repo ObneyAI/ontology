@@ -34,6 +34,11 @@
               [:indicators {:optional true} [:vector :string]]
               [:attributes {:optional true} :map]])
 
+(defn- closed
+  "Close only the top-level map of schema; nested records keep their own openness."
+  [schema]
+  (mu/update-properties schema assoc :closed true))
+
 (defschemas commands
   {:ontology/create-ontology [:map [:name :string] [:scope {:optional true} scope]
                               [:predicate-policies {:optional true} policies]]
@@ -136,6 +141,12 @@
              [:map [:uri ::api/nonblank-string] [:label ::api/nonblank-string] [:description ::api/nonblank-string]
               [:embedding {:optional true} ::api/embedding] [:embedding-model {:optional true} ::api/embedding-model]])
 
+   ::api/import-fields
+   [:map [:contribution-id :uuid] [:source ::api/source]
+    [:ontology-id {:optional true} ::api/ontology-id]
+    [:expected-revision {:optional true} :int]
+    [:resolution-policy {:optional true} ::api/resolution-policy]]
+
    ::api/changes
    [:and
     (mu/merge changes
@@ -212,55 +223,90 @@
    ::api/command-result
    [:map [:ontology-id :uuid] [:revision ::api/revision]]})
 
-(defschemas requests
-  {::api/ontology-request
-   (mu/merge ::api/command-options
-             [:map [:name ::api/nonblank-string] [:scope {:optional true} ::api/scope]
-              [:description {:optional true} :string] [:base-uri {:optional true} :string]
-              [:predicate-policies {:optional true} ::api/policies]])
-
-   ::api/concept-request
-   (mu/merge ::api/concept-definition ::api/command-options)
-
-   ::api/rename-request
-   (mu/merge ::api/command-options [:map [:new-uri [:and :string [:fn rdf/uri-reference?]]]])
-
-   ::api/merge-request
-   (mu/merge ::api/command-options [:map [:target-concept-id :uuid]])
-
-   ::api/update-request
-   (mu/merge ::api/command-options [:map [:changes ::api/changes]])
-
-   ::api/relationship-request
-   (mu/merge (mu/merge ::api/edge ::api/command-options)
-             [:map [:source-ontology-id ::api/ontology-id] [:target-ontology-id ::api/ontology-id]])
-
-   ::api/predicate-request
-   (mu/merge ::api/command-options [:map [:predicate ::api/nonblank-string] [:policy ::api/policy]])
-
-   ::api/tbox
+(defschemas entries
+  {::api/tbox
    [:map {:closed true}
     [:classes {:optional true} [:vector ::api/schema-record]]
     [:object-properties {:optional true} [:vector ::api/schema-record]]
     [:datatype-properties {:optional true} [:vector ::api/schema-record]]]
 
+   ::api/concept-entry
+   (closed
+     (mu/merge ::api/concept-definition [:map [:concept-id {:optional true} :uuid]]))})
+
+(defschemas requests
+  {::api/ontology-request
+   (closed
+     (mu/merge ::api/command-options
+               [:map [:name ::api/nonblank-string] [:scope {:optional true} ::api/scope]
+                [:ontology-id {:optional true} ::api/ontology-id]
+                [:description {:optional true} :string] [:base-uri {:optional true} :string]
+                [:predicate-policies {:optional true} ::api/policies]]))
+
+   ::api/concept-request
+   (closed
+     (mu/merge ::api/concept-entry ::api/command-options))
+
+   ::api/delete-request
+   (closed (mu/merge ::api/command-options [:map [:ontology-id {:optional true} ::api/ontology-id] [:concept-id {:optional true} :uuid]]))
+
+   ::api/rename-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:new-uri [:and :string [:fn rdf/uri-reference?]]] [:ontology-id {:optional true} ::api/ontology-id] [:concept-id {:optional true} :uuid]]))
+
+   ::api/merge-request
+   (closed (mu/merge ::api/command-options [:map [:target-concept-id :uuid] [:ontology-id {:optional true} ::api/ontology-id] [:concept-id {:optional true} :uuid]]))
+
+   ::api/update-request
+   (closed
+     (mu/merge ::api/command-options
+               [:map [:changes ::api/changes]
+                [:ontology-id {:optional true} ::api/ontology-id] [:concept-id {:optional true} :uuid]]))
+
+   ::api/relationship-request
+   (closed
+     (mu/merge (mu/merge ::api/edge ::api/command-options)
+               [:map [:source-ontology-id ::api/ontology-id] [:target-ontology-id ::api/ontology-id]]))
+
+   ::api/predicate-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:predicate ::api/nonblank-string] [:policy ::api/policy]
+                      [:ontology-id {:optional true} ::api/ontology-id]]))
+
    ::api/import-envelope
    [:and
-    [:map [:contribution-id :uuid] [:source ::api/source]
-     [:expected-revision {:optional true} :int]
-     [:resolution-policy {:optional true} ::api/resolution-policy]]
+    ::api/import-fields
     [:fn {:error/message "imports use contribution-id instead of request-id"}
      #(not (contains? % :request-id))]]
 
+   ::api/recorded-input
+   (mu/merge ::api/import-fields
+             [:map [:ontology-id :uuid] [:concepts [:vector ::api/concept-definition]]
+              [:relationships {:optional true} [:vector ::api/local-edge]]
+              [:tbox {:optional true} ::api/tbox] [:abox {:optional true} [:vector ::api/individual]]
+              [:rdf-triples {:optional true} [:vector ::api/rdf-triple]]])
+
    ::api/contribution-request
-   [:and ::api/import-envelope
-    [:map [:concepts [:vector ::api/concept-definition]]
-     [:relationships {:optional true} [:vector ::api/local-edge]]
-     [:tbox {:optional true} ::api/tbox] [:abox {:optional true} [:vector ::api/individual]]
-     [:rdf-triples {:optional true} [:vector ::api/rdf-triple]]]]
+   [:and
+    (closed
+      (mu/merge ::api/import-fields
+                [:map [:concepts [:vector ::api/concept-entry]]
+                 [:relationships {:optional true} [:vector ::api/local-edge]]
+                 [:tbox {:optional true} ::api/tbox] [:abox {:optional true} [:vector ::api/individual]]
+                 [:rdf-triples {:optional true} [:vector ::api/rdf-triple]]]))
+    [:fn {:error/message "imports use contribution-id instead of request-id"}
+     #(not (contains? % :request-id))]]
 
    ::api/rdf-request
-   [:and ::api/import-envelope [:map [:content :string]]]
+   [:and
+    (closed
+      (mu/merge ::api/import-fields
+                [:map [:content :string]
+                 [:relationships {:optional true} [:vector ::api/local-edge]]
+                 [:tbox {:optional true} ::api/tbox] [:abox {:optional true} [:vector ::api/individual]]
+                 [:rdf-triples {:optional true} [:vector ::api/rdf-triple]]]))
+    [:fn {:error/message "imports use contribution-id instead of request-id"}
+     #(not (contains? % :request-id))]]
 
    ::api/search-request
    [:map [:query-text {:optional true} [:maybe :string]]
@@ -319,7 +365,7 @@
 
    ::api/contribution
    [:map [:contribution-id :uuid] [:ontology-id :uuid] [:source ::api/source]
-    [:input [:and ::api/contribution-request [:map [:ontology-id :uuid]]]]
+    [:input ::api/recorded-input]
     [:canonical-map ::api/canonical-map] [:resolution ::api/resolution] [:result ::api/contribution-result]
     [:recorded-at :string]]
 
@@ -342,7 +388,7 @@
 (defschemas functions
   {::api/create-ontology! (signature [::api/context ::api/ontology-request] ::api/command-result)
    ::api/create-concept! (signature [::api/context ::api/ontology-id ::api/concept-request] ::api/concept-result)
-   ::api/delete-concept! (signature [::api/context ::api/ontology-id :uuid ::api/command-options] ::api/concept-result)
+   ::api/delete-concept! (signature [::api/context ::api/ontology-id :uuid ::api/delete-request] ::api/concept-result)
    ::api/rename-concept! (signature [::api/context ::api/ontology-id :uuid ::api/rename-request] ::api/concept-result)
    ::api/merge-concepts! (signature [::api/context ::api/ontology-id :uuid ::api/merge-request] ::api/concept-result)
    ::api/update-concept! (signature [::api/context ::api/ontology-id :uuid ::api/update-request] ::api/concept-result)
