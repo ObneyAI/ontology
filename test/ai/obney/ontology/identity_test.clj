@@ -3,6 +3,7 @@
    Derived from CallerChosenIdentifiers, UnsupportedFieldsAreRejected and the
    InitializeOntology and AddConcept identifier preconditions."
   (:require [clojure.test :refer [deftest is testing]]
+            [ai.obney.ontology.grain :as grain]
             [ai.obney.ontology.interface :as o]
             [ai.obney.ontology.support :as h]))
 
@@ -172,3 +173,27 @@
                                                     :colour "red"})
                           :colour)))
       (is (= before (count (h/graph-events ctx))) "a rejected request records nothing"))))
+
+(deftest unsupported-fields-are-rejected-by-every-mutation
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          source (h/add! ctx graph "urn:source")
+          target (h/add! ctx graph "urn:target")
+          before (count (h/graph-events ctx))]
+      (testing "delete-concept!"
+        (is (names-field? (o/delete-concept! ctx graph (:concept-id source) {:colour "red"}) :colour)))
+      (testing "rename-concept!"
+        (is (names-field? (o/rename-concept! ctx graph (:concept-id source) {:new-uri "urn:renamed" :colour "red"}) :colour)))
+      (testing "merge-concepts!"
+        (is (names-field? (o/merge-concepts! ctx graph (:concept-id source) {:target-concept-id (:concept-id target) :colour "red"})
+                          :colour)))
+      (testing "register-predicate!"
+        (is (names-field? (o/register-predicate! ctx graph {:predicate "ex:partOf" :policy {:symmetric? true} :colour "red"})
+                          :colour)))
+      (testing "prepare-vocabulary concept entry"
+        (is (names-field? (grain/prepare-vocabulary ctx {:ontology {:name "Vocabulary" :request-id (random-uuid)}
+                                                         :concepts [(assoc (h/concept "urn:v") :colour "red")]
+                                                         :relationships []})
+                          :colour)))
+      (is (= before (count (h/graph-events ctx))) "a rejected request records nothing")
+      (is (some? (o/get-concept-by-uri ctx graph "urn:source"))))))

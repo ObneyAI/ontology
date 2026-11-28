@@ -1308,9 +1308,10 @@
     "prose.UnsupportedFieldsAreRejected": {
       "tests": [
         "ai.obney.ontology.identity-test/unsupported-fields-are-rejected",
-        "ai.obney.ontology.mutation-test/payload-cannot-change-the-invoked-operation"
+        "ai.obney.ontology.mutation-test/payload-cannot-change-the-invoked-operation",
+        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected-by-every-mutation"
       ],
-      "review": "Every mutation and import, including nested import entries and RDF import, rejects an unsupported field as incorrect input naming it and records nothing. Command-namespace fields are reserved and replaced by the library."
+      "review": "Every mutation (create, update, delete, rename, merge, relationship, predicate registration), every import (including nested entries and RDF import) and vocabulary preparation rejects an unsupported field as incorrect input naming it, and records nothing. Command-namespace fields are reserved and replaced by the library."
     },
     "rule-failure.InitializeOntology.2": {
       "tests": [
