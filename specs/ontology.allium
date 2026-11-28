@@ -97,6 +97,8 @@ contract CustomOntologyMutation {
     create_relationship: (source: Concept, target: Concept, predicate: String, metadata: RelationshipMetadata) -> ConceptRelationship
     update_relationship_metadata: (relationship: ConceptRelationship, metadata: RelationshipMetadata) -> ConceptRelationship
     retract_relationship: (relationship: ConceptRelationship) -> ConceptRelationship
+    prepare: (operations: List<Any>, prior: Any?) -> Any
+    merge_guards: (guards: List<Any>) -> Any
 
     @invariant AtomicValidatedMutation
         -- Authorize and validate the complete change before appending any events.
@@ -171,6 +173,33 @@ contract CustomOntologyMutation {
         -- retain their values. Schema type references follow rename and merge;
         -- delete rejects when a surviving schema record would lose its type.
         -- Built-in types and separately declared classes keep their own identity.
+
+    @invariant PreparedBatchesChain
+        -- A host may prepare any batch of library operations against current
+        -- state: ontology and concept creation, concept update, delete, rename
+        -- and merge, relationship creation, metadata update and retraction,
+        -- predicate registration and import. Each operation accepts the fields
+        -- of its single-operation form and is validated the same way.
+        -- Preparing validates the whole batch as one change and returns its
+        -- events, each operation's result and one guard, without recording
+        -- anything. Any invalid operation rejects the whole batch.
+        -- A batch may extend an earlier prepared batch: its operations see the
+        -- earlier ones, and the result carries the events of both and one guard
+        -- covering both.
+        -- Committing the events under the guard in the host's own append makes
+        -- the batch visible together with the host's events. A stale batch
+        -- fails as a unit.
+        -- The library's single operations behave as one-operation batches that
+        -- the library commits itself.
+
+    @invariant GuardsMerge
+        -- Guards combine into the single check one append allows. A merged guard
+        -- rejects exactly when at least one of its guards would reject, and it
+        -- can itself be merged again.
+        -- Every guard records the read position it was validated against; a
+        -- guard prepared against an empty history starts from the beginning.
+        -- Read limits and ordering apply to each guard's own view, never to the
+        -- combined read.
 
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.

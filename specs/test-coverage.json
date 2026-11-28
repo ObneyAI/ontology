@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "7bb8726c9ebd261ce9a687fb70be371f8312de7674b829059a195eb1a630fb63",
+  "spec_sha256": "2c148c7e22ab86fcb6cf4bacea7eb6ea5556538bbc1a6f8a2604e97340fb9c25",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1396,6 +1396,39 @@
         "ai.obney.ontology.relationship-test/missing-relationships-are-not-found"
       ],
       "review": "Retracting a missing relationship is not-found."
+    },
+    "prose.PreparedBatchesChain": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/prepared-batch-commits-with-host-events-in-one-append",
+        "ai.obney.ontology.prepare-test/chained-batch-sees-earlier-operations",
+        "ai.obney.ontology.prepare-test/stale-prepared-batch-fails-as-a-unit",
+        "ai.obney.ontology.prepare-test/prepare-validates-the-whole-batch",
+        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation"
+      ],
+      "review": "Any batch of library operations is validated as one change and returned as events, results and one guard without recording anything; it commits with host events in one append on in-memory and SQLite stores; chained batches see earlier operations and carry both; an invalid operation or unsupported field rejects the batch; a stale batch fails as a unit."
+    },
+    "prose.GuardsMerge": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/merged-guards-reject-exactly-when-any-input-would",
+        "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read",
+        "ai.obney.ontology.prepare-test/every-guard-records-its-read-position"
+      ],
+      "review": "Merged and re-merged guards reject exactly when one input would, on both stores; the combined read carries no limit or ordering and starts at the earliest read position; every guard records its read position, empty history starting from the beginning."
+    },
+    "contract-signature.CustomOntologyMutation.prepare": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/prepared-batch-commits-with-host-events-in-one-append",
+        "ai.obney.ontology.prepare-test/chained-batch-sees-earlier-operations",
+        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation"
+      ],
+      "review": "grain/prepare takes operations and an optional earlier batch and returns events, per-operation results and a guard."
+    },
+    "contract-signature.CustomOntologyMutation.merge_guards": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/merged-guards-reject-exactly-when-any-input-would",
+        "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read"
+      ],
+      "review": "grain/merge-guards combines guards, including merged ones, into one guard."
     }
   }
 }
