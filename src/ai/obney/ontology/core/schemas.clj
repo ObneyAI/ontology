@@ -49,6 +49,8 @@
    :ontology/update-concept [:map [:ontology-id :uuid] [:concept-id :uuid] [:changes changes]]
    :ontology/create-relationship [:map [:source-ontology-id :uuid] [:target-ontology-id :uuid]
                                  [:source-uri :string] [:target-uri :string] [:predicate :string]]
+   :ontology/update-relationship [:map [:ontology-id :uuid] [:relationship-id :uuid] [:metadata [:maybe :map]]]
+   :ontology/retract-relationship [:map [:ontology-id :uuid] [:relationship-id :uuid]]
    :ontology/register-predicate [:map [:ontology-id :uuid] [:predicate :string] [:policy policy]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
@@ -89,6 +91,13 @@
                               [:changes :map] [:updated-at :string]]
    :ontology/relationship-created [:map [:source-ontology-id :uuid] [:target-ontology-id :uuid]
                                    [:source-uri :string] [:target-uri :string] [:predicate :string]]
+   :ontology/relationship-metadata-updated [:map [:ontology-id :uuid] [:relationship-id :uuid]
+                                            [:source-ontology-id :uuid] [:target-ontology-id :uuid]
+                                            [:source-uri :string] [:target-uri :string] [:predicate :string]
+                                            [:metadata [:maybe :map]]]
+   :ontology/relationship-retracted [:map [:ontology-id :uuid] [:relationship-id :uuid]
+                                     [:source-ontology-id :uuid] [:target-ontology-id :uuid]
+                                     [:source-uri :string] [:target-uri :string] [:predicate :string]]
    :ontology/predicate-registered [:map [:ontology-id :uuid] [:predicate :string] [:policy :map]]
    :ontology/contribution-imported [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                     [:source :map] [:changes contribution-changes]
@@ -176,7 +185,8 @@
      [:subject {:optional true} ::api/nonblank-string] [:object {:optional true} ::api/nonblank-string]
      [:source-uri {:optional true} ::api/nonblank-string] [:target-uri {:optional true} ::api/nonblank-string]
      [:source-ontology-id {:optional true} :uuid] [:target-ontology-id {:optional true} :uuid]
-     [:metadata {:optional true} ::api/relationship-metadata]]
+     [:metadata {:optional true} ::api/relationship-metadata]
+     [:relationship-id {:optional true} :uuid]]
     [:fn {:error/message "must supply source and target URIs"}
      #(and (or (:subject %) (:source-uri %)) (or (:object %) (:target-uri %)))]]
 
@@ -266,7 +276,14 @@
    ::api/relationship-request
    (closed
      (mu/merge (mu/merge ::api/edge ::api/command-options)
-               [:map [:source-ontology-id ::api/ontology-id] [:target-ontology-id ::api/ontology-id]]))
+               [:map [:source-ontology-id ::api/ontology-id] [:target-ontology-id ::api/ontology-id]
+                [:relationship-id {:optional true} :uuid]]))
+
+   ::api/update-relationship-request
+   (closed (mu/merge ::api/command-options [:map [:metadata ::api/relationship-metadata]]))
+
+   ::api/retract-relationship-request
+   (closed (mu/merge ::api/command-options [:map]))
 
    ::api/predicate-request
    (closed (mu/merge ::api/command-options
@@ -350,7 +367,7 @@
    [:map-of ::api/concept-key ::api/concept]
 
    ::api/relationship
-   (mu/merge ::api/edge [:map [:created-at :string] [:relationship-id {:optional true} :uuid]])
+   (mu/merge ::api/edge [:map [:created-at :string] [:relationship-id :uuid]])
 
    ::api/source-record
    (mu/merge ::api/source [:map [:registered-at :string]])
@@ -393,6 +410,8 @@
    ::api/merge-concepts! (signature [::api/context ::api/ontology-id :uuid ::api/merge-request] ::api/concept-result)
    ::api/update-concept! (signature [::api/context ::api/ontology-id :uuid ::api/update-request] ::api/concept-result)
    ::api/create-relationship! (signature [::api/context ::api/relationship-request] ::api/relationship-result)
+   ::api/update-relationship! (signature [::api/context ::api/ontology-id :uuid ::api/update-relationship-request] ::api/relationship-result)
+   ::api/retract-relationship! (signature [::api/context ::api/ontology-id :uuid ::api/retract-relationship-request] ::api/relationship-result)
    ::api/register-predicate! (signature [::api/context ::api/ontology-id ::api/predicate-request] ::api/predicate-result)
    ::api/import-contribution! (signature [::api/context ::api/ontology-id ::api/contribution-request] ::api/contribution-result)
    ::api/import-rdf! (signature [::api/context ::api/ontology-id ::api/rdf-request] ::api/contribution-result)

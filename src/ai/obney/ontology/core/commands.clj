@@ -186,6 +186,12 @@
   (let [p (:command ctx)]
     (command-result ctx nil (:command/id p) (create-ontology-change p))))
 
+(defn- parent-identifiers
+  "Identifiers for the hierarchy relationships a concept change may create, fixed when the
+   change is prepared so that replaying history reproduces them."
+  [parents]
+  (into {} (map (fn [parent] [parent (random-uuid)])) parents))
+
 (defn create-concept-change [{:keys [ontology-id uri] :as p}]
   (let [chosen (:concept-id p)
         id (or chosen (random-uuid))]
@@ -203,6 +209,7 @@
                :body (cond-> (assoc (select-keys p [:ontology-id :uri :label :description :scope :broader
                                                     :indicators :attributes :embedding :embedding-model :provenance :entity-type :alt-labels])
                                     :concept-id id :created-at (str (java.time.Instant/now)))
+                       (contains? p :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader p)))
                        hash (assoc :definition-hash hash))
                :result {:concept-id id :uri uri}}))))))
 
@@ -224,8 +231,9 @@
           (when-not c (fail! ::anom/not-found "Concept not found"))
           (require! (seq changes) "No mutable fields supplied")
           {:type :ontology/concept-updated
-           :body {:ontology-id ontology-id :concept-id concept-id :uri (:uri c) :changes changes
-                  :updated-at (str (java.time.Instant/now))}
+           :body (cond-> {:ontology-id ontology-id :concept-id concept-id :uri (:uri c) :changes changes
+                          :updated-at (str (java.time.Instant/now))}
+                   (contains? changes :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader changes))))
            :result {:concept-id concept-id :uri (:uri c)}})))))
 
 (defcommand :ontology delete-concept {:authorized? tenant-scoped?}
@@ -246,23 +254,73 @@
     (command-result ctx (:ontology-id p) (:command/id p)
                     #(lifecycle/prepare % p :ontology/concepts-merged))))
 
+(defn- relationship-taken? [s oid relationship-id]
+  (boolean (seq (get-in s [:indexes :relationship-ids [oid relationship-id]]))))
+
 (defn create-relationship-change [{:keys [source-ontology-id target-ontology-id] :as p}]
-  (let [relationship-id (random-uuid)]
+  (let [chosen (:relationship-id p)
+        relationship-id (or chosen (random-uuid))]
     (fn [s]
       (require-ontology! s source-ontology-id)
       (require-ontology! s target-ontology-id)
-      (let [e (select-keys p [:source-ontology-id :target-ontology-id :source-uri :target-uri :predicate :metadata])]
-        (when (some #(= (state/edge-key e) (state/edge-key %))
-                    (state/relationships s source-ontology-id))
-          (fail! ::anom/conflict "Relationship already exists"))
-        {:type :ontology/relationship-created
-         :body (assoc e :relationship-id relationship-id :created-at (str (java.time.Instant/now)))
-         :result (assoc e :relationship-id relationship-id)}))))
+      (let [e (select-keys p [:source-ontology-id :target-ontology-id :source-uri :target-uri :predicate :metadata])
+            hash (when chosen (definition-hash p))
+            connected (distinct [source-ontology-id target-ontology-id])]
+        (or (when chosen
+              (claim-identifier s [:relationship source-ontology-id relationship-id]
+                                (boolean (some #(relationship-taken? s % relationship-id) connected))
+                                (boolean (some #(contains? (:retired-relationship-ids s) [% relationship-id]) connected))
+                                hash "Relationship ID already exists"))
+            (do
+              (when (some #(= (state/edge-key e) (state/edge-key %))
+                          (state/relationships s source-ontology-id))
+                (fail! ::anom/conflict "Relationship already exists"))
+              {:type :ontology/relationship-created
+               :body (cond-> (assoc e :relationship-id relationship-id :created-at (str (java.time.Instant/now)))
+                       hash (assoc :definition-hash hash))
+               :result (assoc e :relationship-id relationship-id)}))))))
 
 (defcommand :ontology create-relationship {:authorized? tenant-scoped?}
   [ctx]
   (let [p (:command ctx)]
     (command-result ctx (:source-ontology-id p) (:command/id p) (create-relationship-change p))))
+
+(defn- stored-relationship!
+  "The stored relationship an identifier names within its source ontology."
+  [s oid relationship-id]
+  (let [key (first (get-in s [:indexes :relationship-ids [oid relationship-id]]))]
+    (or (get-in s [:edges key])
+        (fail! ::anom/not-found "Relationship not found in this ontology"))))
+
+(defn- relationship-event-body [e]
+  (select-keys e [:relationship-id :source-ontology-id :source-uri :predicate :target-ontology-id :target-uri]))
+
+(defn- relationship-result [e]
+  (select-keys e [:relationship-id :source-ontology-id :source-uri :predicate :target-ontology-id :target-uri :metadata]))
+
+(defcommand :ontology update-relationship {:authorized? tenant-scoped?}
+  [ctx]
+  (let [{:keys [ontology-id relationship-id metadata] :as p} (:command ctx)]
+    (command-result ctx ontology-id (:command/id p)
+      (fn [s]
+        (require-ontology! s ontology-id)
+        (let [e (stored-relationship! s ontology-id relationship-id)
+              updated (if (some? metadata) (assoc e :metadata metadata) (dissoc e :metadata))]
+          {:type :ontology/relationship-metadata-updated
+           :body (assoc (relationship-event-body e) :metadata metadata
+                        :updated-at (str (java.time.Instant/now)))
+           :result (relationship-result updated)})))))
+
+(defcommand :ontology retract-relationship {:authorized? tenant-scoped?}
+  [ctx]
+  (let [{:keys [ontology-id relationship-id] :as p} (:command ctx)]
+    (command-result ctx ontology-id (:command/id p)
+      (fn [s]
+        (require-ontology! s ontology-id)
+        (let [e (stored-relationship! s ontology-id relationship-id)]
+          {:type :ontology/relationship-retracted
+           :body (assoc (relationship-event-body e) :retracted-at (str (java.time.Instant/now)))
+           :result (relationship-result e)})))))
 
 (defcommand :ontology register-predicate {:authorized? tenant-scoped?}
   [ctx]
@@ -321,6 +379,19 @@
                         (assoc-in [:rdf-triples ontology-id] (vec (sort-by pr-str (set triples)))))]
       result)))
 
+(defn- matching-edge
+  "The stored edge an import entry denotes: the entry itself, or the same relationship seen
+   through a symmetric or inverse view (the identity edge-delta uses for merge collisions)."
+  [st edge]
+  (let [key (state/edge-key edge)
+        views (into #{} (map state/edge-key) (state/edge-views st edge))]
+    (some (fn [stored-key]
+            (when-let [stored (get-in st [:edges stored-key])]
+              (when (or (views stored-key)
+                        (some #{key} (map state/edge-key (state/edge-views st stored))))
+                stored)))
+          (sort (get-in st [:indexes :concept-edges [(:source-ontology-id edge) (:source-uri edge)]])))))
+
 (defn prepare-contribution [s {:keys [ontology-id contribution-id source concepts relationships
                                     tbox abox resolution-policy rdf-triples] :as p}]
   (trace/span :ontology.trace/prepare-contribution
@@ -366,17 +437,44 @@
                              (cond-> (assoc c :concept-id (or (:concept-id existing) chosen (random-uuid))
                                               :created-at (or (:created-at existing) recorded-at))
                                existing (assoc :updated-at recorded-at)))) incoming)
-          candidate (reduce #(state/put-concept %1 ontology-id %2) (delta/track s) incoming)
-          candidate (reduce (fn [s e]
+          candidate (reduce #(state/put-concept %1 ontology-id
+                                                (cond-> %2
+                                                  (contains? %2 :broader)
+                                                  (assoc :parent-relationship-ids (parent-identifiers (:broader %2)))))
+                            (delta/track s) incoming)
+          claimed-relationships (volatile! #{})
+          candidate (reduce (fn [candidate e]
                               (doseq [k [:source-ontology-id :target-ontology-id]
                                       :when (contains? e k)]
                                 (require! (= ontology-id (get e k))
                                           "Contributions contain local edges; use create-relationship! for cross-ontology edges"))
-                              (state/put-edge s
-                                (-> (state/edge ontology-id (rewrite (or (:subject e) (:source-uri e)))
-                                                 (:predicate e) (rewrite (or (:object e) (:target-uri e))))
-                                    (merge (select-keys e [:metadata]))
-                                    (assoc :created-at recorded-at)))) candidate relationships)
+                              (let [edge (state/canonical-edge
+                                           (state/edge ontology-id (rewrite (or (:subject e) (:source-uri e)))
+                                                       (:predicate e) (rewrite (or (:object e) (:target-uri e)))))
+                                    existing (matching-edge s edge)
+                                    current (matching-edge candidate edge)
+                                    chosen (:relationship-id e)]
+                                (when chosen
+                                  (require! (uuid? chosen) "Relationship ID must be a UUID")
+                                  (when (@claimed-relationships chosen)
+                                    (fail! ::anom/conflict "Relationship ID already exists"))
+                                  (vswap! claimed-relationships conj chosen))
+                                (when (and existing chosen (not= chosen (:relationship-id existing)))
+                                  (fail! ::anom/conflict "Import entry resolves to a relationship with a different identifier"))
+                                (when (and chosen (not existing)
+                                           (or (relationship-taken? s ontology-id chosen)
+                                               (contains? (:retired-relationship-ids s) [ontology-id chosen])))
+                                  (fail! ::anom/conflict "Relationship ID already exists"))
+                                (state/put-edge candidate
+                                  (-> (or (some-> current (select-keys [:source-ontology-id :target-ontology-id :source-uri
+                                                                         :target-uri :predicate]))
+                                          edge)
+                                      (merge (select-keys e [:metadata]))
+                                      (assoc :created-at recorded-at
+                                             :relationship-id (or (:relationship-id existing) chosen
+                                                                  (:relationship-id current)
+                                                                  (random-uuid)))))))
+                            candidate relationships)
           candidate (prepare-schema s candidate ontology-id rewrite tbox abox rdf-triples)]
       {:type :ontology/contribution-imported
        :body {:ontology-id ontology-id :contribution-id contribution-id :source source

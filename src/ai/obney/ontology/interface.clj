@@ -8,9 +8,10 @@
   Identities
     Ontology IDs accept UUIDs or nonblank strings. UUID strings are parsed;
     other strings normalize deterministically to UUIDs.
-    Concept IDs are UUIDs. URIs are domain identifiers.
-    A caller may choose the ID of an ontology (:ontology-id) or concept
-    (:concept-id) it creates; otherwise the library generates one.
+    Concept and relationship IDs are UUIDs. URIs are domain identifiers.
+    A caller may choose the ID of an ontology (:ontology-id), concept
+    (:concept-id) or relationship (:relationship-id) it creates; otherwise the
+    library generates one. Relationship IDs are unique within every ontology the relationship connects.
 
   Command options
     :request-id         Optional UUID for manual mutation retries.
@@ -22,7 +23,7 @@
     chosen ID names a live entity created from the same definition (the
     request without :request-id and :expected-revision) returns the original
     result and records nothing. Any other reuse is a conflict, including the
-    ID of a deleted or merged-away concept.
+    ID of a deleted or merged-away concept or a retracted relationship.
 
     A request field its operation does not support is rejected as incorrect
     input naming the field, and nothing is recorded. Keys in the :command
@@ -155,7 +156,11 @@
       :source-ontology-id, :source-uri
       :target-ontology-id, :target-uri
       :predicate
-    Optional: :metadata.
+    Optional: :metadata, and :relationship-id (UUID chosen by the caller;
+              otherwise generated; it must be free in both connected ontologies). A chosen identifier follows the concept
+              identifier rules: the same identifier and definition replay the
+              original result, any other reuse is a conflict, and a retired
+              identifier is never reused.
     Commands: :request-id, :expected-revision (source-ontology scoped).
 
     Both endpoints must exist within the tenant. Predicate policy must permit
@@ -169,10 +174,55 @@
     Expected failures return an anomaly.
 
   Errors
-    Duplicate link: conflict. Missing graph or endpoint: not-found."
+    Duplicate link, or chosen :relationship-id in use (live or retired) by a
+    different definition: conflict. Missing graph or endpoint: not-found."
   {:malli/schema (m/deref ::schemas/create-relationship!)}
   [ctx edge]
   (core/create-relationship! ctx edge))
+
+(defn update-relationship!
+  "Replace the metadata of a relationship, named by its identifier within an ontology it connects.
+
+  Request
+    {:metadata map-or-nil}, plus :request-id and :expected-revision. Any other
+    request field is rejected by name.
+    ontology-id is any ontology the relationship connects, its source or its
+    target. An inverse or symmetric
+    view carries the identifier of the stored relationship, so it names the same one.
+
+  Returns
+    The relationship result: :relationship-id, the endpoints, :predicate, the new
+    :metadata, :ontology-id (the ontology addressed) and :revision. Each affected ontology's
+    revision advances once. A retry with the same :request-id returns the original result.
+
+  Errors
+    Missing ontology or relationship: not-found. Unsupported field: incorrect."
+  {:malli/schema (m/deref ::schemas/update-relationship!)}
+  [ctx ontology-id relationship-id request]
+  (core/update-relationship! ctx ontology-id relationship-id request))
+
+(defn retract-relationship!
+  "Remove a relationship, named by its identifier within an ontology it connects (source or
+  target), and retire the identifier in every ontology it connected so it is never reused.
+
+  Request
+    Command options only: :request-id and :expected-revision. Any other request
+    field is rejected by name.
+
+  Retracting a skos:broader or skos:narrower relationship removes that parent from the
+  child concept, as updating :broader would.
+
+  Returns
+    The relationship result for the removed relationship: :relationship-id, the endpoints,
+    :predicate, its :metadata, :ontology-id (the ontology addressed) and :revision. Each affected
+    ontology's revision advances once. A retry with the same :request-id returns the
+    original result.
+
+  Errors
+    Missing ontology or relationship: not-found. Unsupported field: incorrect."
+  {:malli/schema (m/deref ::schemas/retract-relationship!)}
+  [ctx ontology-id relationship-id request]
+  (core/retract-relationship! ctx ontology-id relationship-id request))
 
 (defn register-predicate!
   "Register a predicate policy within ontology-id.
@@ -216,7 +266,10 @@
 
   Relationships and merging
     Relationships use :subject/:object or :source-uri/:target-uri, plus
-    :predicate. Endpoints must belong to this graph.
+    :predicate, and may carry :relationship-id. Endpoints must belong to this graph.
+    An entry that matches an existing relationship, directly or through its
+    symmetric or inverse view, is that relationship: it keeps the stored edge
+    and its identifier.
     Omitted records are not deleted. Supplied parent lists replace prior parents.
     Existing concept identities are preserved.
 
@@ -225,6 +278,9 @@
     honoured when the entry creates a concept. It conflicts when the entry
     resolves to an existing concept with a different ID, or when the ID names
     a different live or retired concept. Nothing is recorded on conflict.
+    A relationship entry may carry :relationship-id, honoured when the entry creates a
+    relationship. It conflicts when the relationship exists under a different ID, when the ID
+    names a different live or retired relationship, or when two entries share an ID.
     Unsupported fields in the request, a concept entry or a relationship
     entry are rejected by name; opaque data belongs in :attributes.
 
@@ -380,7 +436,10 @@
   "Return logical relationships incident to ontology-id.
 
   Includes inverse/symmetric views and permitted cross-ontology links.
-  Each record contains qualified endpoints, a predicate and stored edge metadata:
+  Each record contains qualified endpoints, a predicate and stored edge metadata.
+  :relationship-id is the identifier of the stored relationship; an inverse or
+  symmetric view carries the identifier of the relationship it shows:
+    :relationship-id
     :source-ontology-id, :source-uri
     :target-ontology-id, :target-uri
     :predicate

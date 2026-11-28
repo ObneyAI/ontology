@@ -57,6 +57,13 @@
 (defn create-relationship! [ctx edge]
   (dispatch! ctx :ontology/create-relationship
              (-> edge (update :source-ontology-id state/normalize-id) (update :target-ontology-id state/normalize-id))))
+(defn- relationship-command! [ctx command ontology-id relationship-id request]
+  (dispatch! ctx command
+             (assoc request :ontology-id (state/normalize-id ontology-id) :relationship-id relationship-id)))
+(defn update-relationship! [ctx ontology-id relationship-id request]
+  (relationship-command! ctx :ontology/update-relationship ontology-id relationship-id request))
+(defn retract-relationship! [ctx ontology-id relationship-id request]
+  (relationship-command! ctx :ontology/retract-relationship ontology-id relationship-id request))
 (defn register-predicate! [ctx ontology-id request]
   (dispatch! ctx :ontology/register-predicate
              (assoc request :ontology-id (state/normalize-id ontology-id))))
