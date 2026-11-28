@@ -5,7 +5,8 @@
             [clojure.test :refer [deftest is testing]]
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.ontology.interface :as ontology]
-            [ai.obney.ontology.core.state :as state]))
+            [ai.obney.ontology.core.state :as state]
+            [ai.obney.ontology.support :refer [replay!]]))
 
 (defmacro with-context [[binding] & body]
   `(let [store# (es/start {:conn {:type :in-memory}
@@ -158,10 +159,7 @@
             history (events ctx)]
         (with-context [fresh]
           (let [replayed (assoc fresh :tenant-id (:tenant-id ctx))]
-            (is (not (anomaly?
-                       (es/append (:event-store replayed)
-                                  {:tenant-id (:tenant-id replayed)
-                                   :events (mapv #(dissoc % :event/id :event/timestamp) history)}))))
+            (is (nil? (replay! ctx replayed)))
             (is (= snapshot (ontology/export-snapshot replayed oid)))
             (is (= (ontology/get-revision ctx oid) (ontology/get-revision replayed oid)))
             (is (= #{"urn:child"}
@@ -201,7 +199,7 @@
   (with-context [ctx]
     (let [oid (new-ontology ctx "Contended")
           left (dissoc (contribution ctx oid [(concept "urn:left" "Left")]) :expected-revision)
-          right (dissoc (contribution ctx oid [(concept "urn:right" "Right")]) :expected-revision)
+          right (dissoc (contribution ctx oid [(concept "urn:left" "Right")]) :expected-revision)
           before (ontology/get-revision ctx oid)
           read-state state/read-state
           barrier (java.util.concurrent.CyclicBarrier. 2)

@@ -1,0 +1,168 @@
+(ns ai.obney.ontology.core.footprint
+  "What a write read and changed, and which concurrent changes overlap it.
+
+   A footprint is plain data, so guards that carry one can be compared, de-duplicated and
+   merged. Its sets are
+     :ontologies          ontologies the write was validated against
+     :claimed-ontologies  ontology identifiers it claims
+     :concepts            [ontology-id uri] of every concept it read or changed
+     :concept-ids         [ontology-id concept-id] it claims or changes
+     :structural          [ontology-id uri] of every concept it removes or redirects, whose
+                          incident relationships it therefore depends on
+     :edges               canonical relationship keys it touched, with every view of them
+     :relationship-ids    [ontology-id relationship-id] it claims or changes
+     :hierarchy           [ontology-id uri] of every ancestor it visited while validating
+                          the hierarchy
+     :hierarchical        the predicates its ontologies declare hierarchical
+
+   A recorded event is summarised by what it changed in the same terms (changed), plus
+   :incident, the endpoints of the relationships it changed. A footprint overlaps an event
+   when that change touches anything the footprint holds, or when the event changed a
+   relationship incident to a concept the write removes or redirects."
+  (:require [ai.obney.ontology.core.delta :as delta]
+            [ai.obney.ontology.core.state :as state]
+            [ai.obney.ontology.core.streams :as streams]
+            [clojure.set :as set]))
+
+;; =============================================================================
+;; Shapes
+;; =============================================================================
+(defn- key->edge [[so su predicate to tu]]
+  {:source-ontology-id so :source-uri su :predicate predicate :target-ontology-id to :target-uri tu})
+
+(defn- canonical-key [edge] (state/edge-key (state/canonical-edge edge)))
+
+(defn- endpoints [edge]
+  [[(:source-ontology-id edge) (:source-uri edge)] [(:target-ontology-id edge) (:target-uri edge)]])
+
+(defn- connected [edge] (distinct [(:source-ontology-id edge) (:target-ontology-id edge)]))
+
+(defn schema-change?
+  "Whether a recorded change alters an ontology's schema, individuals or RDF triples."
+  [e]
+  (let [c (:changes e)]
+    (boolean (or (seq (:tbox c)) (seq (:tbox-removals c))
+                 (delta/changed? (:abox c)) (delta/changed? (:rdf-triples c))))))
+
+(defn- ontologies-of [e]
+  (set (concat (keep e [:ontology-id :source-ontology-id :target-ontology-id]) (:affected-ontology-ids e))))
+
+(defn- relationship-event [e]
+  (let [edge (select-keys e [:source-ontology-id :source-uri :predicate :target-ontology-id :target-uri])]
+    {:edges #{(canonical-key edge)}
+     :relationship-ids (into #{} (keep #(when (:relationship-id e) [% (:relationship-id e)])) (connected edge))}))
+
+(defn- parent-edges [oid uri parents]
+  (into #{} (map #(canonical-key (state/edge oid uri "skos:broader" %))) parents))
+
+(defn- delta-changes [e]
+  (let [oid (:ontology-id e)
+        c (:changes e)
+        upserted (get-in c [:concepts :upserts])
+        edges (get-in c [:relationships :upserts])]
+    {:concepts (into (set (get-in c [:concepts :removals])) (keys upserted))
+     :concept-ids (into #{} (keep (fn [[[o _] concept]] (when (:concept-id concept) [o (:concept-id concept)]))) upserted)
+     :edges (into (set (map #(canonical-key (key->edge %)) (get-in c [:relationships :removals])))
+                  (map #(canonical-key (key->edge %))) (keys edges))
+     :relationship-ids (into #{} (mapcat (fn [edge] (when (:relationship-id edge)
+                                                       (map #(vector % (:relationship-id edge)) (connected edge)))))
+                             (vals edges))
+     :whole (when (schema-change? e) (conj (ontologies-of e) oid))}))
+
+(defn- changed-sets
+  [event]
+  (let [e (state/event-data event)
+        oid (:ontology-id e)]
+    (case (:event/type e)
+      :ontology/ontology-created {:claimed-ontologies #{oid}}
+      :ontology/predicate-registered {:whole #{oid}}
+      :ontology/concept-created
+      (cond-> {:concepts #{[oid (:uri e)]}
+               :concept-ids #{[oid (:concept-id e)]}
+               :relationship-ids (into #{} (map (fn [id] [oid id])) (vals (:parent-relationship-ids e)))}
+        (seq (:broader e)) (assoc :edges (parent-edges oid (:uri e) (:broader e))
+                                  :hierarchy-sources #{[oid (:uri e)]}))
+      :ontology/concept-updated
+      (cond-> {:concepts #{[oid (:uri e)]}}
+        (contains? (:changes e) :broader)
+        (assoc :edges (parent-edges oid (:uri e) (get-in e [:changes :broader]))
+               :relationship-ids (into #{} (map (fn [id] [oid id])) (vals (:parent-relationship-ids e)))
+               :hierarchy-sources #{[oid (:uri e)]}))
+      (:ontology/relationship-created :ontology/relationship-metadata-updated :ontology/relationship-retracted)
+      (relationship-event e)
+      (if (contains? streams/delta-events (:event/type e)) (delta-changes e) {}))))
+
+(defn changed
+  "What a recorded graph event changed, in footprint terms. Predicate registrations and
+   schema changes are :whole, which overlaps every footprint over that ontology. :incident
+   holds the endpoints of the relationships it changed."
+  [event]
+  (let [c (changed-sets event)]
+    (cond-> c
+      (seq (:edges c)) (assoc :incident (into #{} (mapcat #(endpoints (key->edge %))) (:edges c))))))
+
+(defn- edge-sources [edges hierarchical]
+  (into #{} (keep (fn [[so su predicate]] (when (hierarchical predicate) [so su]))) edges))
+
+(defn overlaps?
+  "Whether a recorded event changed anything the footprint read, changed or claimed."
+  [footprint event]
+  (let [c (changed event)
+        touches? (fn [k] (boolean (seq (set/intersection (get c k) (get footprint k)))))]
+    (boolean
+      (or (seq (set/intersection (:whole c) (:ontologies footprint)))
+          (touches? :claimed-ontologies) (touches? :concepts) (touches? :concept-ids)
+          (touches? :edges) (touches? :relationship-ids)
+          (boolean (seq (set/intersection (:incident c) (:structural footprint))))
+          (seq (set/intersection (set/union (:hierarchy-sources c)
+                                            (edge-sources (:edges c) (:hierarchical footprint)))
+                                 (:hierarchy footprint)))))))
+
+;; =============================================================================
+;; Footprint of a write
+;; =============================================================================
+(defn- hierarchical-predicates [s]
+  (into #{} (comp (mapcat (comp :predicate-policies val))
+                  (keep (fn [[predicate policy]] (when (:hierarchical? policy) predicate))))
+        (:ontologies s)))
+
+(defn- views [s edge]
+  (into #{} (map canonical-key) (state/edge-views s edge)))
+
+(defn- read-concepts
+  "The concepts a change read besides the ones it changed: the endpoints of every
+   relationship it touched, the parents it linked and the entries an import named."
+  [e edges]
+  (let [oid (:ontology-id e)
+        input (:input e)]
+    (-> (into #{} (mapcat #(endpoints (key->edge %))) edges)
+        (into (map #(vector oid (:uri %))) (:concepts input))
+        (into (mapcat #(vector [oid (or (:subject %) (:source-uri %))] [oid (or (:object %) (:target-uri %))]))
+              (:relationships input)))))
+
+(defn of-event
+  "The footprint of a prepared event: what it changed, what it read to validate that change,
+   and the hierarchy it visited, against the state it was prepared from."
+  [s event visited]
+  (let [e (state/event-data event)
+        c (changed event)
+        edge-maps (map key->edge (:edges c))
+        expanded (into #{} (mapcat #(views s %)) edge-maps)
+        edges (into (set (:edges c)) expanded)]
+    {:ontologies (into (set (:read-ontology-ids s)) (ontologies-of e))
+     :claimed-ontologies (set (:claimed-ontologies c))
+     :concepts (into (set (:concepts c)) (read-concepts e edges))
+     :concept-ids (set (:concept-ids c))
+     :structural (if (contains? streams/lifecycle-events (:event/type e))
+                   (into (set (get-in e [:changes :concepts :removals])) (keys (get-in e [:changes :concepts :upserts])))
+                   #{})
+     :edges edges
+     :relationship-ids (set (:relationship-ids c))
+     :hierarchy (set visited)
+     :hierarchical (hierarchical-predicates s)}))
+
+(defn predicate
+  "A guard predicate that accepts when none of the events it is given overlaps the footprint."
+  [footprint]
+  (fn [events]
+    (not (reduce (fn [_ event] (when (overlaps? footprint event) (reduced true))) false events))))

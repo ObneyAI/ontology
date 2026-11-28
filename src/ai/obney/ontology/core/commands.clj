@@ -2,6 +2,7 @@
   (:require [ai.obney.ontology.core.trace :as trace] [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.streams :as streams]
             [ai.obney.ontology.core.delta :as delta]
+            [ai.obney.ontology.core.footprint :as footprint]
             [ai.obney.ontology.core.indexes :as indexes]
             [ai.obney.ontology.core.schemas]
             [ai.obney.ontology.core.lifecycle :as lifecycle]
@@ -52,18 +53,38 @@
                  (into (pop pending) (keys (get adjacency node))))
              (conj seen node)))))
 
+(defn- hierarchy-additions
+  "The [source target] hierarchy links an event adds to the graph."
+  [before s event]
+  (let [adjacency (get-in s [:indexes :hierarchy])]
+    (into #{}
+          (keep (fn [[so su _ to tu]]
+                  (let [source [so su] target [to tu]]
+                    (when (and (get-in adjacency [source target])
+                               (not (get-in before [:indexes :hierarchy source target])))
+                      [source target]))))
+          (affected-relationship-keys s event))))
+
 (defn validate-hierarchy! [before s event]
   (trace/span :ontology.trace/validate-hierarchy
-    (let [adjacency (get-in s [:indexes :hierarchy])
-          additions (into #{}
-                          (keep (fn [[so su _ to tu]]
-                                  (let [source [so su] target [to tu]]
-                                    (when (and (get-in adjacency [source target])
-                                               (not (get-in before [:indexes :hierarchy source target])))
-                                      [source target]))))
-                          (affected-relationship-keys s event))]
-        (doseq [[start target] additions]
-          (validate-hierarchy-edge! adjacency start target)))))
+    (let [adjacency (get-in s [:indexes :hierarchy])]
+      (doseq [[start target] (hierarchy-additions before s event)]
+        (validate-hierarchy-edge! adjacency start target)))))
+
+(defn hierarchy-ancestors
+  "Every ancestor validating an event's new hierarchy links visits: each link's target and
+   everything above it. A concurrent change to any of their outgoing hierarchical
+   relationships can close a cycle through this change."
+  [before s event]
+  (let [adjacency (get-in s [:indexes :hierarchy])]
+    (into #{}
+          (mapcat (fn [[_ target]]
+                    (loop [pending [target] seen #{}]
+                      (if-let [node (peek pending)]
+                        (recur (if (seen node) (pop pending) (into (pop pending) (keys (get adjacency node))))
+                               (conj seen node))
+                        seen))))
+          (hierarchy-additions before s event))))
 
 (defn validate-concept! [c]
   (require! (and (nonblank? (:uri c)) (nonblank? (:label c)) (nonblank? (:description c)))
@@ -111,6 +132,35 @@
       (cond-> guard
         (= 1 (count ids)) (assoc :tags #{[:ontology (first ids)]})))))
 
+(defn footprint-guard
+  "Guard a write by the footprint it read and changed: it fails only when a change recorded
+   after the write's read position overlaps that footprint. The guard stays a single Grain
+   guard of the same shape as mutation-guard, so it merges with others."
+  [s oid footprint]
+  (let [ids (:read-ontology-ids s)]
+    (cond-> {:types state/events :footprint footprint
+             :predicate-fn (footprint/predicate footprint)}
+      (:read-head s) (assoc :after (:read-head s))
+      (= 1 (count ids)) (assoc :tags #{[:ontology (first ids)]}))))
+
+(defn- whole-ontology?
+  "Writes that keep the whole-ontology guard: predicate registration, schema changes,
+   imports that resolve by label or similarity, and anything pinned to a revision."
+  [command event]
+  (let [e (state/event-data event)
+        policy (:resolution-policy command)]
+    (boolean (or (contains? command :expected-revision)
+                 (= :ontology/predicate-registered (:event/type e))
+                 (:match-labels? policy) (contains? policy :similarity-threshold)
+                 (some #(seq (get command %)) [:tbox :abox :rdf-triples])
+                 (footprint/schema-change? e)))))
+
+(defn- write-guard [s command guarded request-id event candidate]
+  (if (or (nil? guarded) (whole-ontology? command event))
+    (mutation-guard s guarded request-id)
+    (footprint-guard s guarded
+                     (footprint/of-event s event (hierarchy-ancestors s (indexes/ensure-indexed candidate) event)))))
+
 (defn prepare-change
   "Validate one mutation against the supplied graph state and construct its Grain result."
   [s command oid request-id cached make-change]
@@ -127,11 +177,13 @@
           (fail! ::anom/conflict "Stale ontology revision"))
         (let [change (make-change s)]
           (if (contains? change :replay)
-            {:command-result/events [] :command-result/data (:replay change)}
+            {:command-result/events []
+             :command-result/data (cond-> (:replay change)
+                                    (:request change) (vary-meta assoc ::original-request (:request change)))}
             (let [{:keys [type body result]} change
                   request-ontology-id oid
                   oid (or oid (:ontology-id result))
-                  result (assoc result :ontology-id oid :revision (inc (state/revision s oid)))
+                  result (assoc result :ontology-id oid)
                   body (assoc body :ontology-id oid :request-id request-id :request-hash request-hash :result result)
                   event (es/->event {:type type :tags #{} :body body})
                   candidate (state/apply-event s event)
@@ -139,7 +191,8 @@
               (validate-graph! candidate oid s event)
               {:command-result/events [event]
                :command-result/data result
-               :command-result/cas (mutation-guard s (or request-ontology-id (:ontology-id command)) request-id)})))))))
+               :command-result/cas (write-guard s command (or request-ontology-id (:ontology-id command))
+                                                request-id event candidate)})))))))
 
 (defn definition-hash
   "Fingerprint of what a creation request defines, ignoring retry and concurrency options
@@ -155,7 +208,7 @@
   [s definition-key live? retired? hash message]
   (let [prior (get-in s [:definitions definition-key])]
     (cond
-      (and live? prior (= hash (:hash prior))) {:replay (:result prior)}
+      (and live? prior (= hash (:hash prior))) {:replay (:result prior) :request (:request prior)}
       (or live? retired?) (fail! ::anom/conflict message))))
 
 (defn command-result [ctx oid request-id make-change]

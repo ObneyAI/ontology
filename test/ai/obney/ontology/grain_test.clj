@@ -39,6 +39,6 @@
       (let [failed (grain/prepare-vocabulary ctx
                      (update request :relationships conj {:source-uri "parent" :predicate "skos:broader" :target-uri "child"}))]
         (is (h/anomaly? failed))
-        (is (= 4 (graph/get-revision ctx graph-id))))
+        (is (= 2 (graph/get-revision ctx graph-id))))
       (is (h/anomaly? (grain/prepare-vocabulary ctx (assoc-in request [:ontology :name] "Another payload"))))
       (is (h/anomaly? (grain/prepare-vocabulary (dissoc ctx :tenant-id) request))))))

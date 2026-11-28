@@ -27,7 +27,18 @@
    :contributions (o/get-contributions ctx oid) :events (graph-events ctx)})
 (defn rejected? [f]
   (try (anomaly? (f)) (catch clojure.lang.ExceptionInfo _ true)))
-(defn replay! [ctx target]
-  (ok! (es/append (:event-store target)
-                  {:tenant-id (:tenant-id target)
-                   :events (mapv #(dissoc % :event/id :event/timestamp) (graph-events ctx))})))
+(defn replay!
+  "Replay a store's graph history into another, one append per original append: an
+   ontology's revision counts appends, so a faithful replay keeps each boundary."
+  [ctx target]
+  (let [history (into [] (es/read (:event-store ctx) {:tenant-id (:tenant-id ctx)
+                                                      :types (conj o/graph-event-types :grain/tx)}))]
+    (loop [pending [] remaining history]
+      (when-let [event (first remaining)]
+        (if (= :grain/tx (:event/type event))
+          (do (when (seq pending)
+                (ok! (es/append (:event-store target)
+                                {:tenant-id (:tenant-id target)
+                                 :events (mapv #(dissoc % :event/id :event/timestamp) pending)})))
+              (recur [] (rest remaining)))
+          (recur (conj pending event) (rest remaining)))))))
