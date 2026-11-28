@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "4d198015659cab6c744ad320a20847765028d98d0905e72f7ba60f03545d3d8f",
+  "spec_sha256": "f1e7695d103df29240d3ff4b0b828bbc32381dd54304b2b1a3915f78cddbc5f2",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -991,9 +991,10 @@
         "ai.obney.ontology.indexes-test/indexes-follow-manual-and-contribution-updates-and-replay",
         "ai.obney.ontology.structural-test/uuid-point-streams-are-scoped-incremental-and-replayable",
         "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay",
-        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends"
+        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends",
+        "ai.obney.ontology.projection-generation-test/a-raised-generation-never-reads-the-earlier-generations-cache"
       ],
-      "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay."
+      "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay. A persistent cache is never read across projection generations, while reads within one generation reuse it."
     },
     "prose.ResolvedContributionChanges": {
       "tests": [
@@ -1463,7 +1464,21 @@
         "ai.obney.ontology.import-options-test/unknown-option-values-are-rejected",
         "ai.obney.ontology.import-options-test/redirects-follow-the-survivor-never-a-later-holder-of-a-passed-uri",
         "ai.obney.ontology.import-options-test/a-uri-whose-survivor-was-deleted-counts-as-deleted",
-        "ai.obney.ontology.import-options-test/redirects-and-skips-apply-wherever-the-import-names-a-uri"
+        "ai.obney.ontology.import-options-test/redirects-and-skips-apply-wherever-the-import-names-a-uri",
+        "ai.obney.ontology.import-options-more-test/a-deletion-in-the-same-batch-is-reported-without-an-event",
+        "ai.obney.ontology.import-options-more-test/a-recorded-deletion-in-a-prepared-batch-names-its-event",
+        "ai.obney.ontology.import-options-more-test/redirects-and-deletions-are-reported-on-every-store",
+        "ai.obney.ontology.import-options-more-test/a-concurrent-rename-of-the-survivor-conflicts-with-a-redirected-import",
+        "ai.obney.ontology.import-options-more-test/a-concurrent-change-to-a-skipped-uri-conflicts",
+        "ai.obney.ontology.import-options-more-test/options-are-part-of-the-request-a-retry-repeats",
+        "ai.obney.ontology.import-options-more-test/imports-are-supported-by-rdf-and-the-report-is-sorted",
+        "ai.obney.ontology.import-options-more-test/keeping-leaves-an-unchanged-concept-out-of-the-delta",
+        "ai.obney.ontology.import-options-more-test/keeping-a-gained-field-keeps-the-stored-bookkeeping",
+        "ai.obney.ontology.import-options-more-test/a-failed-import-reports-its-redirects-and-deletions-too",
+        "ai.obney.ontology.import-options-more-test/relationship-metadata-conflicts-fail-an-import-in-its-stored-orientation",
+        "ai.obney.ontology.import-options-more-test/keeping-fills-relationship-metadata-that-has-none",
+        "ai.obney.ontology.import-options-more-test/rdf-imports-accept-the-options",
+        "ai.obney.ontology.import-options-more-test/a-merge-then-a-rename-of-the-survivor-still-redirects"
       ],
       "review": "Replace (default), keep and fail behave as specified, with every field whose incoming value (what replacing would store) differs reported with both values, also on a failed import; deleted URIs are recreated by default or skipped with the parent links and relationships naming them, and reported with the deleting event; renamed and merged URIs lead to the survivor wherever the import names them, following the survivor's later renames and merges, never a later holder of a passed URI, unless a live concept holds the URI again; a URI whose survivor was deleted counts as deleted; relationship metadata is one field; unknown option values are rejected."
     }

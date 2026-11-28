@@ -291,8 +291,10 @@ contract ScopedConceptLookup {
         -- those concepts affected.
         -- Repeated reads reuse prior projection progress and consume only new
         -- relevant events. Committed updates are visible on the next read.
-        -- Projection progress is isolated by store, tenant and query scope;
-        -- historical reads never advance beyond the requested revision.
+        -- Projection progress is isolated by store, tenant and query scope, and
+        -- by the library's projection generation, so progress cached by an
+        -- earlier library is never reused; historical reads never advance
+        -- beyond the requested revision.
         -- A committed retry reads its request stream and, for its revision, the
         -- ontology's own append history, without rebuilding the graph.
 
