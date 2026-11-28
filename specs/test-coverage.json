@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "4d189981d093a994e35f3550e7a811421290a9e0d2fc40a9b46b3f8e4ce08436",
+  "spec_sha256": "03bfb9273db77111ba22dd01e62be9b46a35c07f80be0488229fd275e1384bb9",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1460,9 +1460,12 @@
         "ai.obney.ontology.import-options-test/deleted-uris-are-recreated-by-default-or-skipped-and-always-reported",
         "ai.obney.ontology.import-options-test/renamed-and-merged-uris-land-on-the-surviving-concept",
         "ai.obney.ontology.import-options-test/relationship-metadata-is-one-field",
-        "ai.obney.ontology.import-options-test/unknown-option-values-are-rejected"
+        "ai.obney.ontology.import-options-test/unknown-option-values-are-rejected",
+        "ai.obney.ontology.import-options-test/redirects-follow-the-survivor-never-a-later-holder-of-a-passed-uri",
+        "ai.obney.ontology.import-options-test/a-uri-whose-survivor-was-deleted-counts-as-deleted",
+        "ai.obney.ontology.import-options-test/redirects-and-skips-apply-wherever-the-import-names-a-uri"
       ],
-      "review": "Replace (default), keep and fail behave as specified, with every differing field reported with both values; deleted URIs are recreated by default or skipped, and reported with their deletion event; renamed and merged URIs land on the survivor unless a live concept holds the URI again; relationship metadata is one field; unknown option values are rejected."
+      "review": "Replace (default), keep and fail behave as specified, with every field whose incoming value (what replacing would store) differs reported with both values, also on a failed import; deleted URIs are recreated by default or skipped with the parent links and relationships naming them, and reported with the deleting event; renamed and merged URIs lead to the survivor wherever the import names them, following the survivor's later renames and merges, never a later holder of a passed URI, unless a live concept holds the URI again; a URI whose survivor was deleted counts as deleted; relationship metadata is one field; unknown option values are rejected."
     }
   }
 }

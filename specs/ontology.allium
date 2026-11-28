@@ -225,18 +225,24 @@ contract CustomOntologyMutation {
         -- ordering apply to each guard's own view, never to the combined read.
 
     @invariant ImportConflictOptions
-        -- An import chooses what happens when an entry supplies a value that
-        -- differs from a stored one: replace it, the default; keep every stored
-        -- value and fill only fields that have none; or fail the whole import,
-        -- recording nothing. It also chooses what happens when an entry names a
-        -- deleted URI: recreate it with a fresh identity, the default; or skip
-        -- the entry.
-        -- An entry naming a URI that was renamed or merged away lands on the
-        -- surviving concept, unless a live concept holds that URI again.
+        -- An import chooses what happens when an entry's incoming value for a
+        -- field differs from a stored one: replace it, the default; keep every
+        -- stored value and fill only fields that have none; or fail the whole
+        -- import, recording nothing. A field's incoming value is the value
+        -- replacing would store.
+        -- It also chooses what happens when an entry names a deleted URI:
+        -- recreate it with a fresh identity, the default; or skip the entry,
+        -- together with the parent links and relationships that name it.
+        -- A URI that was renamed or merged away leads to the surviving concept
+        -- wherever the import names it, unless a live concept holds that URI
+        -- again. The way follows the survivor's own later renames and merges,
+        -- never a later concept at a URI it passed through. A URI whose
+        -- survivor was later deleted counts as deleted.
         -- The result reports every field whose incoming value differs from the
         -- stored one, with both values; every deleted URI the import named,
         -- with the event that deleted it; and every redirected URI with its
-        -- survivor. A relationship's metadata is one field.
+        -- survivor. A failed import reports its conflicts the same way. A
+        -- relationship's metadata is one field.
 
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.
