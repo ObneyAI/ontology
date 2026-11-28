@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "305535196d9817d54d1e12dc1a580c1e3e8f7dff71b600707d19e4b727ed2381",
+  "spec_sha256": "b9e0245bb292290c7aec8df6a623014331931f192f650dc81ae5fb28f3854cb5",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1431,6 +1431,23 @@
         "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read"
       ],
       "review": "grain/merge-guards combines guards, including merged ones, into one guard."
+    },
+    "prose.FootprintConflicts": {
+      "tests": [
+        "ai.obney.ontology.footprint-test/unrelated-concurrent-writes-both-commit",
+        "ai.obney.ontology.footprint-test/overlapping-writes-conflict",
+        "ai.obney.ontology.footprint-test/a-concurrent-hierarchy-cycle-is-caught",
+        "ai.obney.ontology.footprint-test/whole-ontology-guards-remain-where-required"
+      ],
+      "review": "On both stores, writes with disjoint footprints in one ontology both commit; overlapping concept updates, URI claims, chosen-identifier claims and deleted endpoints conflict; a concurrent hierarchy cycle is caught; predicate registration, pinned writes and resolving imports keep the whole-ontology guard, and every footprint conflicts with a concurrent predicate registration."
+    },
+    "prose.OneRevisionPerAppend": {
+      "tests": [
+        "ai.obney.ontology.footprint-test/revisions-advance-once-per-append",
+        "ai.obney.ontology.footprint-test/snapshots-never-show-half-an-append",
+        "ai.obney.ontology.footprint-test/results-and-retries-read-their-revision-from-the-log"
+      ],
+      "review": "A multi-change append is one revision, revisions are dense, each changed ontology advances once; snapshots contain whole appends; racing disjoint writes get distinct revisions from the log and a retry reads its original append's revision."
     }
   }
 }

@@ -192,6 +192,26 @@ contract CustomOntologyMutation {
         -- The library's single operations behave as one-operation batches that
         -- the library commits itself.
 
+    @invariant FootprintConflicts
+        -- A write conflicts only with concurrent changes to its footprint: the
+        -- concepts it read or changed, the relationships it touched, the
+        -- identifiers and URIs it claims, and the hierarchy it validated, which
+        -- is the outgoing hierarchical relationships of every ancestor it
+        -- visited. Concurrent writes with disjoint footprints in one ontology
+        -- both commit.
+        -- Predicate registration, schema changes, imports that resolve by label
+        -- or embedding, and any write pinned to an expected revision conflict
+        -- with every concurrent change to their ontologies. Every footprint also
+        -- conflicts with a concurrent predicate registration or schema change.
+
+    @invariant OneRevisionPerAppend
+        -- An ontology's revision counts the appends that changed it, in commit
+        -- order. Every append advances each ontology it changed exactly once,
+        -- however many changes it holds, so revisions are dense. Writers never
+        -- stamp revisions: results and retries read the revision of their
+        -- append from the log. A snapshot at a revision contains every change
+        -- of the appends up to it and none of the later ones.
+
     @invariant GuardsMerge
         -- Guards combine into the single check one append allows. A merged guard
         -- rejects exactly when at least one of its guards would reject, and it
