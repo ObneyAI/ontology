@@ -2,6 +2,7 @@
   "Compose validated graph writes with a host command's events in one Grain append."
   (:require [ai.obney.ontology.core.commands :as commands]
             [ai.obney.ontology.core.errors :as errors]
+            [ai.obney.ontology.core.prepare :as prepare]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.api-schemas :as api]
             [malli.core :as m]
@@ -35,17 +36,6 @@
       (let [allowed (set (mu/keys (m/deref (first (m/children (child :relationships))))))]
         (doseq [r (:relationships request)] (check r allowed "vocabulary relationship entry"))))))
 
-(defn- stage [batch oid command-name request-id params change]
-  (let [command (assoc params :command/name command-name)
-        result (commands/prepare-change (:state batch) command oid request-id nil (change params))]
-    (when (:cognitect.anomalies/category result)
-      (throw (ex-info (:cognitect.anomalies/message result) result)))
-    (let [events (:command-result/events result)]
-      (-> batch
-          (update :state #(reduce state/apply-event % events))
-          (update :events into events)
-          (assoc :data (:command-result/data result))))))
-
 (defn prepare-vocabulary
   "Prepare an idempotent graph vocabulary for a Grain command. Supply an :ontology
    create request with a stable :request-id, a vector of :concepts, and a vector of
@@ -58,27 +48,53 @@
   (errors/call ctx
     (fn []
       (let [key (:request-id ontology)
-            params (dissoc ontology :request-id)
             _ (reject-unsupported! request)
             _ (errors/require! (m/validate vocabulary request) "Invalid vocabulary request")
             ctx (dissoc ctx :command :ontology/ids)
+            head (state/read-head ctx)
             prior (state/read-request ctx nil key)
             existing-id (get-in prior [:result :ontology-id])
-            initial (when existing-id (state/read-state (assoc ctx :command {:ontology-id existing-id})))
-            graph (stage {:state initial :events []} nil :ontology/create-ontology key params commands/create-ontology-change)
-            oid (get-in graph [:data :ontology-id])
+            initial (when existing-id (state/read-state-for ctx [existing-id]))
+            stage #(prepare/stage-operation ctx %1 %2 %3)
+            graph (stage {:state initial :events []} :create-ontology ontology)
+            oid (get-in graph [:results 0 :ontology-id])
             nodes (reduce (fn [batch c]
                             (if (get-in batch [:state :concepts [oid (:uri c)]]) batch
-                                (stage batch oid :ontology/create-concept (random-uuid)
-                                       (assoc c :ontology-id oid) commands/create-concept-change)))
+                                (stage batch :create-concept (assoc c :ontology-id oid))))
                           graph concepts)
             complete (reduce (fn [batch edge]
                                (let [edge (assoc edge :source-ontology-id oid :target-ontology-id oid)]
                                  (if (some #(= (state/edge-key edge) (state/edge-key %))
                                            (state/relationships (:state batch) oid)) batch
-                                     (stage batch oid :ontology/create-relationship (random-uuid)
-                                            edge commands/create-relationship-change))))
+                                     (stage batch :create-relationship edge))))
                              nodes relationships)]
         {:command-result/events (:events complete)
          :command-result/data {:ontology-id oid}
-         :command-result/cas (commands/mutation-guard initial existing-id key)}))))
+         :command-result/cas (commands/mutation-guard (or initial {:read-head head}) existing-id key)}))))
+
+(defn prepare
+  "Validate a batch of library operations as one change against current state, recording
+   nothing. operations is a vector of [operation args]: :create-ontology, :create-concept,
+   :update-concept, :delete-concept, :rename-concept, :merge-concepts, :create-relationship,
+   :update-relationship, :retract-relationship, :register-predicate and :import-contribution.
+   args is the single operation's request, with its positional identifiers (:ontology-id,
+   :concept-id, :relationship-id) in the map. Any invalid operation rejects the whole batch.
+   Returns a Grain command result: :command-result/events, :command-result/data
+   {:results [...]} in operation order, and one guard as :command-result/cas.
+   With prior, an earlier prepared result, the operations see the earlier events and the
+   result carries the events and results of both, under one guard covering both.
+   A guard prepared against an empty history has no :after and covers all history.
+   The host must append the events AND honor the guard in the same append."
+  ([ctx operations] (prepare ctx operations nil))
+  ([ctx operations prior] (prepare/prepare ctx operations prior)))
+
+(defn merge-guards
+  "Combine guards into the single check one Grain append allows. The result rejects
+   exactly when at least one input would, and can itself be merged again. A guard
+   without :after (prepared against an empty history) covers all history, and so does a
+   merge containing one. Types, tags, read positions, as-of bounds, limits and ordering
+   apply to each guard's own view, never to the combined read."
+  [& guards]
+  (try (apply prepare/merge-guards guards)
+       (catch clojure.lang.ExceptionInfo e
+         (if (:cognitect.anomalies/category (ex-data e)) (ex-data e) (throw e)))))

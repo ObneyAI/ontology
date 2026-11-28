@@ -98,14 +98,17 @@
     s))
 
 (defn mutation-guard
-  "Guard a creation retry key or the connected graph state used for validation."
+  "Guard a creation retry key or the connected graph state used for validation.
+   Every guard records the read position it was validated against as :after; a guard
+   prepared against an empty history has none and covers all history."
   [s oid request-id]
   (let [ids (:read-ontology-ids s)
-        guard {:types state/events :limit 1 :predicate-fn #(empty? (into [] (take 1) %))}]
+        guard (cond-> {:types state/events :limit 1
+                       :predicate-fn #(empty? (into [] (take 1) %))}
+                (:read-head s) (assoc :after (:read-head s)))]
     (if (nil? oid)
       (assoc guard :tags #{(streams/request-tag nil request-id)})
       (cond-> guard
-        (:read-head s) (assoc :after (:read-head s))
         (= 1 (count ids)) (assoc :tags #{[:ontology (first ids)]})))))
 
 (defn prepare-change
@@ -181,10 +184,6 @@
                      hash (assoc :definition-hash hash))
              :result {:ontology-id id}})))))
 
-(defcommand :ontology create-ontology {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx nil (:command/id p) (create-ontology-change p))))
 
 (defn- parent-identifiers
   "Identifiers for the hierarchy relationships a concept change may create, fixed when the
@@ -213,46 +212,20 @@
                        hash (assoc :definition-hash hash))
                :result {:concept-id id :uri uri}}))))))
 
-(defcommand :ontology create-concept {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:ontology-id p) (:command/id p) (create-concept-change p))))
-
-(defcommand :ontology update-concept {:authorized? tenant-scoped?}
-  [ctx]
-  (let [{:keys [ontology-id concept-id changes] :as p} (:command ctx)]
-    (command-result ctx ontology-id (:command/id p)
-      (fn [s]
-        (require-ontology! s ontology-id)
-        (let [key (first (get-in s [:indexes :concept-ids [ontology-id concept-id]]))
-              c (get-in s [:concepts key])
-              changes (select-keys changes [:label :description :broader :indicators :attributes :embedding :embedding-model
-                                            :scope :alt-labels :provenance :entity-type])]
-          (when-not c (fail! ::anom/not-found "Concept not found"))
-          (require! (seq changes) "No mutable fields supplied")
-          {:type :ontology/concept-updated
-           :body (cond-> {:ontology-id ontology-id :concept-id concept-id :uri (:uri c) :changes changes
-                          :updated-at (str (java.time.Instant/now))}
-                   (contains? changes :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader changes))))
-           :result {:concept-id concept-id :uri (:uri c)}})))))
-
-(defcommand :ontology delete-concept {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:ontology-id p) (:command/id p)
-                    #(lifecycle/prepare % p :ontology/concept-deleted))))
-
-(defcommand :ontology rename-concept {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:ontology-id p) (:command/id p)
-                    #(lifecycle/prepare % p :ontology/concept-renamed))))
-
-(defcommand :ontology merge-concepts {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:ontology-id p) (:command/id p)
-                    #(lifecycle/prepare % p :ontology/concepts-merged))))
+(defn update-concept-change [{:keys [ontology-id concept-id changes]}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [key (first (get-in s [:indexes :concept-ids [ontology-id concept-id]]))
+          c (get-in s [:concepts key])
+          changes (select-keys changes [:label :description :broader :indicators :attributes :embedding :embedding-model
+                                        :scope :alt-labels :provenance :entity-type])]
+      (when-not c (fail! ::anom/not-found "Concept not found"))
+      (require! (seq changes) "No mutable fields supplied")
+      {:type :ontology/concept-updated
+       :body (cond-> {:ontology-id ontology-id :concept-id concept-id :uri (:uri c) :changes changes
+                      :updated-at (str (java.time.Instant/now))}
+               (contains? changes :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader changes))))
+       :result {:concept-id concept-id :uri (:uri c)}})))
 
 (defn- relationship-taken? [s oid relationship-id]
   (boolean (seq (get-in s [:indexes :relationship-ids [oid relationship-id]]))))
@@ -280,11 +253,6 @@
                        hash (assoc :definition-hash hash))
                :result (assoc e :relationship-id relationship-id)}))))))
 
-(defcommand :ontology create-relationship {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:source-ontology-id p) (:command/id p) (create-relationship-change p))))
-
 (defn- stored-relationship!
   "The stored relationship an identifier names within its source ontology."
   [s oid relationship-id]
@@ -298,42 +266,33 @@
 (defn- relationship-result [e]
   (select-keys e [:relationship-id :source-ontology-id :source-uri :predicate :target-ontology-id :target-uri :metadata]))
 
-(defcommand :ontology update-relationship {:authorized? tenant-scoped?}
-  [ctx]
-  (let [{:keys [ontology-id relationship-id metadata] :as p} (:command ctx)]
-    (command-result ctx ontology-id (:command/id p)
-      (fn [s]
-        (require-ontology! s ontology-id)
-        (let [e (stored-relationship! s ontology-id relationship-id)
-              updated (if (some? metadata) (assoc e :metadata metadata) (dissoc e :metadata))]
-          {:type :ontology/relationship-metadata-updated
-           :body (assoc (relationship-event-body e) :metadata metadata
-                        :updated-at (str (java.time.Instant/now)))
-           :result (relationship-result updated)})))))
+(defn update-relationship-change [{:keys [ontology-id relationship-id metadata]}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [e (stored-relationship! s ontology-id relationship-id)
+          updated (if (some? metadata) (assoc e :metadata metadata) (dissoc e :metadata))]
+      {:type :ontology/relationship-metadata-updated
+       :body (assoc (relationship-event-body e) :metadata metadata
+                    :updated-at (str (java.time.Instant/now)))
+       :result (relationship-result updated)})))
 
-(defcommand :ontology retract-relationship {:authorized? tenant-scoped?}
-  [ctx]
-  (let [{:keys [ontology-id relationship-id] :as p} (:command ctx)]
-    (command-result ctx ontology-id (:command/id p)
-      (fn [s]
-        (require-ontology! s ontology-id)
-        (let [e (stored-relationship! s ontology-id relationship-id)]
-          {:type :ontology/relationship-retracted
-           :body (assoc (relationship-event-body e) :retracted-at (str (java.time.Instant/now)))
-           :result (relationship-result e)})))))
+(defn retract-relationship-change [{:keys [ontology-id relationship-id]}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [e (stored-relationship! s ontology-id relationship-id)]
+      {:type :ontology/relationship-retracted
+       :body (assoc (relationship-event-body e) :retracted-at (str (java.time.Instant/now)))
+       :result (relationship-result e)})))
 
-(defcommand :ontology register-predicate {:authorized? tenant-scoped?}
-  [ctx]
-  (let [{:keys [ontology-id predicate policy] :as p} (:command ctx)]
-    (command-result ctx ontology-id (:command/id p)
-      (fn [s]
-        (require-ontology! s ontology-id)
-        (require! (nonblank? predicate) "Predicate must be nonblank")
-        (when (get-in s [:ontologies ontology-id :predicate-policies predicate])
-          (fail! ::anom/conflict "Predicate policy already exists"))
-        {:type :ontology/predicate-registered
-         :body {:ontology-id ontology-id :predicate predicate :policy policy}
-         :result {:predicate predicate :policy policy}}))))
+(defn register-predicate-change [{:keys [ontology-id predicate policy]}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (require! (nonblank? predicate) "Predicate must be nonblank")
+    (when (get-in s [:ontologies ontology-id :predicate-policies predicate])
+      (fail! ::anom/conflict "Predicate policy already exists"))
+    {:type :ontology/predicate-registered
+     :body {:ontology-id ontology-id :predicate predicate :policy policy}
+     :result {:predicate predicate :policy policy}}))
 
 (defn merge-records [old new]
   (->> (concat old new)
@@ -485,8 +444,39 @@
        :result {:contribution-id contribution-id :concept-count (count (get-in candidate [:indexes :concept-uris ontology-id]))
                 :relationship-count (count (get-in candidate [:indexes :outgoing ontology-id])) :canonical-map canonical}})))
 
-(defcommand :ontology import-contribution {:authorized? tenant-scoped?}
-  [ctx]
-  (let [p (:command ctx)]
-    (command-result ctx (:ontology-id p) (:contribution-id p)
-                    #(prepare-contribution % p))))
+(defn operation-plan
+  "How one command mutates the graph: the ontology it is scoped to (nil for ontology
+   creation), the key that makes it idempotent, and the change constructor. Every path
+   that validates a mutation (single commands, prepared batches, vocabularies) uses it."
+  [command-name {:keys [command/id] :as command}]
+  (let [scoped (fn [oid change] {:oid oid :request-id id :change change})
+        lifecycle (fn [event-type] (scoped (:ontology-id command) #(lifecycle/prepare % command event-type)))]
+    (case command-name
+      :ontology/create-ontology (scoped nil (create-ontology-change command))
+      :ontology/create-concept (scoped (:ontology-id command) (create-concept-change command))
+      :ontology/update-concept (scoped (:ontology-id command) (update-concept-change command))
+      :ontology/delete-concept (lifecycle :ontology/concept-deleted)
+      :ontology/rename-concept (lifecycle :ontology/concept-renamed)
+      :ontology/merge-concepts (lifecycle :ontology/concepts-merged)
+      :ontology/create-relationship (scoped (:source-ontology-id command) (create-relationship-change command))
+      :ontology/update-relationship (scoped (:ontology-id command) (update-relationship-change command))
+      :ontology/retract-relationship (scoped (:ontology-id command) (retract-relationship-change command))
+      :ontology/register-predicate (scoped (:ontology-id command) (register-predicate-change command))
+      :ontology/import-contribution {:oid (:ontology-id command) :request-id (:contribution-id command)
+                                     :change #(prepare-contribution % command)})))
+
+(defn- run-plan [ctx command-name]
+  (let [{:keys [oid request-id change]} (operation-plan command-name (:command ctx))]
+    (command-result ctx oid request-id change)))
+
+(defcommand :ontology create-ontology {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/create-ontology))
+(defcommand :ontology create-concept {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/create-concept))
+(defcommand :ontology update-concept {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-concept))
+(defcommand :ontology delete-concept {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/delete-concept))
+(defcommand :ontology rename-concept {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/rename-concept))
+(defcommand :ontology merge-concepts {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/merge-concepts))
+(defcommand :ontology create-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/create-relationship))
+(defcommand :ontology update-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-relationship))
+(defcommand :ontology retract-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/retract-relationship))
+(defcommand :ontology register-predicate {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/register-predicate))
+(defcommand :ontology import-contribution {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/import-contribution))
