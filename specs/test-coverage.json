@@ -1438,7 +1438,8 @@
         "ai.obney.ontology.footprint-test/unrelated-concurrent-writes-both-commit",
         "ai.obney.ontology.footprint-test/overlapping-writes-conflict",
         "ai.obney.ontology.footprint-test/a-concurrent-hierarchy-cycle-is-caught",
-        "ai.obney.ontology.footprint-test/whole-ontology-guards-remain-where-required"
+        "ai.obney.ontology.footprint-test/whole-ontology-guards-remain-where-required",
+        "ai.obney.ontology.structural-footprint-test/a-concurrent-link-to-a-removed-concept-rejects-the-removal"
       ],
       "review": "On both stores, writes with disjoint footprints in one ontology both commit; overlapping concept updates, URI claims, chosen-identifier claims and deleted endpoints conflict; a concurrent hierarchy cycle is caught; predicate registration, pinned writes and resolving imports keep the whole-ontology guard, and every footprint conflicts with a concurrent predicate registration."
     },
