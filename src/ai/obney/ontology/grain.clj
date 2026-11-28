@@ -4,7 +4,8 @@
             [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.api-schemas :as api]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [malli.util :as mu]))
 
 (def ^:private vocabulary
   [:map {:closed true}
@@ -15,6 +16,24 @@
    [:relationships [:vector [:map {:closed true} [:source-uri ::api/nonblank-string]
                              [:target-uri ::api/nonblank-string] [:predicate ::api/nonblank-string]
                              [:metadata {:optional true} ::api/relationship-metadata]]]]])
+
+(defn- field-set [schema] (set (mu/keys (m/deref (m/schema schema)))))
+
+(defn- reject-unsupported!
+  "Name any field the vocabulary request carries outside its schema."
+  [request]
+  (let [top (m/deref (m/schema vocabulary))
+        child (fn [k] (->> (m/children top) (filter #(= k (first %))) first last m/deref))
+        check (fn [value allowed label]
+                (when (map? value) (errors/reject-unsupported! value allowed label)))]
+    (check request (set (mu/keys top)) "vocabulary")
+    (check (:ontology request) (set (mu/keys (child :ontology))) "vocabulary ontology")
+    (when (sequential? (:concepts request))
+      (doseq [c (:concepts request)]
+        (check c (field-set ::api/concept-entry) "vocabulary concept entry")))
+    (when (sequential? (:relationships request))
+      (let [allowed (set (mu/keys (m/deref (first (m/children (child :relationships))))))]
+        (doseq [r (:relationships request)] (check r allowed "vocabulary relationship entry"))))))
 
 (defn- stage [batch oid command-name request-id params change]
   (let [command (assoc params :command/name command-name)
@@ -33,12 +52,14 @@
    :relationships with :source-uri, :predicate and :target-uri in that graph.
    Existing concepts and edges are retained. Put new parents before their children
    or supply hierarchy edges separately. Returns a Grain command result or anomaly.
-   The host must append the returned events AND honor the CAS in the same commit."
+   An unsupported field anywhere in the request is rejected by name; concept
+   entries accept the create-concept! fields. The host must append the returned events AND honor the CAS in the same commit."
   [ctx {:keys [ontology concepts relationships] :as request}]
   (errors/call ctx
     (fn []
       (let [key (:request-id ontology)
             params (dissoc ontology :request-id)
+            _ (reject-unsupported! request)
             _ (errors/require! (m/validate vocabulary request) "Invalid vocabulary request")
             ctx (dissoc ctx :command :ontology/ids)
             prior (state/read-request ctx nil key)

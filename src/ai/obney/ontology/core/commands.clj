@@ -122,18 +122,38 @@
         (when (and (contains? command :expected-revision)
                    (not= (:expected-revision command) (state/revision s oid)))
           (fail! ::anom/conflict "Stale ontology revision"))
-        (let [{:keys [type body result]} (make-change s)
-              request-ontology-id oid
-              oid (or oid (:ontology-id result))
-              result (assoc result :ontology-id oid :revision (inc (state/revision s oid)))
-              body (assoc body :ontology-id oid :request-id request-id :request-hash request-hash :result result)
-              event (es/->event {:type type :tags #{} :body body})
-              candidate (state/apply-event s event)
-              event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event)))]
-          (validate-graph! candidate oid s event)
-          {:command-result/events [event]
-           :command-result/data result
-           :command-result/cas (mutation-guard s request-ontology-id request-id)})))))
+        (let [change (make-change s)]
+          (if (contains? change :replay)
+            {:command-result/events [] :command-result/data (:replay change)}
+            (let [{:keys [type body result]} change
+                  request-ontology-id oid
+                  oid (or oid (:ontology-id result))
+                  result (assoc result :ontology-id oid :revision (inc (state/revision s oid)))
+                  body (assoc body :ontology-id oid :request-id request-id :request-hash request-hash :result result)
+                  event (es/->event {:type type :tags #{} :body body})
+                  candidate (state/apply-event s event)
+                  event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event)))]
+              (validate-graph! candidate oid s event)
+              {:command-result/events [event]
+               :command-result/data result
+               :command-result/cas (mutation-guard s (or request-ontology-id (:ontology-id command)) request-id)})))))))
+
+(defn definition-hash
+  "Fingerprint of what a creation request defines, ignoring retry and concurrency options
+   and the command envelope."
+  [request]
+  (digest (into {} (remove (fn [[k _]] (or (#{:request-id :expected-revision} k)
+                                            (and (keyword? k) (= "command" (namespace k))))))
+                request)))
+
+(defn- claim-identifier
+  "Decide a creation that chose its own identifier: replay the original result when a live
+   entity was created from the same definition; otherwise conflict when the identifier is taken."
+  [s definition-key live? retired? hash message]
+  (let [prior (get-in s [:definitions definition-key])]
+    (cond
+      (and live? prior (= hash (:hash prior))) {:replay (:result prior)}
+      (or live? retired?) (fail! ::anom/conflict message))))
 
 (defn command-result [ctx oid request-id make-change]
   (trace/span :ontology.trace/command-handler
@@ -148,13 +168,18 @@
             {::anom/category ::anom/fault ::anom/message (.getMessage e) ::exception e})))))
 
 (defn create-ontology-change [{:keys [name] :as p}]
-  (let [id (random-uuid)]
-    (fn [_]
+  (let [chosen (:ontology-id p)
+        id (or chosen (random-uuid))]
+    (fn [s]
       (require! (nonblank? name) "Ontology name must be nonblank")
-      {:type :ontology/ontology-created
-       :body (assoc (select-keys p [:name :scope :description :base-uri :predicate-policies])
-                    :ontology-id id :created-at (str (java.time.Instant/now)))
-       :result {:ontology-id id}})))
+      (let [hash (when chosen (definition-hash p))]
+        (or (when chosen
+              (claim-identifier s id (boolean (get-in s [:ontologies id])) false hash "Ontology ID already exists"))
+            {:type :ontology/ontology-created
+             :body (cond-> (assoc (select-keys p [:name :scope :description :base-uri :predicate-policies])
+                                  :ontology-id id :created-at (str (java.time.Instant/now)))
+                     hash (assoc :definition-hash hash))
+             :result {:ontology-id id}})))))
 
 (defcommand :ontology create-ontology {:authorized? tenant-scoped?}
   [ctx]
@@ -162,15 +187,24 @@
     (command-result ctx nil (:command/id p) (create-ontology-change p))))
 
 (defn create-concept-change [{:keys [ontology-id uri] :as p}]
-  (let [id (random-uuid)]
+  (let [chosen (:concept-id p)
+        id (or chosen (random-uuid))]
     (fn [s]
       (require-ontology! s ontology-id)
-      (when (get-in s [:concepts [ontology-id uri]]) (fail! ::anom/conflict "Concept URI already exists"))
-      {:type :ontology/concept-created
-       :body (assoc (select-keys p [:ontology-id :uri :label :description :scope :broader
-                                   :indicators :attributes :embedding :embedding-model :provenance :entity-type :alt-labels])
-                    :concept-id id :created-at (str (java.time.Instant/now)))
-       :result {:concept-id id :uri uri}})))
+      (let [hash (when chosen (definition-hash p))]
+        (or (when chosen
+              (claim-identifier s [ontology-id id]
+                                (boolean (seq (get-in s [:indexes :concept-ids [ontology-id id]])))
+                                (contains? (:retired-ids s) [ontology-id id])
+                                hash "Concept ID already exists"))
+            (do
+              (when (get-in s [:concepts [ontology-id uri]]) (fail! ::anom/conflict "Concept URI already exists"))
+              {:type :ontology/concept-created
+               :body (cond-> (assoc (select-keys p [:ontology-id :uri :label :description :scope :broader
+                                                    :indicators :attributes :embedding :embedding-model :provenance :entity-type :alt-labels])
+                                    :concept-id id :created-at (str (java.time.Instant/now)))
+                       hash (assoc :definition-hash hash))
+               :result {:concept-id id :uri uri}}))))))
 
 (defcommand :ontology create-concept {:authorized? tenant-scoped?}
   [ctx]
@@ -317,9 +351,19 @@
                                                        :producer (:producer source)})
                             (contains? % :broader) (update :broader (fn [xs] (mapv rewrite xs))))
                          (sort-by (juxt :uri #(digest (dissoc % :source-id))) incoming))
+          claimed (volatile! #{})
           incoming (mapv (fn [c]
-                           (let [existing (get-in s [:concepts [ontology-id (:uri c)]])]
-                             (cond-> (assoc c :concept-id (or (:concept-id existing) (random-uuid))
+                           (let [existing (get-in s [:concepts [ontology-id (:uri c)]])
+                                 chosen (:concept-id c)]
+                             (when (and existing chosen (not= chosen (:concept-id existing)))
+                               (fail! ::anom/conflict "Import entry resolves to a concept with a different identifier"))
+                             (when (and chosen (not existing))
+                               (when (or (seq (get-in s [:indexes :concept-ids [ontology-id chosen]]))
+                                         (contains? (:retired-ids s) [ontology-id chosen])
+                                         (@claimed chosen))
+                                 (fail! ::anom/conflict "Concept ID already exists"))
+                               (vswap! claimed conj chosen))
+                             (cond-> (assoc c :concept-id (or (:concept-id existing) chosen (random-uuid))
                                               :created-at (or (:created-at existing) recorded-at))
                                existing (assoc :updated-at recorded-at)))) incoming)
           candidate (reduce #(state/put-concept %1 ontology-id %2) (delta/track s) incoming)

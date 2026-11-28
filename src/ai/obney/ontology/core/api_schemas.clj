@@ -8,3 +8,4 @@
 (def records schemas/records)
 (def search schemas/search)
 (def functions schemas/functions)
+(def entries schemas/entries)

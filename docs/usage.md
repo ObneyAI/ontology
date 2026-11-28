@@ -45,6 +45,10 @@ Repeating a committed request with the same key and payload returns its original
 
 Manual writes accept an optional UUID `:request-id`. Creation keys are tenant-scoped. Other keys are graph-scoped. Imports require a UUID `:contribution-id` as their retry key and reject `:request-id`. A new contribution ID can record a different interpretation of the same source bytes.
 
+A caller may choose the identifier of an ontology (`:ontology-id`, a UUID or nonblank string, unique in the tenant) or a concept (`:concept-id`, a UUID, unique in its ontology), including a concept an import creates. Without one the library generates it. A chosen identifier is entity identity, never a retry key: retries match on `:request-id` alone. Repeating a creation whose identifier names a live entity created from the same definition (the request without `:request-id` and `:expected-revision`) returns the original result and records nothing. Any other reuse conflicts, including the identifier of a deleted or merged-away concept. An import entry that resolves to an existing concept under a different identifier also conflicts.
+
+A request field its operation does not support returns an `incorrect` anomaly naming the field and records nothing. This covers import concept and relationship entries and `import-rdf!`. Opaque caller data belongs in `:attributes`. Fields in the `:command` namespace are reserved; the library replaces them.
+
 ## Delete, merge, and rename concepts
 
 Each operation takes the ontology ID, a concept UUID and a request map. These examples show independent calls.

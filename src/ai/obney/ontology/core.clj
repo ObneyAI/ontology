@@ -1,6 +1,9 @@
 (ns ai.obney.ontology.core
   "Validated public operations and expected-error handling."
-  (:require [ai.obney.ontology.core.errors :as errors]
+  (:require [ai.obney.ontology.core.api-schemas :as-alias api]
+            [ai.obney.ontology.core.errors :as errors]
+            [malli.core :as m]
+            [malli.util :as mu]
             [ai.obney.ontology.core.operations :as operations]
             [clojure.string :as str]))
 
@@ -14,34 +17,94 @@
 (defn- scoped-request [ctx ontology-id request f]
   (scoped ctx ontology-id #(do (request! request) (f))))
 
+(defn- schema-keys
+  "The keys a request schema declares, looking through :and."
+  [schema]
+  (let [schema (m/deref (m/schema schema))]
+    (case (m/type schema)
+      :map (set (mu/keys schema))
+      :and (into #{} (mapcat schema-keys) (m/children schema))
+      #{})))
+(def ^:private entry-fields
+  (delay (apply disj (schema-keys ::api/concept-request) [:request-id :expected-revision])))
+(def ^:private operation-fields
+  (delay {:create-ontology! (schema-keys ::api/ontology-request)
+          :create-concept! (schema-keys ::api/concept-request)
+          :update-concept! (schema-keys ::api/update-request)
+          :changes (schema-keys ::api/changes)
+          :create-relationship! (schema-keys ::api/relationship-request)
+          :import-contribution! (schema-keys ::api/contribution-request)
+          :import-rdf! (schema-keys ::api/rdf-request)
+          :delete-concept! (schema-keys ::api/delete-request)
+          :rename-concept! (schema-keys ::api/rename-request)
+          :merge-concepts! (schema-keys ::api/merge-request)
+          :register-predicate! (schema-keys ::api/predicate-request)
+          :concept-entry @entry-fields
+          :relationship-entry (schema-keys ::api/local-edge)}))
+
+(defn- supported!
+  "Reject any key of request that the operation does not support, naming each one."
+  [request operation label]
+  (errors/reject-unsupported! request (get @operation-fields operation) label))
+
+(defn- supported-entries! [entries operation label]
+  (doseq [entry entries :when (map? entry)] (supported! entry operation label)))
+
+(defn- supported-import! [request operation]
+  (supported! request operation (name operation))
+  (when (= operation :import-contribution!)
+    (supported-entries! (:concepts request) :concept-entry "import concept entry")
+    (supported-entries! (:relationships request) :relationship-entry "import relationship entry")))
+
 (defn create-ontology! [ctx request]
-  (errors/call ctx #(do (request! request) (operations/create-ontology! ctx request))))
+  (errors/call ctx
+    #(do (request! request)
+         (supported! request :create-ontology! "create-ontology!")
+         (when (contains? request :ontology-id) (ontology-id! (:ontology-id request)))
+         (operations/create-ontology! ctx request))))
 (defn create-concept! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request #(operations/create-concept! ctx ontology-id request)))
-(defn- concept-command! [operation ctx ontology-id concept-id request]
   (scoped-request ctx ontology-id request
-    #(do (errors/require! (uuid? concept-id) "Concept ID must be a UUID")
+    #(do (supported! request :create-concept! "create-concept!")
+         (when (contains? request :concept-id)
+           (errors/require! (uuid? (:concept-id request)) "Concept ID must be a UUID"))
+         (operations/create-concept! ctx ontology-id request))))
+(defn- concept-command! [fields operation ctx ontology-id concept-id request]
+  (scoped-request ctx ontology-id request
+    #(do (supported! request fields (name fields))
+         (errors/require! (uuid? concept-id) "Concept ID must be a UUID")
          (operation ctx ontology-id concept-id request))))
 (defn update-concept! [ctx ontology-id concept-id request]
-  (concept-command! operations/update-concept! ctx ontology-id concept-id request))
+  (errors/call ctx
+    #(do (request! request)
+         (supported! request :update-concept! "update-concept!")
+         (when (map? (:changes request))
+           (supported! (:changes request) :changes "update-concept! changes"))
+         (concept-command! :update-concept! operations/update-concept! ctx ontology-id concept-id request))))
 (defn delete-concept! [ctx ontology-id concept-id request]
-  (concept-command! operations/delete-concept! ctx ontology-id concept-id request))
+  (concept-command! :delete-concept! operations/delete-concept! ctx ontology-id concept-id request))
 (defn merge-concepts! [ctx ontology-id concept-id request]
-  (concept-command! operations/merge-concepts! ctx ontology-id concept-id request))
+  (concept-command! :merge-concepts! operations/merge-concepts! ctx ontology-id concept-id request))
 (defn rename-concept! [ctx ontology-id concept-id request]
-  (concept-command! operations/rename-concept! ctx ontology-id concept-id request))
+  (concept-command! :rename-concept! operations/rename-concept! ctx ontology-id concept-id request))
 (defn create-relationship! [ctx request]
   (errors/call ctx
     #(do (request! request)
+         (supported! request :create-relationship! "create-relationship!")
          (ontology-id! (:source-ontology-id request))
          (ontology-id! (:target-ontology-id request))
          (operations/create-relationship! ctx request))))
 (defn register-predicate! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request #(operations/register-predicate! ctx ontology-id request)))
+  (scoped-request ctx ontology-id request
+    #(do (supported! request :register-predicate! "register-predicate!")
+         (operations/register-predicate! ctx ontology-id request))))
 (defn import-contribution! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request #(operations/import-contribution! ctx ontology-id request)))
+  (scoped-request ctx ontology-id request
+    #(do (supported-import! request :import-contribution!)
+         (operations/import-contribution! ctx ontology-id request))))
 (defn import-rdf! [ctx ontology-id request]
-  (scoped-request ctx ontology-id request #(operations/import-rdf! ctx ontology-id request)))
+  (scoped-request ctx ontology-id request
+    #(do (supported-import! request :import-rdf!)
+         (operations/import-rdf! ctx ontology-id request))))
 
 (def graph-event-types operations/graph-event-types)
 

@@ -169,7 +169,7 @@
   (h/with-context [ctx]
     (let [oid (h/graph ctx)
           result (o/create-concept! ctx oid
-                   (assoc (h/concept "urn:expected") :command/name :ontology/create-ontology :name "Unexpected"))]
+                   (assoc (h/concept "urn:expected") :command/name :ontology/create-ontology))]
       (is (not (h/anomaly? result)))
       (is (uuid? (:concept-id result)))
       (is (some? (o/get-concept-by-uri ctx oid "urn:expected")))
