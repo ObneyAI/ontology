@@ -1301,7 +1301,8 @@
         "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused",
         "ai.obney.ontology.identity-test/concept-identifiers-are-unique-within-their-ontology",
         "ai.obney.ontology.identity-test/import-honours-a-chosen-concept-identifier",
-        "ai.obney.ontology.identity-test/import-entry-with-a-conflicting-identifier-is-a-conflict"
+        "ai.obney.ontology.identity-test/import-entry-with-a-conflicting-identifier-is-a-conflict",
+        "ai.obney.ontology.identity-test/import-entry-with-a-retired-identifier-is-a-conflict"
       ],
       "review": "Chosen ontology and concept identifiers are honoured, including by imports; generation stays the default. A chosen identifier is never a request identifier. The same identifier and definition replays under any request identifier; deleted and merged-away identifiers are never reused; concept identifiers are unique within their ontology; an import entry that conflicts with an existing identity is a conflict."
     },

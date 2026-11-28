@@ -197,3 +197,16 @@
                           :colour)))
       (is (= before (count (h/graph-events ctx))) "a rejected request records nothing")
       (is (some? (o/get-concept-by-uri ctx graph "urn:source"))))))
+
+(deftest import-entry-with-a-retired-identifier-is-a-conflict
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          retired (random-uuid)]
+      (h/ok! (o/create-concept! ctx graph (assoc (h/concept "urn:gone") :concept-id retired)))
+      (h/ok! (o/delete-concept! ctx graph retired {}))
+      (let [before (count (h/graph-events ctx))]
+        (is (= :cognitect.anomalies/conflict
+               (category (o/import-contribution! ctx graph
+                           (h/request ctx graph [(assoc (h/concept "urn:back") :concept-id retired)])))))
+        (is (= before (count (h/graph-events ctx))))
+        (is (nil? (o/get-concept-by-uri ctx graph "urn:back")))))))
