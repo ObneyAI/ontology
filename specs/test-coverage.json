@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "5e6590e6787dc3d11cc21961ec67516fbb60ea5457ee69af554ed92bd7e2eb51",
+  "spec_sha256": "7d62cdcf767a1c9f6a983fda8492ffe15598f232ee880dc4deb55e8467587a1b",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1326,6 +1326,72 @@
         "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused"
       ],
       "review": "A chosen concept identifier already used in the ontology, by a live, deleted or merged-away concept, is a conflict; nothing is created."
+    },
+    "prose.RelationshipLifecycle": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/every-relationship-carries-a-stable-identifier",
+        "ai.obney.ontology.relationship-test/caller-chosen-relationship-identifier-is-honoured",
+        "ai.obney.ontology.relationship-test/chosen-relationship-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.relationship-test/same-relationship-identifier-and-definition-replays",
+        "ai.obney.ontology.relationship-test/a-second-identifier-cannot-duplicate-a-relationship",
+        "ai.obney.ontology.relationship-test/import-honours-and-guards-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it",
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/retracting-a-parent-relationship-removes-the-parent",
+        "ai.obney.ontology.relationship-test/cross-ontology-retraction-advances-both-ontologies",
+        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/merge-keeps-the-identifier-of-a-redirected-relationship"
+      ],
+      "review": "Direct, hierarchy and imported relationships carry identifiers that are stable across reads and replay. Chosen relationship identifiers follow the concept rules, including imports. Metadata update replaces metadata; retraction removes and retires, and removes a mirrored parent. Each advances every affected ontology once and replays on retry. Rename keeps identifiers; merge keeps redirected ones and retires dropped collisions; delete retires incident ones. Uniqueness per source, predicate and target holds."
+    },
+    "contract-signature.CustomOntologyMutation.update_relationship_metadata": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it",
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found",
+        "ai.obney.ontology.relationship-test/relationship-operations-reject-unsupported-fields"
+      ],
+      "review": "update-relationship! replaces a relationship's metadata by identifier and returns the relationship; missing relationships are not-found; unsupported fields are rejected."
+    },
+    "contract-signature.CustomOntologyMutation.retract_relationship": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found",
+        "ai.obney.ontology.relationship-test/relationship-operations-reject-unsupported-fields"
+      ],
+      "review": "retract-relationship! removes a relationship by identifier and returns it; missing relationships are not-found; unsupported fields are rejected."
+    },
+    "rule-failure.LinkConcepts.7": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/chosen-relationship-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers"
+      ],
+      "review": "A chosen relationship identifier already used in the source ontology, live or retired, is a conflict."
+    },
+    "rule-success.UpdateRelationshipMetadata": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it"
+      ],
+      "review": "Metadata is replaced and the source ontology advances once."
+    },
+    "rule-failure.UpdateRelationshipMetadata.1": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found"
+      ],
+      "review": "Updating a missing relationship is not-found."
+    },
+    "rule-success.RetractRelationship": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/cross-ontology-retraction-advances-both-ontologies"
+      ],
+      "review": "The relationship is removed; each affected ontology advances once."
+    },
+    "rule-failure.RetractRelationship.1": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found"
+      ],
+      "review": "Retracting a missing relationship is not-found."
     }
   }
 }

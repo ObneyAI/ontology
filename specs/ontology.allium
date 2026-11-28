@@ -95,6 +95,8 @@ contract CustomOntologyMutation {
     rename_concept: (ontology: Ontology, concept: Concept, new_uri: String) -> ConceptMutationResult
     merge_concepts: (ontology: Ontology, source: Concept, target: Concept) -> ConceptMutationResult
     create_relationship: (source: Concept, target: Concept, predicate: String, metadata: RelationshipMetadata) -> ConceptRelationship
+    update_relationship_metadata: (relationship: ConceptRelationship, metadata: RelationshipMetadata) -> ConceptRelationship
+    retract_relationship: (relationship: ConceptRelationship) -> ConceptRelationship
 
     @invariant AtomicValidatedMutation
         -- Authorize and validate the complete change before appending any events.
@@ -127,6 +129,31 @@ contract CustomOntologyMutation {
         -- a concept creation. Opaque caller data belongs in attributes.
         -- Fields in the command namespace are reserved for the command envelope:
         -- the library sets them and replaces any that a caller supplies.
+
+    @invariant RelationshipLifecycle
+        -- Every relationship has an identifier, unique within its source
+        -- ontology. This includes relationships an import creates and the
+        -- hierarchy relationships that mirror a concept's parents.
+        -- A caller may choose the identifier of a relationship it creates,
+        -- directly or through an import entry, under the rules for concept
+        -- identifiers: the same identifier and definition replay the original
+        -- result, any other reuse is a conflict, and a retired identifier is
+        -- never reused. An import entry for an existing relationship under a
+        -- different identifier is a conflict.
+        -- Identifiers are fixed when a change is prepared and recorded with it,
+        -- so replaying history reproduces them. A relationship recorded before
+        -- identifiers existed receives a stable identifier derived from what
+        -- recorded it.
+        -- Updating a relationship's metadata replaces that metadata. Retracting
+        -- a relationship removes it and retires its identifier. Retracting a
+        -- relationship that mirrors a concept's parent removes that parent, as
+        -- a parent update would. Each records its own change, advances each
+        -- affected ontology once and replays its original result on retry.
+        -- Delete retires the identifiers of the relationships it removes.
+        -- Rename keeps every relationship identifier. Merge keeps the
+        -- identifiers of redirected relationships and retires those it drops as
+        -- self-links or collisions.
+        -- There is at most one relationship per source, predicate and target.
 
     @invariant ExplicitConceptLifecycle
         -- Delete removes the concept and all incident links from current views.
@@ -325,6 +352,7 @@ entity Concept {
 }
 
 entity ConceptRelationship {
+    relationship_id: String
     source: Concept
     target: Concept
     predicate: String
@@ -508,7 +536,7 @@ rule RegisterPredicate {
 }
 
 rule LinkConcepts {
-    when: RelationshipCreationRequested(source, target, predicate, metadata)
+    when: RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
     let policy = registered_policy(source.ontology, predicate)
     requires: source != target
     requires: policy != null
@@ -516,12 +544,34 @@ rule LinkConcepts {
     requires: policy.cross_ontology or source.ontology = target.ontology
     requires: source.outgoing.none(edge => edge.target = target and edge.predicate = predicate)
     requires: hierarchy_remains_valid(source, target, policy)
-    ensures: ConceptRelationship.created(source: source, target: target,
+    requires: requested_relationship_id = null or not relationship_identifier_taken(source.ontology, requested_relationship_id)
+    ensures: ConceptRelationship.created(relationship_id: requested_relationship_id ?? new_identifier(),
+        source: source, target: target,
         predicate: predicate, metadata: metadata, created_at: now)
     ensures: source.ontology.revision = source.ontology.revision + 1
     ensures:
         if target.ontology != source.ontology:
             target.ontology.revision = target.ontology.revision + 1
+}
+
+rule UpdateRelationshipMetadata {
+    when: RelationshipMetadataUpdateRequested(relationship, metadata)
+    requires: exists relationship
+    ensures: relationship.metadata = metadata
+    ensures: relationship.source.ontology.revision = relationship.source.ontology.revision + 1
+    ensures:
+        if relationship.target.ontology != relationship.source.ontology:
+            relationship.target.ontology.revision = relationship.target.ontology.revision + 1
+}
+
+rule RetractRelationship {
+    when: RelationshipRetractionRequested(relationship)
+    requires: exists relationship
+    ensures: not exists relationship
+    ensures: relationship.source.ontology.revision = relationship.source.ontology.revision + 1
+    ensures:
+        if relationship.target.ontology != relationship.source.ontology:
+            relationship.target.ontology.revision = relationship.target.ontology.revision + 1
 }
 
 rule ImportContribution {
@@ -617,7 +667,9 @@ surface OntologyGraph {
         ConceptDeletionRequested(ontology, concept)
         ConceptRenameRequested(ontology, concept, new_uri)
         ConceptMergeRequested(ontology, source, target)
-        RelationshipCreationRequested(source, target, predicate, metadata)
+        RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
+        RelationshipMetadataUpdateRequested(relationship, metadata)
+        RelationshipRetractionRequested(relationship)
         PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
