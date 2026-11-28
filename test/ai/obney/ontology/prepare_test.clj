@@ -195,3 +195,16 @@
           (is (nil? (category (commit! ctx [(host-event (random-uuid))]
                                        (grain/merge-guards bounded (host-guard ctx (random-uuid))))))
               "merged, it still accepts"))))))
+
+(deftest a-guard-without-a-read-position-sees-all-history-in-a-merge
+  (on-each-backend [ctx]
+    (let [wanted (random-uuid)
+          prepared (grain/prepare ctx [[:create-ontology {:ontology-id wanted :name "Contested"}]])
+          _ (h/ok! (o/create-ontology! ctx {:ontology-id wanted :name "Concurrent"}))
+          target (random-uuid)
+          merged (grain/merge-guards (:command-result/cas prepared) (host-guard ctx target))]
+      (is (not (contains? merged :after)))
+      (is (= :cognitect.anomalies/conflict
+             (category (commit! ctx (conj (vec (:command-result/events prepared)) (host-event target)) merged)))
+          "the concurrent creation before the host's read position still rejects the batch")
+      (is (= "Concurrent" (:name (o/get-ontology ctx wanted)))))))
