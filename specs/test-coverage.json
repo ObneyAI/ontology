@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "2c148c7e22ab86fcb6cf4bacea7eb6ea5556538bbc1a6f8a2604e97340fb9c25",
+  "spec_sha256": "305535196d9817d54d1e12dc1a580c1e3e8f7dff71b600707d19e4b727ed2381",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1411,9 +1411,10 @@
       "tests": [
         "ai.obney.ontology.prepare-test/merged-guards-reject-exactly-when-any-input-would",
         "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read",
-        "ai.obney.ontology.prepare-test/every-guard-records-its-read-position"
+        "ai.obney.ontology.prepare-test/every-guard-records-its-read-position",
+        "ai.obney.ontology.prepare-test/merged-guards-respect-each-guards-own-view"
       ],
-      "review": "Merged and re-merged guards reject exactly when one input would, on both stores; the combined read carries no limit or ordering and starts at the earliest read position; every guard records its read position, empty history starting from the beginning."
+      "review": "Merged and re-merged guards reject exactly when one input would, on both stores, including partial type overlap, differing read positions and as-of bounds; the combined read carries no limit or ordering and starts at the earliest read position; an empty-history guard has no read position, and a merge containing it covers all history and is appendable."
     },
     "contract-signature.CustomOntologyMutation.prepare": {
       "tests": [

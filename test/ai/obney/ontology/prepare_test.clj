@@ -10,7 +10,8 @@
             [ai.obney.ontology.support :as h]))
 
 (defschemas host-events
-  {:host/recorded [:map [:note :string]]})
+  {:host/recorded [:map [:note :string]]
+   :host/noted [:map [:note :string]]})
 
 (defn- start [backend]
   {:tenant-id (random-uuid)
@@ -116,10 +117,16 @@
 
 (deftest every-guard-records-its-read-position
   (h/with-context [ctx]
-    (testing "a guard prepared against an empty history starts from the beginning"
-      (let [guard (:command-result/cas (grain/prepare ctx [[:create-ontology {:name "Fresh"}]]))]
-        (is (contains? guard :after))
-        (is (nil? (:after guard)))))
+    (testing "a guard prepared against an empty history has no read position and covers all history"
+      (let [prepared (grain/prepare ctx [[:create-ontology {:name "Fresh"}]])
+            guard (:command-result/cas prepared)
+            target (random-uuid)
+            merged (grain/merge-guards guard (host-guard ctx target))]
+        (is (fn? (:predicate-fn guard)))
+        (is (not (contains? guard :after)))
+        (is (not (contains? merged :after)) "a merge containing it also covers all history")
+        (is (nil? (category (commit! ctx (conj (vec (:command-result/events prepared)) (host-event target)) merged)))
+            "the merged guard is appendable")))
     (let [graph (h/graph ctx)
           position (:event/id (last (h/graph-events ctx)))
           guard (:command-result/cas (grain/prepare ctx [(concept-op graph "urn:a")]))]
@@ -164,3 +171,27 @@
       (is (nil? (o/get-concept-by-uri ctx graph "urn:c")))
       (run! [[:import-contribution (assoc (h/request ctx graph [(h/concept "urn:imported")]) :ontology-id graph)]])
       (is (some? (o/get-concept-by-uri ctx graph "urn:imported"))))))
+
+(deftest merged-guards-respect-each-guards-own-view
+  (on-each-backend [ctx]
+    (let [noted (fn [target] (es/->event {:type :host/noted :tags #{[:host-target target]} :body {:note "noted"}}))
+          wide (fn [target] (assoc (host-guard ctx target) :types #{:host/recorded :host/noted}))]
+      (testing "a guard's other event types are still checked when guards share a type"
+        (let [target (random-uuid)
+              merged (grain/merge-guards (wide target) (host-guard ctx (random-uuid)))]
+          (commit! ctx [(noted target)] nil)
+          (is (= :cognitect.anomalies/conflict (category (commit! ctx [(host-event (random-uuid))] merged))))))
+      (testing "an event before a guard's own read position never counts against it"
+        (let [early (host-guard ctx (random-uuid))
+              target (random-uuid)
+              _ (commit! ctx [(host-event target)] nil)
+              late (host-guard ctx target)]
+          (is (nil? (category (commit! ctx [(host-event (random-uuid))] (grain/merge-guards early late)))))))
+      (testing "an event after a guard's as-of bound never counts against it"
+        (let [target (random-uuid)
+              bounded (-> (host-guard ctx target) (dissoc :after) (assoc :as-of (head ctx)))
+              _ (commit! ctx [(host-event target)] nil)]
+          (is (nil? (category (commit! ctx [(host-event (random-uuid))] bounded))) "alone, the bounded guard accepts")
+          (is (nil? (category (commit! ctx [(host-event (random-uuid))]
+                                       (grain/merge-guards bounded (host-guard ctx (random-uuid))))))
+              "merged, it still accepts"))))))

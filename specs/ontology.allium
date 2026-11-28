@@ -196,10 +196,11 @@ contract CustomOntologyMutation {
         -- Guards combine into the single check one append allows. A merged guard
         -- rejects exactly when at least one of its guards would reject, and it
         -- can itself be merged again.
-        -- Every guard records the read position it was validated against; a
-        -- guard prepared against an empty history starts from the beginning.
-        -- Read limits and ordering apply to each guard's own view, never to the
-        -- combined read.
+        -- Every guard records the read position it was validated against. A
+        -- guard prepared against an empty history has no read position and
+        -- covers all history; so does a merged guard containing one.
+        -- Event types, tags, read positions, as-of bounds, read limits and
+        -- ordering apply to each guard's own view, never to the combined read.
 
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.
