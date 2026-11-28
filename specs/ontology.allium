@@ -242,7 +242,9 @@ contract CustomOntologyMutation {
         -- stored one, with both values; every deleted URI the import named,
         -- with the event that deleted it; and every redirected URI with its
         -- survivor. A failed import reports its conflicts the same way. A
-        -- relationship's metadata is one field.
+        -- deletion prepared in the same batch has no recorded event yet, so the
+        -- report names that URI without one. A relationship's metadata is one
+        -- field.
 
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.
