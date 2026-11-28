@@ -222,8 +222,9 @@
           concepts [(h/concept "urn:a") (h/concept "urn:b")]
           import! (fn [relationships]
                     (h/ok! (o/import-contribution! ctx graph (assoc (h/request ctx graph concepts) :relationships relationships))))
-          stored-count (fn [predicates]
-                         (count (filter #(predicates (:predicate %)) (:relationships (o/export-snapshot ctx graph)))))]
+          relationship-count (fn [predicates]
+                               (count (into #{} (comp (filter #(predicates (:predicate %))) (map :relationship-id))
+                                            (:relationships (o/export-snapshot ctx graph)))))]
       (h/ok! (o/register-predicate! ctx graph {:predicate "app:peer" :policy {:symmetric? true}}))
       (h/ok! (o/register-predicate! ctx graph {:predicate "app:owns" :policy {:inverse "app:owned-by"}}))
       (h/ok! (o/register-predicate! ctx graph {:predicate "app:owned-by" :policy {:inverse "app:owns"}}))
@@ -231,7 +232,7 @@
         (import! [{:subject "urn:a" :predicate "app:peer" :object "urn:b"}])
         (let [id (:relationship-id (stored ctx graph "urn:a" "app:peer" "urn:b"))]
           (import! [{:subject "urn:b" :predicate "app:peer" :object "urn:a"}])
-          (is (= 1 (stored-count #{"app:peer"})))
+          (is (= 1 (relationship-count #{"app:peer"})))
           (is (= id (:relationship-id (stored ctx graph "urn:b" "app:peer" "urn:a"))))
           (h/ok! (o/retract-relationship! ctx graph id {}))
           (is (nil? (stored ctx graph "urn:a" "app:peer" "urn:b")))
@@ -240,7 +241,7 @@
         (import! [{:subject "urn:a" :predicate "app:owns" :object "urn:b"}])
         (let [id (:relationship-id (stored ctx graph "urn:a" "app:owns" "urn:b"))]
           (import! [{:subject "urn:b" :predicate "app:owned-by" :object "urn:a"}])
-          (is (= 1 (stored-count #{"app:owns" "app:owned-by"})))
+          (is (= 1 (relationship-count #{"app:owns" "app:owned-by"})))
           (h/ok! (o/retract-relationship! ctx graph id {}))
           (is (nil? (stored ctx graph "urn:b" "app:owned-by" "urn:a"))))))))
 
