@@ -4,6 +4,7 @@
             [ai.obney.ontology.core.delta :as delta]
             [ai.obney.ontology.core.footprint :as footprint]
             [ai.obney.ontology.core.indexes :as indexes]
+            [ai.obney.ontology.core.import-options :as import-options]
             [ai.obney.ontology.core.schemas]
             [ai.obney.ontology.core.lifecycle :as lifecycle]
             [ai.obney.ontology.core.rdf :as rdf]
@@ -404,7 +405,13 @@
                 stored)))
           (sort (get-in st [:indexes :concept-edges [(:source-ontology-id edge) (:source-uri edge)]])))))
 
-(defn prepare-contribution [s {:keys [ontology-id contribution-id source concepts relationships
+(defn- import-failure!
+  "Fail an :on-existing :fail import: nothing is recorded, and the anomaly carries the report."
+  [conflicts report]
+  (let [message (import-options/conflict-message conflicts)]
+    (throw (ex-info message (merge {::anom/category ::anom/conflict ::anom/message message} report)))))
+
+(defn prepare-contribution [s {:keys [ontology-id contribution-id source relationships
                                     tbox abox resolution-policy rdf-triples] :as p}]
   (trace/span :ontology.trace/prepare-contribution
     (require-ontology! s ontology-id)
@@ -416,9 +423,19 @@
     (rdf/validate-triples! (or rdf-triples []))
     (doseq [individual abox :when (contains? individual :properties)]
       (require! (map? (:properties individual)) "Individual properties must be a map"))
-    (let [recorded-at (str (java.time.Instant/now))
+    (let [{:keys [on-existing on-deleted]} (import-options/options! p)
+          fates (import-options/fates s ontology-id (import-options/named-uris p))
+          redirects (import-options/redirects fates)
+          redirect #(get redirects % %)
+          {:keys [concepts relationships]} (cond-> p
+                                             (= :skip on-deleted) (import-options/skip-deleted (import-options/deleted-uris fates)))
+          conflicts (volatile! [])
+          recorded-at (str (java.time.Instant/now))
           incoming (mapv #(-> % (assoc :source-id (:source-id source))
-                               (update :entity-type (fn [t] (or t (:scope %) "Concept")))) concepts)
+                               (update :entity-type (fn [t] (or t (:scope %) "Concept")))
+                               (update :uri redirect)
+                               (cond-> (contains? % :broader) (update :broader (fn [xs] (mapv redirect xs)))))
+                         concepts)
           existing-uris (get-in s [:indexes :concept-uris ontology-id] #{})
           resolution (if (:match-labels? resolution-policy)
                        (entity-resolver/resolve-incremental incoming (indexes/resolution-candidates s ontology-id incoming) existing-uris
@@ -427,7 +444,7 @@
           canonical (:canonical-map resolution)
           _ (when (some (fn [[uri target]] (and (existing-uris uri) (not= uri target))) canonical)
               (fail! ::anom/conflict "Resolution would collapse distinct existing identities"))
-          rewrite #(get canonical % %)
+          rewrite #(let [uri (redirect %)] (get canonical uri uri))
           incoming (mapv #(cond-> (assoc % :uri (rewrite (:uri %))
                                           :provenance {:kind :source-extracted
                                                        :source-reference (str (:source-id source))
@@ -435,20 +452,26 @@
                             (contains? % :broader) (update :broader (fn [xs] (mapv rewrite xs))))
                          (sort-by (juxt :uri #(digest (dissoc % :source-id))) incoming))
           claimed (volatile! #{})
-          incoming (mapv (fn [c]
-                           (let [existing (get-in s [:concepts [ontology-id (:uri c)]])
-                                 chosen (:concept-id c)]
-                             (when (and existing chosen (not= chosen (:concept-id existing)))
-                               (fail! ::anom/conflict "Import entry resolves to a concept with a different identifier"))
-                             (when (and chosen (not existing))
-                               (when (or (seq (get-in s [:indexes :concept-ids [ontology-id chosen]]))
-                                         (contains? (:retired-ids s) [ontology-id chosen])
-                                         (@claimed chosen))
-                                 (fail! ::anom/conflict "Concept ID already exists"))
-                               (vswap! claimed conj chosen))
-                             (cond-> (assoc c :concept-id (or (:concept-id existing) chosen (random-uuid))
-                                              :created-at (or (:created-at existing) recorded-at))
-                               existing (assoc :updated-at recorded-at)))) incoming)
+          incoming (into []
+                         (keep (fn [c]
+                                 (let [existing (get-in s [:concepts [ontology-id (:uri c)]])
+                                       chosen (:concept-id c)]
+                                   (when (and existing chosen (not= chosen (:concept-id existing)))
+                                     (fail! ::anom/conflict "Import entry resolves to a concept with a different identifier"))
+                                   (when (and chosen (not existing))
+                                     (when (or (seq (get-in s [:indexes :concept-ids [ontology-id chosen]]))
+                                               (contains? (:retired-ids s) [ontology-id chosen])
+                                               (@claimed chosen))
+                                       (fail! ::anom/conflict "Concept ID already exists"))
+                                     (vswap! claimed conj chosen))
+                                   (when existing
+                                     (vswap! conflicts into (import-options/concept-conflicts s ontology-id existing c)))
+                                   (if (and existing (= :keep on-existing))
+                                     (import-options/keep-entry s ontology-id existing c recorded-at)
+                                     (cond-> (assoc c :concept-id (or (:concept-id existing) chosen (random-uuid))
+                                                      :created-at (or (:created-at existing) recorded-at))
+                                       existing (assoc :updated-at recorded-at))))))
+                         incoming)
           candidate (reduce #(state/put-concept %1 ontology-id
                                                 (cond-> %2
                                                   (contains? %2 :broader)
@@ -477,25 +500,39 @@
                                            (or (relationship-taken? s ontology-id chosen)
                                                (contains? (:retired-relationship-ids s) [ontology-id chosen])))
                                   (fail! ::anom/conflict "Relationship ID already exists"))
-                                (state/put-edge candidate
-                                  (-> (or (some-> current (select-keys [:source-ontology-id :target-ontology-id :source-uri
-                                                                         :target-uri :predicate]))
-                                          edge)
-                                      (merge (select-keys e [:metadata]))
-                                      (assoc :created-at recorded-at
-                                             :relationship-id (or (:relationship-id existing) chosen
-                                                                  (:relationship-id current)
-                                                                  (random-uuid)))))))
+                                (when existing
+                                  (vswap! conflicts into (import-options/relationship-conflicts existing e)))
+                                (cond
+                                  (and existing (= :keep on-existing))
+                                  (if (and (import-options/has-none? (:metadata existing))
+                                           (not (import-options/has-none? (:metadata e))))
+                                    (state/put-edge candidate (assoc (or current existing) :metadata (:metadata e)))
+                                    candidate)
+
+                                  :else
+                                  (state/put-edge candidate
+                                    (-> (or (some-> current (select-keys [:source-ontology-id :target-ontology-id :source-uri
+                                                                           :target-uri :predicate]))
+                                            edge)
+                                        (merge (select-keys e [:metadata]))
+                                        (assoc :created-at recorded-at
+                                               :relationship-id (or (:relationship-id existing) chosen
+                                                                    (:relationship-id current)
+                                                                    (random-uuid))))))))
                             candidate relationships)
-          candidate (prepare-schema s candidate ontology-id rewrite tbox abox rdf-triples)]
+          candidate (prepare-schema s candidate ontology-id rewrite tbox abox rdf-triples)
+          report (import-options/report @conflicts fates)]
+      (when (and (= :fail on-existing) (seq (:conflicts report)))
+        (import-failure! (:conflicts report) report))
       {:type :ontology/contribution-imported
        :body {:ontology-id ontology-id :contribution-id contribution-id :source source
               :input (dissoc p :command/name :command/id :command/timestamp)
               :changes (delta/changes s candidate ontology-id)
               :canonical-map canonical :resolution (select-keys resolution [:exact-matches :semantic-matches :matches])
               :recorded-at recorded-at}
-       :result {:contribution-id contribution-id :concept-count (count (get-in candidate [:indexes :concept-uris ontology-id]))
-                :relationship-count (count (get-in candidate [:indexes :outgoing ontology-id])) :canonical-map canonical}})))
+       :result (merge {:contribution-id contribution-id :concept-count (count (get-in candidate [:indexes :concept-uris ontology-id]))
+                       :relationship-count (count (get-in candidate [:indexes :outgoing ontology-id])) :canonical-map canonical}
+                      report)})))
 
 (defn operation-plan
   "How one command mutates the graph: the ontology it is scoped to (nil for ontology

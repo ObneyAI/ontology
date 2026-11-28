@@ -131,12 +131,15 @@
 
 (defn- read-concepts
   "The concepts a change read besides the ones it changed: the endpoints of every
-   relationship it touched, the parents it linked and the entries an import named."
+   relationship it touched, the parents it linked, the entries an import named, their
+   parent links, and the surviving concepts it was redirected to."
   [e edges]
   (let [oid (:ontology-id e)
         input (:input e)]
     (-> (into #{} (mapcat #(endpoints (key->edge %))) edges)
         (into (map #(vector oid (:uri %))) (:concepts input))
+        (into (comp (mapcat :broader) (map #(vector oid %))) (:concepts input))
+        (into (map #(vector oid (:survivor %))) (get-in e [:result :redirected]))
         (into (mapcat #(vector [oid (or (:subject %) (:source-uri %))] [oid (or (:object %) (:target-uri %))]))
               (:relationships input)))))
 

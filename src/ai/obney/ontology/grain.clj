@@ -77,6 +77,9 @@
    nothing. operations is a vector of [operation args]: :create-ontology, :create-concept,
    :update-concept, :delete-concept, :rename-concept, :merge-concepts, :create-relationship,
    :update-relationship, :retract-relationship, :register-predicate and :import-contribution.
+   An :import-contribution takes the :on-existing and :on-deleted options of the single form,
+   and its result carries :conflicts, :deleted and :redirected; a deletion earlier in the same
+   batch is reported without :deleted-by, because no event is recorded yet.
    args is the single operation's request, with its positional identifiers (:ontology-id,
    :concept-id, :relationship-id) in the map. Any invalid operation rejects the whole batch.
    Returns a Grain command result: :command-result/events, :command-result/data
