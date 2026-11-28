@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "b9e0245bb292290c7aec8df6a623014331931f192f650dc81ae5fb28f3854cb5",
+  "spec_sha256": "ee9980d47f5762411ce40caa5dbe382544faa9ccf39041a28cd12ec18f6f0ee7",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -990,7 +990,8 @@
         "ai.obney.ontology.indexes-test/sqlite-reopen-reconstructs-command-indexes",
         "ai.obney.ontology.indexes-test/indexes-follow-manual-and-contribution-updates-and-replay",
         "ai.obney.ontology.structural-test/uuid-point-streams-are-scoped-incremental-and-replayable",
-        "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay"
+        "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay",
+        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends"
       ],
       "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay."
     },
@@ -1445,7 +1446,8 @@
       "tests": [
         "ai.obney.ontology.footprint-test/revisions-advance-once-per-append",
         "ai.obney.ontology.footprint-test/snapshots-never-show-half-an-append",
-        "ai.obney.ontology.footprint-test/results-and-retries-read-their-revision-from-the-log"
+        "ai.obney.ontology.footprint-test/results-and-retries-read-their-revision-from-the-log",
+        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends"
       ],
       "review": "A multi-change append is one revision, revisions are dense, each changed ontology advances once; snapshots contain whole appends; racing disjoint writes get distinct revisions from the log and a retry reads its original append's revision."
     }

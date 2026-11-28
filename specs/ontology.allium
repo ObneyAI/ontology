@@ -211,6 +211,8 @@ contract CustomOntologyMutation {
         -- stamp revisions: results and retries read the revision of their
         -- append from the log. A snapshot at a revision contains every change
         -- of the appends up to it and none of the later ones.
+        -- Deriving revisions costs work proportional to the appends that changed
+        -- the ontology, never to the tenant's other appends.
 
     @invariant GuardsMerge
         -- Guards combine into the single check one append allows. A merged guard
@@ -269,7 +271,8 @@ contract ScopedConceptLookup {
         -- relevant events. Committed updates are visible on the next read.
         -- Projection progress is isolated by store, tenant and query scope;
         -- historical reads never advance beyond the requested revision.
-        -- A committed retry reads its request stream without rebuilding the graph.
+        -- A committed retry reads its request stream and, for its revision, the
+        -- ontology's own append history, without rebuilding the graph.
 
     @invariant SearchValidityAndDeterminism
         -- Traversal depth is a nonnegative integer and the result limit is a
