@@ -264,7 +264,10 @@ contract CustomOntologyMutation {
         -- append leaves it, so one batch may create an instance together with
         -- the relationship it requires. A property's rules cover its
         -- refinements: a functional property allows one value across all of
-        -- them, and an exactly-once restriction counts all of them.
+        -- them, and an exactly-once restriction counts all of them. They also
+        -- cover every relationship a read shows for the property, including
+        -- symmetric and inverse views. Initial predicate policies follow the
+        -- same rules as registration.
         -- A relationship's subject is an instance of its property's domain and
         -- its object of its range. No concept is an instance of two disjoint
         -- classes, and a class that would make its instances so cannot be

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "5bb66e7e69cf8e07ba3ac5c68a9c4a4fe9e45b3c8b740bd510d5b0bb1d92912b",
+  "spec_sha256": "51762739568155de704a347204480ec89b235dd3028ffa282de76ff69d79b2ef",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
