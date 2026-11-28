@@ -224,6 +224,20 @@ contract CustomOntologyMutation {
         -- Event types, tags, read positions, as-of bounds, read limits and
         -- ordering apply to each guard's own view, never to the combined read.
 
+    @invariant ImportConflictOptions
+        -- An import chooses what happens when an entry supplies a value that
+        -- differs from a stored one: replace it, the default; keep every stored
+        -- value and fill only fields that have none; or fail the whole import,
+        -- recording nothing. It also chooses what happens when an entry names a
+        -- deleted URI: recreate it with a fresh identity, the default; or skip
+        -- the entry.
+        -- An entry naming a URI that was renamed or merged away lands on the
+        -- surviving concept, unless a live concept holds that URI again.
+        -- The result reports every field whose incoming value differs from the
+        -- stored one, with both values; every deleted URI the import named,
+        -- with the event that deleted it; and every redirected URI with its
+        -- survivor. A relationship's metadata is one field.
+
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.
         -- Readers see those changes together with the host record in one commit.
