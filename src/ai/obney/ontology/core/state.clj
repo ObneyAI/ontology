@@ -11,7 +11,8 @@
 (def events
   (into streams/delta-events
         [:ontology/ontology-created :ontology/concept-created :ontology/concept-updated
-         :ontology/relationship-created :ontology/predicate-registered]))
+         :ontology/relationship-created :ontology/predicate-registered
+         :ontology/relationship-metadata-updated :ontology/relationship-retracted]))
 
 (def default-predicates
   {"skos:broader" {:hierarchical? true :inverse "skos:narrower"}
@@ -43,6 +44,24 @@
                :predicate "skos:broader"))
     e))
 
+(defn derived-relationship-id
+  "Stable identifier for a relationship recorded before identifiers existed. It depends only
+   on the edge's key (which names the recording concept) and the recorded timestamp, so every
+   replay of the same history derives the same value."
+  [e timestamp]
+  (streams/identity-id [:relationship (edge-key e) timestamp]))
+
+(defn- with-identifier [e timestamp]
+  (cond-> e (nil? (:relationship-id e)) (assoc :relationship-id (derived-relationship-id e timestamp))))
+
+(defn- with-edge-identifiers
+  "Give every upserted edge of a recorded delta an identifier."
+  [changes]
+  (cond-> changes
+    (seq (get-in changes [:relationships :upserts]))
+    (update-in [:relationships :upserts]
+               (fn [upserts] (into {} (map (fn [[k e]] [k (with-identifier e (:created-at e))])) upserts)))))
+
 (defn put-edge [state e]
   (let [e (canonical-edge e) key (edge-key e) old (get-in state [:edges key])]
     (delta/touch (indexes/edge-change (assoc-in state [:edges key] e) key old e) :edges key)))
@@ -57,14 +76,22 @@
     (into #{} (keep (fn [[key e]] (when (and (= oid (:source-ontology-id e))
                                               (= uri (:source-uri e)) (= "skos:broader" (:predicate e))) key)))
           (:edges state))))
-(defn add-parents [state oid uri parents timestamp previous]
+(defn add-parents
+  "Link uri to each parent. A surviving edge keeps its identifier; a new edge takes the one the
+   recording event carried for its parent, or a derived one for an event recorded before
+   identifiers existed."
+  [state oid uri parents timestamp previous identifiers]
   (reduce (fn [s parent]
-            (let [e (edge oid uri "skos:broader" parent)]
-              (put-edge s (or (get previous (edge-key e)) (assoc e :created-at timestamp))))) state parents))
-(defn replace-parents [state oid uri parents timestamp]
+            (let [e (edge oid uri "skos:broader" parent)
+                  identifier (get identifiers parent)]
+              (put-edge s (or (some-> (get previous (edge-key e)) (with-identifier timestamp))
+                              (cond-> (assoc e :created-at timestamp)
+                                identifier (assoc :relationship-id identifier)
+                                (nil? identifier) (with-identifier timestamp)))))) state parents))
+(defn replace-parents [state oid uri parents timestamp identifiers]
   (let [previous (:edges state)
         state (reduce remove-edge state (parent-keys state oid uri))]
-    (add-parents state oid uri parents timestamp previous)))
+    (add-parents state oid uri parents timestamp previous identifiers)))
 
 (defn put-concept [state oid c]
   (let [old (get-in state [:concepts [oid (:uri c)]])
@@ -73,14 +100,14 @@
               (update :concept-id #(or (:concept-id old) %
                               (java.util.UUID/nameUUIDFromBytes
                                (.getBytes (str oid "|" (:uri c)) "UTF-8")))))]
-    (let [record (dissoc c :broader :narrower :related)
+    (let [record (dissoc c :broader :narrower :related :parent-relationship-ids)
           state (delta/touch
                  (indexes/concept-change (assoc-in state [:concepts [oid (:uri c)]] record) [oid (:uri c)] old record)
                  :concepts [oid (:uri c)])]
       (if (contains? c :broader)
         (if (and (:indexes state) (nil? old))
-          (add-parents state oid (:uri c) (:broader c) (or (:updated-at c) (:created-at c)) {})
-          (replace-parents state oid (:uri c) (:broader c) (or (:updated-at c) (:created-at c)))) state))))
+          (add-parents state oid (:uri c) (:broader c) (or (:updated-at c) (:created-at c)) {} (:parent-relationship-ids c))
+          (replace-parents state oid (:uri c) (:broader c) (or (:updated-at c) (:created-at c)) (:parent-relationship-ids c))) state))))
 
 (defn- redirect-mappings [mappings old-uri new-uri]
   (into {} (keep (fn [[source target]]
@@ -98,6 +125,19 @@
                   (let [id (get-in state [:concepts key :concept-id])]
                     (when (and id (not (carried id))) [oid id]))))
           (get-in changes [:concepts :removals]))))
+
+(defn- retired-relationship-ids
+  "Relationship identifiers a delta removes for good: removed edges whose identifier no upsert
+   carries forward (a rename or a merge redirect keeps its identifier)."
+  [state changes]
+  (let [carried (into #{} (keep :relationship-id) (vals (get-in changes [:relationships :upserts])))]
+    (into #{}
+          (comp (keep (fn [key]
+                        (let [e (get-in state [:edges key])]
+                          (when-let [id (:relationship-id e)] (when-not (carried id) e)))))
+                (mapcat (fn [e] (map #(vector % (:relationship-id e))
+                                     (distinct ((juxt :source-ontology-id :target-ontology-id) e))))))
+          (get-in changes [:relationships :removals]))))
 
 (defn- record-definition
   "Remember the definition a caller-chosen identifier was created from, with its result."
@@ -131,7 +171,8 @@
             :ontology/concept-created
             (-> (put-concept state oid
                              (-> (select-keys e [:uri :label :description :scope :broader :indicators
-                                                 :provenance :attributes :embedding :embedding-model :created-at :entity-type :alt-labels])
+                                                 :provenance :attributes :embedding :embedding-model :created-at :entity-type :alt-labels
+                                                 :parent-relationship-ids])
                                  (assoc :concept-id (:concept-id e))))
                 (record-definition [oid (:concept-id e)] e))
 
@@ -139,21 +180,39 @@
             (if-let [uri (or (:uri e)
                             (some (fn [[[_ uri] c]] (when (and (= oid (:ontology-id c)) (= (:concept-id e) (:concept-id c))) uri))
                                   (:concepts state)))]
-              (put-concept state oid (assoc (:changes e) :uri uri :updated-at (:updated-at e)))
+              (put-concept state oid (assoc (:changes e) :uri uri :updated-at (:updated-at e)
+                                            :parent-relationship-ids (:parent-relationship-ids e)))
               state)
 
             :ontology/relationship-created
-            (put-edge state (select-keys e [:source-ontology-id :target-ontology-id :source-uri
-                                           :target-uri :predicate :metadata :relationship-id :created-at]))
+            (-> (put-edge state (-> (select-keys e [:source-ontology-id :target-ontology-id :source-uri
+                                                    :target-uri :predicate :metadata :relationship-id :created-at])
+                                    (with-identifier (:created-at e))))
+                (record-definition [:relationship oid (:relationship-id e)] e))
+
+            :ontology/relationship-metadata-updated
+            (if-let [old (get-in state [:edges (edge-key e)])]
+              (put-edge state (if (some? (:metadata e)) (assoc old :metadata (:metadata e)) (dissoc old :metadata)))
+              state)
+
+            :ontology/relationship-retracted
+            (if-let [old (get-in state [:edges (edge-key e)])]
+              (-> (remove-edge state (edge-key e))
+                  (update :retired-relationship-ids (fnil into #{})
+                          (map #(vector % (:relationship-id old)))
+                          (distinct ((juxt :source-ontology-id :target-ontology-id) old))))
+              state)
 
             (:ontology/concept-deleted :ontology/concept-renamed :ontology/concepts-merged)
-            (cond-> (-> (delta/apply-changes state oid (:changes e))
-                        (update :retired-ids (fnil into #{}) (retired-ids state oid (:changes e))))
+            (cond-> (let [changes (with-edge-identifiers (:changes e))]
+                      (-> (delta/apply-changes state oid changes)
+                          (update :retired-ids (fnil into #{}) (retired-ids state oid changes))
+                          (update :retired-relationship-ids (fnil into #{}) (retired-relationship-ids state changes))))
               (get-in state [:mappings oid])
               (update-in [:mappings oid] redirect-mappings (:old-uri e) (:new-uri e)))
 
             :ontology/contribution-imported
-            (let [state (delta/apply-changes state oid (:changes e))]
+            (let [state (delta/apply-changes state oid (with-edge-identifiers (:changes e)))]
               (-> state
                   (update-in [:mappings oid] merge (:canonical-map e))
                   (update-in [:sources [oid (get-in e [:source :source-id])
@@ -174,7 +233,7 @@
         result))))
 
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
-                 :definitions :retired-ids])
+                 :definitions :retired-ids :retired-relationship-ids])
 (def policy-events #{:ontology/ontology-created :ontology/predicate-registered})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))

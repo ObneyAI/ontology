@@ -33,9 +33,16 @@
   (if (and (contains? s :indexes) (not= before after))
     (update s :indexes
             (fn [idx] (cond-> idx before (concept-entry key before false) after (concept-entry key after true)))) s))
-(defn- edge-entry [idx policies [so su predicate to tu :as key] add?]
+(defn- identifier-entry
+  "Index a relationship identifier under every ontology the edge connects."
+  [idx [so _ _ to _ :as key] relationship-id add?]
+  (if relationship-id
+    (reduce #(membership %1 [:relationship-ids [%2 relationship-id]] key add?) idx (distinct [so to]))
+    idx))
+(defn- edge-entry [idx policies [so su predicate to tu :as key] add? relationship-id]
   (let [amount (if add? 1 -1)
         idx (-> idx
+                (identifier-entry key relationship-id add?)
                 (membership [:concept-edges [so su]] key add?)
                 (membership [:concept-edges [to tu]] key add?)
                 (membership [:outgoing so] key add?)
@@ -50,8 +57,15 @@
       (get-in policies [so :predicate-policies predicate :hierarchical?])
       (reference [:hierarchy [so su] [to tu]] amount))))
 (defn edge-change [s key before after]
-  (if (and (contains? s :indexes) (not= (some? before) (some? after)))
-    (update s :indexes edge-entry (:ontologies s) key (some? after)) s))
+  (cond
+    (not (contains? s :indexes)) s
+    (not= (some? before) (some? after))
+    (update s :indexes edge-entry (:ontologies s) key (some? after) (:relationship-id (or after before)))
+    (and before after (not= (:relationship-id before) (:relationship-id after)))
+    (update s :indexes #(-> %
+                            (identifier-entry key (:relationship-id before) false)
+                            (identifier-entry key (:relationship-id after) true)))
+    :else s))
 (defn reindex-policy [s oid predicate previous-policy]
   (if (and (:indexes s) (not= (boolean (:hierarchical? previous-policy))
                              (boolean (get-in s [:ontologies oid :predicate-policies predicate :hierarchical?]))))

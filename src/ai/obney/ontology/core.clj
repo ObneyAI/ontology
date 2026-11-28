@@ -38,6 +38,8 @@
           :delete-concept! (schema-keys ::api/delete-request)
           :rename-concept! (schema-keys ::api/rename-request)
           :merge-concepts! (schema-keys ::api/merge-request)
+          :update-relationship! (schema-keys ::api/update-relationship-request)
+          :retract-relationship! (schema-keys ::api/retract-relationship-request)
           :register-predicate! (schema-keys ::api/predicate-request)
           :concept-entry @entry-fields
           :relationship-entry (schema-keys ::api/local-edge)}))
@@ -90,9 +92,20 @@
   (errors/call ctx
     #(do (request! request)
          (supported! request :create-relationship! "create-relationship!")
+         (when (contains? request :relationship-id)
+           (errors/require! (uuid? (:relationship-id request)) "Relationship ID must be a UUID"))
          (ontology-id! (:source-ontology-id request))
          (ontology-id! (:target-ontology-id request))
          (operations/create-relationship! ctx request))))
+(defn- relationship-command! [fields operation ctx ontology-id relationship-id request]
+  (scoped-request ctx ontology-id request
+    #(do (supported! request fields (name fields))
+         (errors/require! (uuid? relationship-id) "Relationship ID must be a UUID")
+         (operation ctx ontology-id relationship-id request))))
+(defn update-relationship! [ctx ontology-id relationship-id request]
+  (relationship-command! :update-relationship! operations/update-relationship! ctx ontology-id relationship-id request))
+(defn retract-relationship! [ctx ontology-id relationship-id request]
+  (relationship-command! :retract-relationship! operations/retract-relationship! ctx ontology-id relationship-id request))
 (defn register-predicate! [ctx ontology-id request]
   (scoped-request ctx ontology-id request
     #(do (supported! request :register-predicate! "register-predicate!")

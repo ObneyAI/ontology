@@ -49,6 +49,17 @@ A caller may choose the identifier of an ontology (`:ontology-id`, a UUID or non
 
 A request field its operation does not support returns an `incorrect` anomaly naming the field and records nothing. This covers import concept and relationship entries and `import-rdf!`. Opaque caller data belongs in `:attributes`. Fields in the `:command` namespace are reserved; the library replaces them.
 
+## Relationship identifiers, metadata and retraction
+
+Every relationship has a UUID `:relationship-id`, unique within every ontology it connects, so either connected ontology can address it, and carried by every record from `get-relationships`. This includes relationships an import creates and the hierarchy relationships that mirror a concept's `:broader` parents. Inverse and symmetric views carry the identifier of the stored relationship they show. A caller may choose the identifier of a relationship it creates, with `create-relationship!` or an import relationship entry. The rules match concept identifiers: the same identifier and definition replay the original result, any other reuse conflicts, and a retired identifier is never reused. An import entry for an existing relationship under a different identifier conflicts, as does an entry whose identifier is taken, retired or repeated within the import. An import entry that matches an existing relationship, directly or through its symmetric or inverse view, is that relationship: it keeps the stored edge and its identifier. A chosen identifier must be free in both ontologies a cross-ontology relationship connects. A relationship recorded before identifiers existed receives a stable identifier derived from what recorded it.
+
+```clojure
+(ontology/update-relationship! ctx graph-id relationship-id {:metadata {:weight 2}})
+(ontology/retract-relationship! ctx graph-id relationship-id {})
+```
+
+The ontology ID is any ontology the relationship connects, its source or its target. Updating replaces the metadata. Retracting removes the relationship and retires its identifier in every ontology it connected; retracting a `skos:broader` or `skos:narrower` relationship removes that parent from the child concept. Both return the relationship result, advance each affected ontology once, and replay their original result on a retry with the same `:request-id`. A missing relationship returns not-found. Delete retires the identifiers of the relationships it removes. Rename keeps every relationship identifier. Merge keeps the identifiers of redirected relationships and retires those it drops as self-links or collisions.
+
 ## Delete, merge, and rename concepts
 
 Each operation takes the ontology ID, a concept UUID and a request map. These examples show independent calls.
