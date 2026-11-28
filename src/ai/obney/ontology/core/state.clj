@@ -126,6 +126,53 @@
                     (when (and id (not (carried id))) [oid id]))))
           (get-in changes [:concepts :removals]))))
 
+(defn- note-fates
+  "Remember which identity last held the URI a lifecycle event vacates, and what became of
+   an identity that did not survive: merged into another, or deleted by the recorded event.
+   A rename keeps its identity, so it records only the vacated URI. An event still in an
+   unappended batch has no :event/id yet (Grain adds it at append), so its deletion carries none. Reads the state
+   from before the event is applied."
+  [state event e]
+  (let [oid (:ontology-id e)
+        id (get-in state [:concepts [oid (:old-uri e)] :concept-id])]
+    (cond-> state
+      id (assoc-in [:uri-holders [oid (:old-uri e)]] id)
+      (and id (= :ontology/concept-deleted (:event/type event)))
+      (assoc-in [:identity-fates [oid id]]
+                (cond-> {:fate :deleted} (:event/id event) (assoc :by (:event/id event))))
+      (and id (= :ontology/concepts-merged (:event/type event)))
+      (assoc-in [:identity-fates [oid id]] {:fate :merged :into (get-in e [:result :concept-id])}))))
+
+(defn resolve-uri
+  "What an import naming uri in ontology oid means. :live when a concept holds the URI now.
+   Otherwise the way follows identities, never URIs: the identity that last held the URI is
+   :redirected to wherever it lives now, follows the identity it was merged into, or is
+   :deleted (with :deleted-by when the deleting event is recorded). :unknown when no
+   concept ever left the URI."
+  [state oid uri]
+  (if (get-in state [:concepts [oid uri]])
+    {:status :live}
+    (loop [id (get-in state [:uri-holders [oid uri]]) seen #{}]
+      (if (or (nil? id) (seen id))
+        {:status :unknown}
+        (if-let [key (first (get-in state [:indexes :concept-ids [oid id]]))]
+          {:status :redirected :survivor (second key)}
+          (let [fate (get-in state [:identity-fates [oid id]])]
+            (case (:fate fate)
+              :merged (recur (:into fate) (conj seen id))
+              :deleted (cond-> {:status :deleted} (:by fate) (assoc :deleted-by (:by fate)))
+              {:status :unknown})))))))
+
+(def ^:private report-defaults {:conflicts [] :deleted [] :redirected []})
+
+(defn- with-report
+  "An import result always carries its report; results recorded before it existed read as empty."
+  [result]
+  (merge report-defaults result))
+
+(defn- request-result [event e]
+  (cond-> (:result e) (= :ontology/contribution-imported (:event/type event)) with-report))
+
 (defn- retired-relationship-ids
   "Relationship identifiers a delta removes for good: removed edges whose identifier no upsert
    carries forward (a rename or a merge redirect keeps its identifier)."
@@ -240,7 +287,7 @@
 
             (:ontology/concept-deleted :ontology/concept-renamed :ontology/concepts-merged)
             (cond-> (let [changes (with-edge-identifiers (:changes e))]
-                      (-> (delta/apply-changes state oid changes)
+                      (-> (delta/apply-changes (note-fates state event e) oid changes)
                           (update :retired-ids (fnil into #{}) (retired-ids state oid changes))
                           (update :retired-relationship-ids (fnil into #{}) (retired-relationship-ids state changes))))
               (get-in state [:mappings oid])
@@ -255,15 +302,16 @@
                              (fn [prior] (assoc (:source e) :registered-at
                                                (or (:registered-at prior) (:recorded-at e)))))
                   (assoc-in [:contributions [oid (:contribution-id e)]]
-                            (select-keys e [:contribution-id :ontology-id :source :input :canonical-map
-                                            :resolution :result :request-hash :recorded-at]))))
+                            (-> (select-keys e [:contribution-id :ontology-id :source :input :canonical-map
+                                                :resolution :result :request-hash :recorded-at])
+                                (update :result with-report)))))
             state)
           affected (affected-ontologies e)]
       (if (contains? events (:event/type event))
         (cond-> (note-pending (update result :event-count (fnil inc 0)) event e affected)
           (:request-id e)
           (assoc-in [:requests [(streams/request-ontology-id e) (:request-id e)]]
-                    {:request-hash (:request-hash e) :result (:result e)}))
+                    {:request-hash (:request-hash e) :result (request-result event e)}))
         result))))
 
 (defn apply-event [state event]
@@ -272,7 +320,8 @@
     (apply-graph-event state event)))
 
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
-                 :definitions :retired-ids :retired-relationship-ids :pending])
+                 :definitions :retired-ids :retired-relationship-ids :pending
+                 :uri-holders :identity-fates])
 (def policy-events #{:ontology/ontology-created :ontology/predicate-registered})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))
@@ -314,9 +363,10 @@
   (select-keys (apply-event s (assoc (event-data e) :changes {}))
                [:sources :contributions :mappings]))
 (defreadmodel :ontology.graph requests {:events events :version 1}
-  [s e]
-  (let [e (event-data e)]
-    (assoc s [(streams/request-ontology-id e) (:request-id e)] (select-keys e [:request-hash :result]))))
+  [s event]
+  (let [e (event-data event)]
+    (assoc s [(streams/request-ontology-id e) (:request-id e)]
+           {:request-hash (:request-hash e) :result (request-result e e)})))
 
 (defn- incident? [[oid uri] e]
   (or (= [oid uri] [(:source-ontology-id e) (:source-uri e)])

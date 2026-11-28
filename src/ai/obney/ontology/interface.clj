@@ -263,6 +263,31 @@
   Optional request fields
     :relationships, :tbox, :abox, :rdf-triples
     :resolution-policy, :expected-revision
+    :on-existing      What happens when an entry's incoming value for a field
+                      differs from a stored one. A field's incoming value is the
+                      value :replace would store.
+                        :replace  (default) replace it.
+                        :keep     keep every stored value and fill only fields that
+                                  have none (absent, nil or an empty collection). A
+                                  concept that gains nothing is left unchanged.
+                        :fail     fail the whole import with a conflict anomaly,
+                                  recording nothing.
+                      Identity and bookkeeping fields (:concept-id, :uri,
+                      :source-id, :provenance, :created-at, :updated-at) are not
+                      compared. A relationship's :metadata is one field.
+    :on-deleted       What happens when an entry names a deleted URI.
+                        :recreate (default) create it again with a fresh identity.
+                        :skip     skip the entry, together with the parent links and
+                                  relationships that name it.
+    An unknown value is rejected as incorrect. The options are part of the request:
+    a retry with different options is a different payload.
+
+  Redirects
+    A URI that was renamed or merged away leads to the surviving concept wherever the
+    import names it (entries, parent links, relationship endpoints, schema, individuals
+    and triples), unless a live concept holds that URI again. The way follows the
+    survivor's own later renames and merges, never a later concept at a URI it passed
+    through. A URI whose survivor was later deleted counts as deleted.
 
   Relationships and merging
     Relationships use :subject/:object or :source-uri/:target-uri, plus
@@ -298,7 +323,19 @@
     :ontology-id, :revision, :contribution-id
     :concept-count, :relationship-count  Counts in the resulting graph.
     :canonical-map                       Incoming URI -> canonical URI.
-    Expected failures return an anomaly."
+    :conflicts   Every field whose incoming value differs from the stored one:
+                 {:uri :field :stored :incoming} for a concept (the surviving
+                 concept's URI for a redirected entry), and {:relationship-id
+                 :subject :predicate :object :field :metadata :stored :incoming}
+                 for a relationship, in its stored orientation.
+    :deleted     Every deleted URI the import named: {:uri :deleted-by}, where
+                 :deleted-by is the deleting event's identifier. A deletion prepared
+                 in the same unappended batch has no recorded event: no :deleted-by.
+    :redirected  Every redirected URI with its survivor: {:uri :survivor}.
+    The three vectors are always present, sorted, and returned again by a retry.
+    Expected failures return an anomaly. An :on-existing :fail import with any
+    conflict returns a conflict anomaly naming every conflicting URI, carrying
+    the same :conflicts, :deleted and :redirected."
   {:malli/schema (m/deref ::schemas/import-contribution!)}
   [ctx ontology-id request]
   (core/import-contribution! ctx ontology-id request))
@@ -309,7 +346,8 @@
   Request
     Required: :content (string), :contribution-id (UUID), and the same :source
               map as import-contribution!.
-    Optional: :expected-revision, :resolution-policy.
+    Optional: :expected-revision, :resolution-policy, :on-existing, :on-deleted
+              (as import-contribution!).
     :request-id is rejected; use :contribution-id.
 
   Supported content

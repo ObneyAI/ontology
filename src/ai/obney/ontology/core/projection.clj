@@ -6,6 +6,11 @@
             [ai.obney.grain.kv-store.interface.protocol :as kv]
             [clj-uuid :as uuid]))
 
+(def projection-generation
+  "Raise it whenever any reducer's output changes, so a projection cached by an earlier lib is
+   never read by a later one. It is part of every projection's cache name."
+  1)
+
 (def ^:private no-l2
   (reify kv/KVStore
     (start [this] this) (stop [this] this)
@@ -87,7 +92,7 @@
    (if (empty? queries) {}
        (let [{:keys [reducer-fn version]} (get (rmp/global-read-model-registry) model)
              _ (when-not reducer-fn (throw (ex-info "Unknown ontology projection" {:model model})))
-             name (str "ontology-projections/" model "/" (digest [(store-key ctx) (:tenant-id ctx) queries options]))
+             name (str "ontology-projections/" model "/" (digest [projection-generation (store-key ctx) (:tenant-id ctx) queries options]))
              lock (nth locks (mod (hash name) (count locks)))
              reducer (if (seq options)
                        (fn [s e] (reducer-fn s (assoc e :projection/options options

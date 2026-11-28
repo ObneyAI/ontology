@@ -154,7 +154,24 @@
    [:map [:contribution-id :uuid] [:source ::api/source]
     [:ontology-id {:optional true} ::api/ontology-id]
     [:expected-revision {:optional true} :int]
-    [:resolution-policy {:optional true} ::api/resolution-policy]]
+    [:resolution-policy {:optional true} ::api/resolution-policy]
+    [:on-existing {:optional true} [:enum :replace :keep :fail]]
+    [:on-deleted {:optional true} [:enum :recreate :skip]]]
+
+   ::api/field-value
+   [:maybe [:or :boolean number? :string :keyword :map sequential? set?]]
+
+   ::api/import-conflict
+   [:map [:field :keyword] [:stored ::api/field-value] [:incoming ::api/field-value]
+    [:uri {:optional true} ::api/nonblank-string]
+    [:relationship-id {:optional true} :uuid] [:subject {:optional true} ::api/nonblank-string]
+    [:predicate {:optional true} ::api/nonblank-string] [:object {:optional true} ::api/nonblank-string]]
+
+   ::api/import-deleted
+   [:map [:uri ::api/nonblank-string] [:deleted-by {:optional true} :uuid]]
+
+   ::api/import-redirected
+   [:map [:uri ::api/nonblank-string] [:survivor ::api/nonblank-string]]
 
    ::api/changes
    [:and
@@ -347,7 +364,10 @@
    ::api/contribution-result
    (mu/merge ::api/command-result
              [:map [:contribution-id :uuid] [:concept-count nat-int?]
-              [:relationship-count nat-int?] [:canonical-map ::api/canonical-map]])
+              [:relationship-count nat-int?] [:canonical-map ::api/canonical-map]
+              [:conflicts [:vector ::api/import-conflict]]
+              [:deleted [:vector ::api/import-deleted]]
+              [:redirected [:vector ::api/import-redirected]]])
 
    ::api/ontology
    [:map [:ontology-id :uuid] [:name ::api/nonblank-string] [:revision ::api/revision]
