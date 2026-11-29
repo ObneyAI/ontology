@@ -875,6 +875,9 @@
     :freshness          :latest (the default) catches the index up before reading it, so a
                         concept written before the search is found; :available reads the
                         index as it stands.
+    :rerank             The id of a reranker the context defines (see Reranking). Optional.
+    :rerank-depth       Positive integer, default 20: how many of the top fused candidates
+                        the reranker sees. Valid only with :rerank.
     :ontology-id        Accepted and ignored, as for the commands: the positional
                         ontology-id controls.
 
@@ -897,6 +900,27 @@
   Ranking
     Combines signal ranks; :score is not a similarity probability.
     URI breaks ties. Returns up to :limit records, or [] with no candidates.
+
+  Reranking
+    A host defines rerankers in the context:
+      :ontology/rerankers  {reranker-id reranker}
+    A reranker implements ai.obney.ontology.reranker/Reranker: (reranker-id r) is a string, and
+    (rerank r query candidates) takes the request's :query-text and the top :rerank-depth fused
+    records, in fused order, and returns {:status :ok :ranked [{:uri u :score s} ...]} in its
+    order, or {:status :failed :message string}. It may throw. No reranker runs unless the
+    request names one with :rerank.
+    The ranked records lead, in the reranker's order, each gaining :rerank-score and keeping
+    its fused :score. Candidates it left out, including those beyond the depth, follow in
+    fused order; nothing is dropped, and a ranked URI that was not a candidate is ignored.
+    :limit applies after reranking.
+    An undefined reranker, a nonpositive depth, or a depth without :rerank returns incorrect.
+    A reported failure, a throw, or an answer that is not {:status :ok :ranked [...]} with a
+    URI and a number in each entry is a failed rerank: the search returns a fault anomaly whose
+    message names the rerank and the reranker id and gives the cause. With
+    :on-signal-failure :partial it returns the fused order instead, with
+      :rerank {:status :failed :message string}
+    alongside :results and :signals. A partial search whose rerank succeeded carries
+    :rerank {:status :ok}; one that named no reranker has no :rerank key.
 
   Failure
     A signal that throws fails the search with a fault anomaly whose message names the signal

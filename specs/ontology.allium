@@ -445,6 +445,15 @@ contract ScopedConceptLookup {
         -- fails, the failure surfaces as an error, never as a missing, empty or
         -- substitute result.
 
+    @invariant RerankerProtocol
+        -- A host may rerank a search's fused candidates with a reranker it
+        -- supplies. The reranker sees the query and the top candidates, up to a
+        -- stated depth, and returns its order with a score for each, or reports
+        -- that it failed. Candidates it leaves out keep their fused order after
+        -- the ones it ranked; nothing is dropped. A failed rerank fails the
+        -- search unless partial results are chosen, in which case the fused
+        -- order stands and the result says the rerank failed.
+
     @invariant SignalSelection
         -- A search uses any subset of its signals, graph, lexical, embedding and
         -- late-interaction, and fuses two or more by weighted reciprocal rank

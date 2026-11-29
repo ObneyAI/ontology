@@ -11,6 +11,7 @@
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
             [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.rdf :as rdf]
+            [ai.obney.ontology.reranker :as reranker]
             [ai.obney.grain.command-processor-v2.interface :as cp]
             [ai.obney.grain.command-processor-v2.interface.schemas :as command-schema]
             [malli.core :as m]
@@ -499,12 +500,42 @@
 (defn- signal-failure [signal e]
   (str "Signal " (name signal) " failed: " (or (ex-message e) (str e))))
 
+(defn- well-formed-answer?
+  "True when a reranker's answer is {:status :ok :ranked [{:uri string :score number} ...]}."
+  [answer]
+  (and (map? answer) (= :ok (:status answer)) (sequential? (:ranked answer))
+       (every? (fn [r] (and (map? r) (string? (:uri r)) (number? (:score r)))) (:ranked answer))))
+
+(defn- apply-rerank
+  "Rerank the top depth candidates through the reranker. Returns {:status :ok :candidates [...]}
+   or {:status :failed :message string}; a reported failure, a throw and a malformed answer are
+   all a failed rerank."
+  [reranker-key reranker query candidates depth]
+  (let [top (subvec candidates 0 (min depth (count candidates)))
+        fail (fn [cause] {:status :failed
+                          :message (str "Search rerank by " (pr-str (name reranker-key)) " failed: " cause)})
+        [answer thrown] (try [(reranker/rerank reranker query top) nil]
+                             (catch Exception e [nil e]))]
+    (cond
+      thrown (fail (or (ex-message thrown) (str thrown)))
+      (and (map? answer) (= :failed (:status answer)))
+      (fail (if (string? (:message answer)) (:message answer) "the reranker reported a failure"))
+      (not (well-formed-answer? answer))
+      (fail "the reranker's answer is not {:status :ok :ranked [{:uri string :score number} ...]}")
+      :else
+      (let [by-uri (into {} (map (juxt :uri identity)) top)
+            ranked (into [] (comp (filter (comp by-uri :uri)) (let [seen (volatile! #{})] (filter (fn [{:keys [uri]}] (when-not (@seen uri) (vswap! seen conj uri) true))))) (:ranked answer))
+            seen (set (map :uri ranked))]
+        {:status :ok
+         :candidates (into (mapv (fn [{:keys [uri score]}] (assoc (by-uri uri) :rerank-score score)) ranked)
+                           (remove (comp seen :uri)) candidates)}))))
+
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
   [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights embed-query
-                           embedding-model signals on-signal-failure index freshness]
-        :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail}
+                           embedding-model signals on-signal-failure index freshness rerank rerank-depth]
+        :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
   (when-not ontology-id (errors/fail! :cognitect.anomalies/incorrect "Search requires ontology-id"))
   (when-not (pos-int? limit) (errors/fail! :cognitect.anomalies/incorrect "Search limit must be positive"))
@@ -512,6 +543,12 @@
   (when-not (and (map? weights)
                 (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals weights)))
     (errors/fail! :cognitect.anomalies/incorrect "Search weights must be finite and nonnegative"))
+  (when (and (contains? request :rerank-depth) (not rerank))
+    (errors/fail! :cognitect.anomalies/incorrect "Search :rerank-depth is valid only with :rerank"))
+  (when-not (pos-int? rerank-depth)
+    (errors/fail! :cognitect.anomalies/incorrect "Search :rerank-depth must be a positive integer"))
+  (when (and rerank (not (get-in ctx [:ontology/rerankers rerank])))
+    (errors/fail! :cognitect.anomalies/incorrect (str "Search :rerank " (pr-str rerank) " is not defined in :ontology/rerankers")))
   (let [index-id (index-layer/servable-index ctx request)]
   (when (and index-id (or (nil? signals) (contains? signals :embedding)))
     (index-layer/validate! ctx ontology-id index-id))
@@ -563,10 +600,21 @@
                             (:cause (val (first failed))))))
         fused (fuse (into (array-map) (keep (fn [[signal {:keys [status items]}]] (when (= :ok status) [signal items]))) outcomes)
                     {:weights weights :k 60})
-        results (->> fused (take limit)
-                     (keep (fn [{:keys [uri score]}] (when-let [c (by-uri uri)] (assoc c :score score)))) vec)]
+        candidates (into [] (comp (keep (fn [{:keys [uri score]}] (when-let [c (by-uri uri)] (assoc c :score score))))
+                                  (take (if rerank (max limit rerank-depth) limit)))
+                         fused)
+        reranked (when rerank (apply-rerank rerank (get-in ctx [:ontology/rerankers rerank]) query-text candidates rerank-depth))
+        _ (when (= :failed (:status reranked))
+            (when-not (= :partial on-signal-failure)
+              (throw (ex-info (:message reranked)
+                              {:cognitect.anomalies/category :cognitect.anomalies/fault
+                               :cognitect.anomalies/message (:message reranked)
+                               :rerank rerank}))))
+        results (into [] (take limit) (if (= :ok (:status reranked)) (:candidates reranked) candidates))]
     (if (= :partial on-signal-failure)
+      (cond->
       {:results results
        :signals (into {} (map (fn [[signal {:keys [status message]}]]
                                 [signal (cond-> {:status status} message (assoc :message message))])) outcomes)}
+        reranked (assoc :rerank (cond-> {:status (:status reranked)} (:message reranked) (assoc :message (:message reranked)))))
       results))))

@@ -479,7 +479,9 @@
     [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
     [:on-signal-failure {:optional true} [:enum :fail :partial]]
     [:index {:optional true} :keyword]
-    [:freshness {:optional true} [:enum :latest :available]]]})
+    [:freshness {:optional true} [:enum :latest :available]]
+    [:rerank {:optional true} :keyword]
+    [:rerank-depth {:optional true} pos-int?]]})
 
 (defschemas records
   {::api/index-status-result
@@ -578,9 +580,10 @@
 
 (defschemas search
   {::api/search-results
-   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]
+   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?]])]
     [:map {:closed true}
-     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]]
+     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?]])]]
+     [:rerank {:optional true} [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]
      [:signals [:map-of ::api/search-signal
                 [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]]]]
 
