@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "11fc52a6eaa52771318698899a05160eb23824e56599e7b8d6f5215a09c389ed",
+  "spec_sha256": "577cbaa1c33f39f3d038186b5b599e5afa20912328467f50ee618fadcb49bd5c",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1850,9 +1850,13 @@
         "ai.obney.ontology.signals-more-test/search-bm25-equals-bm25-scores-on-the-same-texts",
         "ai.obney.ontology.signals-more-test/a-zero-weight-drops-that-lists-influence",
         "ai.obney.ontology.signals-more-test/the-embedding-provider-is-not-called-when-no-model-is-given",
-        "ai.obney.ontology.signals-more-test/a-concept-reached-by-two-signals-appears-once-with-the-summed-score"
+        "ai.obney.ontology.signals-more-test/a-concept-reached-by-two-signals-appears-once-with-the-summed-score",
+        "ai.obney.ontology.signal-scores-test/an-embedding-result-reports-its-cosine",
+        "ai.obney.ontology.signal-scores-test/a-fused-result-reports-every-signal-that-ranked-it",
+        "ai.obney.ontology.signal-scores-test/a-lexical-result-reports-its-term-score",
+        "ai.obney.ontology.signal-scores-test/a-signal-that-did-not-rank-a-result-is-absent"
       ],
-      "review": "Signals are chosen alone or together and fused by weighted reciprocal rank fusion; with none named, every servable signal is used and default rankings are exactly as before; the graph signal follows every property; a named signal that cannot be served is rejected naming it; weights take effect; fusion, BM25 and similarity are offered alone."
+      "review": "Signals are chosen alone or together and fused by weighted reciprocal rank fusion; with none named, every servable signal is used and default rankings are exactly as before; the graph signal follows every property; a named signal that cannot be served is rejected naming it; weights take effect; fusion, BM25 and similarity are offered alone. Every result reports :signal-scores, each ranking signal's own score (cosine for embedding, negative values included; activation for graph; the term score for lexical), absent for signals that did not rank it; the fused :score is unchanged."
     },
     "prose.SignalFailureIsLoud": {
       "tests": [

@@ -581,9 +581,9 @@
 
 (defschemas search
   {::api/search-results
-   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?]])]
+   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]
     [:map {:closed true}
-     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?]])]]
+     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]]
      [:rerank {:optional true} [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]
      [:signals [:map-of ::api/search-signal
                 [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]]]]

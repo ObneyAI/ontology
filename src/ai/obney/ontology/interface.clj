@@ -918,6 +918,10 @@
     records, in fused order, and returns {:status :ok :ranked [{:uri u :score s} ...]} in its
     order, or {:status :failed :message string}. It may throw. No reranker runs unless the
     request names one with :rerank.
+    Each result also carries :signal-scores {signal score}: for every signal that ranked it,
+    that signal's own score (lexical term score, graph activation, embedding cosine similarity
+    with negatives kept, late-interaction MaxSim). A signal that did not rank it is absent. A
+    reranked record keeps :signal-scores.
     The ranked records lead, in the reranker's order, each gaining :rerank-score and keeping
     its fused :score. Candidates it left out, including those beyond the depth, follow in
     fused order; nothing is dropped, and a ranked URI that was not a candidate is ignored.
