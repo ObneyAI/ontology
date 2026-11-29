@@ -338,6 +338,10 @@ contract ScopedConceptLookup {
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
+    neighbours: (ontology: Ontology, selection: Any) -> List<Any>
+    expand: (ontology: Ontology, request: Any) -> List<Any>
+    ancestors: (ontology: Ontology, selection: Any) -> List<Any>
+    descendants: (ontology: Ontology, selection: Any) -> List<Any>
 
     @invariant SchemaImplicationsAppliedOnRead
         -- Reading a property's relationships returns those of the property and
@@ -349,6 +353,22 @@ contract ScopedConceptLookup {
         -- inferred and is never stored. Asking for the closure of a property
         -- that is not transitive is rejected. Reads that name no property or
         -- class return what they returned before.
+
+    @invariant TypedTraversal
+        -- Traversal reads the stored graph over every property, never only the
+        -- hierarchy, and returns ontology-qualified identities, including
+        -- concepts in other ontologies reached through permitted links. It
+        -- applies the implying rules: a property filter includes the
+        -- property's refinements, and symmetric and inverse views are
+        -- followed. Neighbours are read outgoing, incoming or both.
+        -- Spreading activation starts each seed at full activation and
+        -- decays it with depth, weighed by each property; it stops below a
+        -- minimum activation or beyond a maximum depth, keeps each concept's
+        -- strongest activation, and ranks what it reaches. With the library's
+        -- default weights it ranks a hierarchy exactly as the earlier
+        -- concept-field expansion did. Ancestors and descendants follow the
+        -- hierarchical properties transitively. Every traversal terminates on
+        -- cycles and never changes the graph.
 
     @invariant QualifiedIdentityRequired
         -- Individual concept lookups require tenant and ontology identity, plus

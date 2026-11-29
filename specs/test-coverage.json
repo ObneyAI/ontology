@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "85ea4ec4ae21970f572d6e196368ab3039d09c1f5491dd5175b3d86370c1c6a8",
+  "spec_sha256": "4ea1a4add13e23d2c168d60e28d1141e8e3a078cf9ac81abf0721a3c0ce942fc",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1769,6 +1769,44 @@
         "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged"
       ],
       "review": "An empty selection reads the same as no selection."
+    },
+    "contract-signature.ScopedConceptLookup.neighbours": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/neighbours-follow-every-property-in-both-directions",
+        "ai.obney.ontology.traversal-test/neighbours-filter-by-property-with-its-refinements"
+      ],
+      "review": "neighbours reads a concept's neighbours over every property, in a direction, with property filters."
+    },
+    "contract-signature.ScopedConceptLookup.expand": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-what-it-reaches",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-a-hierarchy-as-the-earlier-expansion-did"
+      ],
+      "review": "expand ranks the concepts reached from seeds by decayed, weighted activation."
+    },
+    "contract-signature.ScopedConceptLookup.ancestors": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy"
+      ],
+      "review": "ancestors follow hierarchical properties upward, nearest first."
+    },
+    "contract-signature.ScopedConceptLookup.descendants": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy"
+      ],
+      "review": "descendants follow hierarchical properties downward."
+    },
+    "prose.TypedTraversal": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/neighbours-follow-every-property-in-both-directions",
+        "ai.obney.ontology.traversal-test/neighbours-filter-by-property-with-its-refinements",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-what-it-reaches",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-a-hierarchy-as-the-earlier-expansion-did",
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy",
+        "ai.obney.ontology.traversal-test/traversal-crosses-permitted-links-with-qualified-identities",
+        "ai.obney.ontology.traversal-test/traversal-terminates-on-cycles-and-never-changes-the-graph"
+      ],
+      "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes."
     }
   }
 }
