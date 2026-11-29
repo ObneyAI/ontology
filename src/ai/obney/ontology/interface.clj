@@ -276,7 +276,8 @@
 
   Request
     {:class string}
-    Optional: :super-classes, :disjoint-with (vectors of declared class names).
+    Optional: :super-classes, :disjoint-with (vectors of declared class names),
+    :exactly-once (a vector of {:property p :direction :outgoing|:incoming}).
     Optional command fields: :request-id, :expected-revision.
     Any other request field is rejected by name.
 
@@ -289,17 +290,29 @@
   cycle. A class is declared once, at any time, also in one batch with the data and
   properties that need it. No concept may be an instance of two disjoint classes:
   a class whose instances would be is rejected, recording nothing.
+  An :exactly-once restriction names a registered property and a direction. Every
+  instance of the class, and of its subclasses, then has exactly one distinct object
+  (:outgoing) or one distinct subject (:incoming) over the property and every property
+  refining it, counting symmetric and inverse views. The restriction is checked on
+  every write against the graph the write leaves, for the concepts the write affects:
+  those it creates or changes, and both ends of each relationship it creates, moves or
+  removes. A write that breaks it is rejected, recording nothing, and one write may
+  create an instance together with its relationship. Declaring a restriction that an
+  existing instance already breaks, or a class whose superclass carries one, is
+  rejected. A write that checked a restriction conflicts with a concurrent change to
+  the relationships it counted.
 
   Returns
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
-     :exactly-once [] :revision integer}
+     :exactly-once [{:property string :direction keyword}] :revision integer}
     or an anomaly. get-ontology returns the declarations under :classes, keyed by
     class name.
 
   Errors
     Blank class: incorrect. Class already declared: conflict. Undeclared superclass or
-    disjoint class, or a class whose instances would belong to two disjoint classes:
-    incorrect. Missing ontology: not-found."
+    disjoint class, a class whose instances would belong to two disjoint classes, an
+    unregistered restricted property, an unknown direction, or a restriction an existing
+    instance breaks: incorrect. Missing ontology: not-found."
   {:malli/schema (m/deref ::schemas/declare-class!)}
   [ctx ontology-id request]
   (core/declare-class! ctx ontology-id request))
