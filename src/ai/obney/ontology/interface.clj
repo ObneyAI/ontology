@@ -46,6 +46,7 @@
     Storage anomalies retain their categories. Unexpected exceptions propagate.
     Missing point lookups return nil. Explicit collection scopes must exist.
     Check for an anomaly before consuming any result, including booleans."
+  (:refer-clojure :exclude [ancestors descendants])
   (:require [malli.core :as m]
             [ai.obney.ontology.core :as core]
             [ai.obney.ontology.core.api-schemas :as schemas]))
@@ -701,6 +702,90 @@
   {:malli/schema (m/deref ::schemas/get-relationships)}
   ([ctx ontology-id] (core/get-relationships ctx ontology-id))
   ([ctx ontology-id selection] (core/get-relationships ctx ontology-id selection)))
+
+(defn neighbours
+  "Return the concepts one relationship away from a concept, over every property.
+
+  Request (a closed map)
+    :concept      Required concept URI in ontology-id.
+    :properties   Optional vector of properties. Each includes the properties that refine it,
+                  followed transitively. No :properties follows every property.
+    :direction    :outgoing (the default), :incoming or :both.
+                  :outgoing follows each relationship view whose subject is the concept,
+                  including the inverse view of a property declared as another's :inverse and
+                  both views of a symmetric property. :incoming follows each view whose object
+                  is the concept. :both follows each relationship the concept holds once: by
+                  its view whose subject is the concept if it has one, otherwise in reverse
+                  as stored, with its stored property and :direction :incoming.
+
+  Returns a sorted vector of
+    {:ontology-id UUID :uri string :predicate string :direction :outgoing|:incoming
+     :relationship-id UUID}
+  naming the other end of each followed relationship, qualified by its graph: a concept in
+  another graph, reached through a permitted link, carries that graph's identifier. The read
+  stores nothing and changes no revision. A missing graph returns not-found. Invalid input,
+  an unknown key, a missing concept or an unknown direction returns incorrect."
+  {:malli/schema (m/deref ::schemas/neighbours)}
+  [ctx ontology-id request]
+  (core/neighbours ctx ontology-id request))
+
+(defn expand
+  "Spread activation from seed concepts over every property and rank what it reaches.
+
+  Request (a closed map)
+    :seeds           Required nonempty collection of concept URIs in ontology-id.
+    :properties      Optional properties to follow, with their refinements (see neighbours).
+    :direction       :both (the default), :outgoing or :incoming, as for neighbours.
+    :decay           Nonnegative number, default 0.5.
+    :max-depth       Nonnegative integer, default 3.
+    :min-activation  Nonnegative number, default 0.01. An activation must exceed it.
+    :max-results     Positive integer, default 100.
+    :weights         Map of property to nonnegative weight, over the defaults skos:broader
+                     0.9, skos:narrower 0.85 and skos:related 0.7. Any other property weighs
+                     1.0. A followed relationship weighs by the property of its view.
+
+  Each seed starts at activation 1.0 at depth 0. A concept one step further is given
+  activation x weight x decay^depth of the step's origin, and is kept, and expanded again,
+  only when that exceeds the minimum and the activation it already has: each concept keeps its
+  strongest activation. Expansion stops at :max-depth. With the default weights a hierarchy
+  ranks exactly as the earlier concept-field expansion ranked it.
+
+  Returns a vector sorted by score, highest first, then by graph and URI, of
+    {:ontology-id UUID :uri string :score number :depth integer :path [uri ...]
+     :source-seed uri :predicate string-or-nil}
+  :path lists the URIs of the strongest route, :predicate is that of its last step (nil for a
+  seed). The read stores nothing. A missing graph returns not-found. Invalid input returns
+  incorrect."
+  {:malli/schema (m/deref ::schemas/expand)}
+  [ctx ontology-id request]
+  (core/expand ctx ontology-id request))
+
+(defn ancestors
+  "Return the concepts a concept reaches by following hierarchical properties outgoing,
+  transitively.
+
+  Request (a closed map)
+    :concept      Required concept URI in ontology-id.
+    :properties   Optional properties to walk instead, with their refinements. By default the
+                  hierarchical properties (see register-predicate!, :hierarchical?), with
+                  their refinements.
+    :max-depth    Optional nonnegative integer. No bound walks the whole closure.
+
+  Returns a vector of {:ontology-id UUID :uri string :depth integer}, each concept once at its
+  smallest depth, sorted by depth then identity. The start is never included, even through a
+  cycle. The read stores nothing. A missing graph returns not-found. Invalid input returns
+  incorrect."
+  {:malli/schema (m/deref ::schemas/ancestors)}
+  [ctx ontology-id request]
+  (core/ancestors ctx ontology-id request))
+
+(defn descendants
+  "Return the concepts that reach a concept by hierarchical properties: the walk of ancestors
+  over the same relationships in the other direction (the concept is the object). The request
+  and result are those of ancestors."
+  {:malli/schema (m/deref ::schemas/descendants)}
+  [ctx ontology-id request]
+  (core/descendants ctx ontology-id request))
 
 (defn get-contributions
   "Return recorded contributions for ontology-id.

@@ -1,5 +1,6 @@
 (ns ai.obney.ontology.core
   "Validated public operations and expected-error handling."
+  (:refer-clojure :exclude [ancestors descendants])
   (:require [ai.obney.ontology.core.api-schemas :as-alias api]
             [ai.obney.ontology.core.errors :as errors]
             [malli.core :as m]
@@ -269,6 +270,51 @@
   ([ctx ontology-id] (scoped ctx ontology-id #(operations/get-relationships ctx ontology-id)))
   ([ctx ontology-id selection]
    (scoped ctx ontology-id #(do (selection! selection) (operations/get-relationships ctx ontology-id selection)))))
+(defn- traversal!
+  "Validate a traversal request: a closed map of the allowed keys, with a concept (or seeds)."
+  [request allowed]
+  (request! request)
+  (errors/reject-unsupported! request allowed "traversal")
+  (when (contains? request :concept)
+    (errors/require! (nonblank? (:concept request)) "Concept must be a nonblank string"))
+  (when (contains? request :seeds)
+    (errors/require! (and (coll? (:seeds request)) (not (map? (:seeds request))) (seq (:seeds request))
+                          (every? nonblank? (:seeds request)))
+                     "Seeds must be a nonempty collection of nonblank strings"))
+  (when (some? (:properties request))
+    (errors/require! (and (coll? (:properties request)) (not (map? (:properties request)))
+                          (every? nonblank? (:properties request)))
+                     "Properties must be a collection of nonblank strings"))
+  (when (contains? request :direction)
+    (errors/require! (#{:outgoing :incoming :both} (:direction request)) "Direction must be :outgoing, :incoming or :both"))
+  (doseq [k [:max-depth :max-results] :when (contains? request k)]
+    (errors/require! (if (= k :max-depth) (nat-int? (k request)) (pos-int? (k request)))
+                     (str (if (= k :max-depth) "Max depth must be a nonnegative integer" "Max results must be a positive integer"))))
+  (doseq [k [:decay :min-activation] :when (contains? request k)]
+    (errors/require! (let [x (k request)] (and (number? x) (Double/isFinite (double x)) (not (neg? x))))
+                     (str (case k :decay "Decay" :min-activation "Minimum activation") " must be a finite nonnegative number")))
+  (when (contains? request :weights)
+    (errors/require! (let [w (:weights request)]
+                       (and (map? w) (every? nonblank? (keys w))
+                            (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals w))))
+                     "Weights must map nonblank properties to finite nonnegative numbers")))
+(defn neighbours [ctx ontology-id request]
+  (scoped ctx ontology-id
+    #(do (traversal! request #{:concept :properties :direction})
+         (errors/require! (contains? request :concept) "Neighbours need a concept")
+         (operations/neighbours ctx ontology-id request))))
+(defn expand [ctx ontology-id request]
+  (scoped ctx ontology-id
+    #(do (traversal! request #{:seeds :properties :direction :weights :decay :max-depth :min-activation :max-results})
+         (errors/require! (contains? request :seeds) "Expansion needs seeds")
+         (operations/expand ctx ontology-id request))))
+(defn- closure-request [ctx ontology-id request f]
+  (scoped ctx ontology-id
+    #(do (traversal! request #{:concept :properties :max-depth})
+         (errors/require! (contains? request :concept) "A hierarchy walk needs a concept")
+         (f ctx ontology-id request))))
+(defn ancestors [ctx ontology-id request] (closure-request ctx ontology-id request operations/ancestors))
+(defn descendants [ctx ontology-id request] (closure-request ctx ontology-id request operations/descendants))
 (defn get-contributions [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-contributions ctx ontology-id)))
 (defn get-sources [ctx ontology-id]
