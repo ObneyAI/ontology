@@ -200,6 +200,18 @@
      :outgoing (:outgoing (counted s edge-maps))
      :incoming (:incoming (counted s edge-maps))}))
 
+(def empty-footprint
+  "A footprint that holds nothing, which no change overlaps."
+  {:ontologies #{} :claimed-ontologies #{} :concepts #{} :concept-ids #{} :structural #{} :edges #{}
+   :relationship-ids #{} :hierarchy #{} :hierarchical #{} :outgoing #{} :incoming #{}})
+
+(defn with-reads
+  "The footprint, also covering the relationship sets a restriction check counted."
+  [footprint {:keys [outgoing incoming]}]
+  (-> footprint
+      (update :outgoing (fnil into #{}) outgoing)
+      (update :incoming (fnil into #{}) incoming)))
+
 (defn predicate
   "A guard predicate that accepts when none of the events it is given overlaps the footprint."
   [footprint]

@@ -88,6 +88,10 @@
    With prior, an earlier prepared result, the operations see the earlier events and the
    result carries the events and results of both, under one guard covering both.
    A guard prepared against an empty history has no :after and covers all history.
+   Exactly-once restrictions are checked once per prepared batch, against the state the
+   batch leaves, so operations inside it may pass through states that break them, such as a
+   chapter created before its relationship. A chained batch is checked against its own final
+   state, which includes the prior batch, so each prepared batch satisfies them on its own.
    The guard conflicts only with concurrent changes that overlap what the batch read
    or changed; predicate registration, schema changes, imports that resolve by label
    or similarity, and operations pinned to an :expected-revision keep a guard over the

@@ -130,3 +130,100 @@
     (if (= side :outgoing)
       {:outgoing direct :incoming reverse}
       {:outgoing reverse :incoming direct})))
+
+;; =============================================================================
+;; Exactly-once restrictions
+;; =============================================================================
+(defn restrictions
+  "The exactly-once restrictions that bind a concept: those of its class and of every
+   superclass, from the declarations of the concept's own ontology."
+  [s [oid :as concept-key]]
+  (when-let [concept (get-in s [:concepts concept-key])]
+    (let [classes (classes-of s oid)]
+      (into [] (comp (mapcat #(:exactly-once (get classes %))) (distinct))
+            (sort (closure classes (concept-class concept)))))))
+
+(defn restriction-violation
+  "What a concept breaks among the restrictions that bind it, or nil: for each restriction,
+   the distinct endpoints over the views of the property and of every property refining it
+   must number exactly one."
+  [s [oid uri :as concept-key]]
+  (some (fn [{:keys [property direction]}]
+          (let [n (count (distinct-values s concept-key direction (refinements s oid property) oid))]
+            (when-not (= 1 n)
+              (str uri " has " n " distinct " (if (= direction :outgoing) "objects" "subjects")
+                   " of " property ", which its class requires exactly once"))))
+        (restrictions s concept-key)))
+
+(defn restriction-reads
+  "The relationship sets that checking a concept's restrictions counted, in the footprint's
+   {:outgoing :incoming} shape."
+  [s [oid :as concept-key]]
+  (reduce (fn [reads {:keys [property direction]}]
+            (merge-with into reads (counted-reads s oid direction (refinements s oid property) concept-key)))
+          {:outgoing #{} :incoming #{}}
+          (restrictions s concept-key)))
+
+(defn- edge-ends [[so su _ to tu]] [[so su] [to tu]])
+
+(defn- event-concepts
+  "The concepts one recorded change affects: those it created or upserted, and both
+   endpoints of every relationship it created, moved or removed."
+  [before s e]
+  (let [oid (:ontology-id e)
+        parent-ends (fn [state uri] (mapcat edge-ends (state/parent-keys state oid uri)))]
+    (case (:event/type e)
+      :ontology/concept-created
+      (into [[oid (:uri e)]] (when (seq (:broader e)) (parent-ends s (:uri e))))
+      :ontology/concept-updated
+      (into [[oid (:uri e)]]
+            (when (contains? (:changes e) :broader)
+              (concat (parent-ends before (:uri e)) (parent-ends s (:uri e)))))
+      (:ontology/relationship-created :ontology/relationship-metadata-updated :ontology/relationship-retracted)
+      (edge-ends (state/edge-key e))
+      (let [changes (:changes e)]
+        (concat (keys (get-in changes [:concepts :upserts]))
+                (mapcat edge-ends (keys (get-in changes [:relationships :upserts])))
+                (mapcat edge-ends (get-in changes [:relationships :removals])))))))
+
+(defn- declared-instances
+  "Every existing concept of the ontology that is an instance of the class."
+  [s oid class]
+  (let [classes (classes-of s oid)]
+    (for [uri (get-in s [:indexes :concept-uris oid])
+          :let [key [oid uri]]
+          :when (contains? (closure classes (concept-class (get-in s [:concepts key]))) class)]
+      key)))
+
+(def no-scope {:concepts #{} :declared #{}})
+
+(defn scope
+  "What an append's events put under the restrictions: the concepts they affect, which are
+   the ones whose restrictions they can break (each event's created or upserted concepts and
+   the endpoints of its relationships), and the [ontology-id class] of each class they
+   declare, whose existing instances they bring under it. before is the state the events were
+   prepared from and s the state they leave."
+  [before s events]
+  (reduce (fn [found event]
+            (let [e (state/event-data event)]
+              (if (= :ontology/class-declared (:event/type e))
+                (let [classes (classes-of s (:ontology-id e))]
+                  (cond-> found
+                    (some #(seq (:exactly-once (get classes %))) (closure classes (:class e)))
+                    (update :declared conj [(:ontology-id e) (:class e)])))
+                (update found :concepts into (event-concepts before s e)))))
+          no-scope events))
+
+(defn merge-scopes [& scopes] (apply merge-with into no-scope scopes))
+
+(defn check-restrictions
+  "Check the restrictions of every concept in scope against the state the append leaves.
+   Returns {:violation message} for the first breach, else {:reads footprint-sets} of the
+   relationship sets the check counted. Only the scope is read, except that a declared class
+   brings its existing instances under check."
+  [s {:keys [concepts declared]}]
+  (let [indexed (indexes/ensure-indexed s)
+        instances (mapcat (fn [[oid class]] (declared-instances indexed oid class)) declared)
+        affected (filter #(get-in indexed [:concepts %]) (sort (into (set instances) concepts)))]
+    (or (some #(when-let [message (restriction-violation indexed %)] {:violation message}) affected)
+        {:reads (reduce #(merge-with into %1 (restriction-reads indexed %2)) {:outgoing #{} :incoming #{}} affected)})))

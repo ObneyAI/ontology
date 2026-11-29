@@ -163,15 +163,26 @@
                  (some #(seq (get command %)) [:tbox :abox :rdf-triples])
                  (footprint/schema-change? e)))))
 
-(defn- write-guard [s command guarded request-id event candidate]
+(defn check-restrictions!
+  "Check the exactly-once restrictions of everything in scope against the state an append
+   leaves, failing as incorrect on a breach. Returns {:reads sets} of what the check counted."
+  [candidate scope]
+  (let [{:keys [violation] :as checked} (constraints/check-restrictions candidate scope)]
+    (when violation (fail! ::anom/incorrect violation))
+    checked))
+
+(defn- write-guard [s command guarded request-id event candidate reads]
   (if (or (nil? guarded) (whole-ontology? command event))
     (mutation-guard s guarded request-id)
     (footprint-guard s guarded
-                     (footprint/of-event s event (hierarchy-ancestors s (indexes/ensure-indexed candidate) event)))))
+                     (cond-> (footprint/of-event s event (hierarchy-ancestors s (indexes/ensure-indexed candidate) event))
+                       reads (footprint/with-reads reads)))))
 
 (defn prepare-change
   "Validate one mutation against the supplied graph state and construct its Grain result."
-  [s command oid request-id cached make-change]
+  ([s command oid request-id cached make-change]
+   (prepare-change s command oid request-id cached make-change nil))
+  ([s command oid request-id cached make-change {:keys [defer-restrictions?]}]
   (let [request-hash (digest (dissoc command :command/id :command/timestamp))
         prior (or cached (get-in s [:requests [oid request-id]]))]
     (if prior
@@ -197,10 +208,13 @@
                   candidate (state/apply-event s event)
                   event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event)))]
               (validate-graph! candidate oid s event)
-              {:command-result/events [event]
-               :command-result/data result
-               :command-result/cas (write-guard s command (or request-ontology-id (:ontology-id command))
-                                                request-id event candidate)})))))))
+              (let [scope (constraints/scope s candidate [event])
+                    checked (when-not defer-restrictions? (check-restrictions! candidate scope))]
+                (cond-> {:command-result/events [event]
+                         :command-result/data result
+                         :command-result/cas (write-guard s command (or request-ontology-id (:ontology-id command))
+                                                          request-id event candidate (:reads checked))}
+                  defer-restrictions? (assoc ::restriction-scope scope)))))))))))
 
 (defn definition-hash
   "Fingerprint of what a creation request defines, ignoring retry and concurrency options
@@ -385,6 +399,7 @@
     (let [name (:class request)
           superclasses (get request :super-classes [])
           disjoint-with (get request :disjoint-with [])
+          restrictions (get request :exactly-once [])
           declared? #(get-in s [:ontologies ontology-id :classes %])]
       (require! (nonblank? name) "Class must be nonblank")
       (when (declared? name) (fail! ::anom/conflict "Class already declared"))
@@ -392,8 +407,12 @@
         (require! (declared? general) (str "Undeclared superclass: " general)))
       (doseq [other disjoint-with]
         (require! (declared? other) (str "Undeclared disjoint class: " other)))
+      (doseq [{:keys [property direction]} restrictions]
+        (require! (get-in s [:ontologies ontology-id :predicate-policies property])
+                  (str "Restricted property is not registered: " property))
+        (require! (#{:outgoing :incoming} direction) (str "Unknown restriction direction: " direction)))
       (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
-                         :exactly-once []}]
+                         :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)}]
         (when-let [[a b] (constraints/disjoint-pair (constraints/classes-of s ontology-id) declaration)]
           (fail! ::anom/incorrect (str "Instances of " name " would belong to the disjoint classes " a " and " b)))
         {:type :ontology/class-declared

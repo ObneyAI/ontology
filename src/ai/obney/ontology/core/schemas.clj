@@ -8,6 +8,10 @@
             [malli.util :as mu]))
 
 (def scope [:or :keyword :string])
+(def restriction
+  "An exactly-once restriction: the property and the side of it each instance holds once."
+  [:map {:closed true} [:property :string] [:direction [:enum :outgoing :incoming]]])
+
 (def policy [:map {:closed true}
                               [:symmetric? {:optional true} :boolean]
                               [:cross-ontology? {:optional true} :boolean]
@@ -59,7 +63,8 @@
    :ontology/register-predicate [:map [:ontology-id :uuid] [:predicate :string] [:policy policy]]
    :ontology/declare-class [:map [:ontology-id :uuid] [:class :string]
                             [:super-classes {:optional true} [:vector :string]]
-                            [:disjoint-with {:optional true} [:vector :string]]]
+                            [:disjoint-with {:optional true} [:vector :string]]
+                            [:exactly-once {:optional true} [:vector restriction]]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
                                  [:source [:map [:source-id :uuid] [:content-hash :string]
@@ -153,7 +158,7 @@
 
    ::api/class-declaration
    [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
-    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector :map]]]
+    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector restriction]]]
 
    ::api/command-options
    [:map [:request-id {:optional true} :uuid] [:expected-revision {:optional true} :int]]})
@@ -326,6 +331,7 @@
                      [:map [:class ::api/nonblank-string]
                       [:super-classes {:optional true} [:vector ::api/nonblank-string]]
                       [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
+                      [:exactly-once {:optional true} [:vector restriction]]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
    ::api/import-envelope

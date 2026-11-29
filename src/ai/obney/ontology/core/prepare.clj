@@ -3,6 +3,8 @@
    and combine the guards of prepared work into the single check one Grain append allows."
   (:require [ai.obney.ontology.core :as core]
             [ai.obney.ontology.core.commands :as commands]
+            [ai.obney.ontology.core.constraints :as constraints]
+            [ai.obney.ontology.core.footprint :as footprint]
             [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.operations :as operations]
             [ai.obney.ontology.core.state :as state]
@@ -72,13 +74,14 @@
         {:keys [oid request-id change]} (commands/operation-plan command-name command)
         explicit? (or (contains? request :request-id) (some? (:contribution-id request)))
         cached (when explicit? (state/read-request ctx oid request-id))
-        result (commands/prepare-change (:state batch) command oid request-id cached change)]
+        result (commands/prepare-change (:state batch) command oid request-id cached change {:defer-restrictions? true})]
     (when (:cognitect.anomalies/category result) (anomaly! result))
     (let [events (:command-result/events result)]
       (cond-> (-> batch
                   (update :state #(reduce state/apply-event % events))
                   (update :events into events)
-                  (update :results (fnil conj []) (:command-result/data result)))
+                  (update :results (fnil conj []) (:command-result/data result))
+                  (update :scope #(constraints/merge-scopes (or % constraints/no-scope) (::commands/restriction-scope result))))
         (:command-result/cas result) (update :guards (fnil conj []) (:command-result/cas result))))))
 
 (defn stage-operation
@@ -119,7 +122,10 @@
                    :results (vec (get-in prior [:command-result/data :results]))}
             batch (reduce #(stage-validated ctx %1 %2) start checked)
             own (vals (into {} (map (juxt #(dissoc % :predicate-fn) identity)) (:guards batch)))
-            guards (concat (some-> (:command-result/cas prior) vector) own)
+            counted-by-restrictions (commands/check-restrictions! (:state batch) (:scope batch constraints/no-scope))
+            counted (when (some seq (vals (:reads counted-by-restrictions)))
+                      (commands/footprint-guard (:state batch) nil (footprint/with-reads footprint/empty-footprint (:reads counted-by-restrictions))))
+            guards (concat (some-> (:command-result/cas prior) vector) own (some-> counted vector))
             guard (cond (next guards) (apply merge-guards guards)
                         (seq guards) (first guards)
                         :else (commands/mutation-guard (:state batch) ::batch nil))]

@@ -164,3 +164,14 @@
         (is (= :cognitect.anomalies/conflict (category (commit! ctx promotion)))
             "the promotion counted the note's relationships, which changed concurrently")
         (is (= "Note" (:entity-type (o/get-concept-by-uri ctx graph "urn:x"))))))))
+
+(deftest a-subclass-instance-carries-its-superclass-restriction
+  (h/with-context [ctx]
+    (let [graph (shelf ctx)]
+      (declare! ctx graph "Prologue" :super-classes ["Chapter"])
+      (add! ctx graph "urn:book" "Book")
+      (is (unchanged? ctx #(o/create-concept! ctx graph (thing "urn:prologue" "Prologue")))
+          "a prologue is a chapter, so it needs its book")
+      (let [batch (grain/prepare ctx [[:create-concept (assoc (thing "urn:prologue" "Prologue") :ontology-id graph)]
+                                      [:create-relationship (edge graph "urn:book" "cat:hasChapter" "urn:prologue")]])]
+        (is (nil? (category (commit! ctx batch))))))))
