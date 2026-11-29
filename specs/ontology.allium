@@ -421,6 +421,11 @@ contract ScopedConceptLookup {
         -- its indexes up before reading by default, so a concept written before
         -- the search is found; a search that asks for what is available reads
         -- the index as it stands. Index work needs a stable store identity.
+        -- A host may also keep an index caught up continuously with a processor
+        -- that reacts to graph changes. It runs the same catch-up, so a change
+        -- it receives twice, or one that another process absorbs first, is
+        -- applied once. A failed catch-up leaves the index where it was, and a
+        -- later catch-up absorbs what it missed.
 
     @invariant OptionalCompanions
         -- Model-backed capabilities, such as a text embedder or a

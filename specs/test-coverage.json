@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "a80a574d9374e5e106e536e2dbdfcfd7092b6460bdcc4a45e3567d20c8edcb65",
+  "spec_sha256": "fdaa84010ef84ced388a57f2ae5d27063f2cde71cb86bf64202f81964ee63d86",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1895,9 +1895,18 @@
         "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
         "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots",
         "ai.obney.ontology.index-layer-test/a-later-catch-up-embeds-only-new-or-changed-texts",
-        "ai.obney.ontology.index-layer-test/a-deleted-concept-leaves-the-index"
+        "ai.obney.ontology.index-layer-test/a-deleted-concept-leaves-the-index",
+        "ai.obney.ontology.index-processor-test/a-processor-keeps-an-index-caught-up-as-the-graph-changes",
+        "ai.obney.ontology.index-processor-test/a-change-received-twice-is-absorbed-once",
+        "ai.obney.ontology.index-processor-test/two-processes-keep-one-index-without-double-applying",
+        "ai.obney.ontology.index-processor-test/a-failed-catch-up-is-made-up-by-a-later-change",
+        "ai.obney.ontology.index-processor-test/a-processor-catches-up-only-the-indexes-it-names",
+        "ai.obney.ontology.index-processor-test/a-change-outside-any-ontology-is-ignored",
+        "ai.obney.ontology.index-processor-more-test/a-failed-catch-up-throws-the-anomaly-so-grain-logs-it",
+        "ai.obney.ontology.index-processor-more-test/a-relationship-event-is-absorbed",
+        "ai.obney.ontology.index-processor-more-test/an-event-for-no-ontology-and-unknown-options"
       ],
-      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index."
+      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index. A Grain todo processor runs the same catch-up as graph changes arrive: a change delivered twice is absorbed once; two processes on one SQLite store embed each text once and the checkpoint never moves backwards; a failed catch-up writes no graph event and a later change makes it up; the processor catches up only the indexes it names and ignores events outside any ontology."
     },
     "prose.OptionalCompanions": {
       "tests": [

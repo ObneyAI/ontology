@@ -368,6 +368,22 @@
 (defn catch-up-index! [ctx ontology-id index-id]
   (scoped ctx ontology-id #(index-layer/catch-up! ctx ontology-id index-id)))
 
+(defn index-processor
+  "A Grain todo-processor handler that catches indexes up as graph changes arrive. See
+   ai.obney.ontology.interface/index-processor."
+  [{:keys [indexes]}]
+  (fn [context]
+    (let [ontology-id (:ontology-id (:event context))]
+      (if (nil? ontology-id)
+        {}
+        {:result/effect
+         (fn []
+           (doseq [index-id (or (seq indexes) (keys (:ontology/indexes context)))
+                   :let [result (catch-up-index! context ontology-id index-id)]]
+             (when (:cognitect.anomalies/category result)
+               (throw (ex-info (str "Index catch-up failed: " (:cognitect.anomalies/message result)) result)))))
+         :result/checkpoint :after}))))
+
 (defn index-status [ctx ontology-id index-id]
   (scoped ctx ontology-id #(index-layer/status ctx ontology-id index-id)))
 

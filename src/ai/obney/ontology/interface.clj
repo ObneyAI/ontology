@@ -948,6 +948,40 @@
   [ctx ontology-id index-id]
   (core/catch-up-index! ctx ontology-id index-id))
 
+(defn index-processor
+  "Return a Grain todo-processor handler that keeps derived indexes caught up as graph changes
+  arrive. It runs the same checkpointed catch-up a search uses (see catch-up-index!), so a
+  change delivered twice, or one that another process absorbed first, is applied once.
+
+  Options (optional map)
+    :indexes  The index ids to catch up. Default: every index defined in the context's
+              :ontology/indexes at delivery time.
+
+  The handler takes Grain's context (:event, :event-store, :tenant-id, merged over the host's
+  poller context). For an event that belongs to no ontology it returns {}. For a graph event
+  it returns {:result/effect f :result/checkpoint :after}, where f catches up each named
+  index of the event's ontology. If a catch-up returns an anomaly, f throws an ex-info
+  carrying the anomaly's data, so Grain logs the failure; the index stays where it was and a
+  later catch-up absorbs what it missed. It writes no graph event.
+
+  Wiring (the library does not require Grain's todo-processor namespaces)
+    (tp/register-processor! :my-app/ontology-indexes (o/index-processor)
+                            {:topics o/graph-event-types})
+    (tp/start-tenant-poller
+      {:event-store event-store
+       :tenant-ids #{tenant-id}
+       :context {:ontology/store-id    store-id
+                 :ontology/index-store (index-store/directory-index-store root)
+                 :ontology/indexes     {:vectors {:kind :vector :fields [:label]
+                                                  :embedder embedder}}}})
+
+  A search still catches its indexes up by default, so the processor is an optimisation: it
+  keeps the index fresh for readers that ask for :freshness :available and spreads the
+  embedding cost across changes instead of paying it at search time."
+  {:malli/schema (m/deref ::schemas/index-processor)}
+  ([] (core/index-processor {}))
+  ([options] (core/index-processor options)))
+
 (defn index-status
   "Return {:checkpoint event-id-or-nil :indexed n :model model-id} for an index's current
   snapshot, without catching it up: how far the index has absorbed the graph, how many
