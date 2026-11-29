@@ -474,7 +474,10 @@ contract ScopedConceptLookup {
         -- missing or its provider is not configured, is rejected naming it.
         -- Fusion is also offered alone, over any ranked lists, and so are BM25
         -- scoring and vector similarity, so applications combine signals the
-        -- same way the library does.
+        -- same way the library does. Every result also reports, for each signal
+        -- that ranked it, that signal's own score (a term score, an activation,
+        -- a cosine similarity or a MaxSim), so an application can hold a
+        -- signal to its own threshold.
 
     @invariant SignalFailureIsLoud
         -- A signal that fails while a search runs fails the search, naming the

@@ -606,7 +606,16 @@
                             (:cause (val (first failed))))))
         fused (fuse (into (array-map) (keep (fn [[signal {:keys [status items]}]] (when (= :ok status) [signal items]))) outcomes)
                     {:weights weights :k 60})
-        candidates (into [] (comp (keep (fn [{:keys [uri score]}] (when-let [c (by-uri uri)] (assoc c :score score))))
+        signal-scores (reduce (fn [acc [signal {:keys [status items]}]]
+                                (if (= :ok status)
+                                  (reduce (fn [acc {:keys [uri score]}] (update acc uri #(if (contains? % signal) % (assoc % signal score))))
+                                          acc items)
+                                  acc))
+                              {} outcomes)
+        candidates (into [] (comp (keep (fn [{:keys [uri score]}]
+                                          (when-let [c (by-uri uri)]
+                                            (cond-> (assoc c :score score)
+                                              (seq (signal-scores uri)) (assoc :signal-scores (signal-scores uri))))))
                                   (take (if rerank (max limit rerank-depth) limit)))
                          fused)
         reranked (when rerank (apply-rerank rerank (get-in ctx [:ontology/rerankers rerank]) query-text candidates rerank-depth))
