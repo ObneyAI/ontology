@@ -993,7 +993,8 @@
         "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay",
         "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends",
         "ai.obney.ontology.projection-generation-test/a-raised-generation-never-reads-the-earlier-generations-cache",
-        "ai.obney.ontology.schema-constraints-more-test/projections-cached-before-class-declarations-are-never-served"
+        "ai.obney.ontology.schema-constraints-more-test/projections-cached-before-class-declarations-are-never-served",
+        "ai.obney.ontology.immutability-test/projections-cached-before-write-once-defaults-are-never-served"
       ],
       "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay. A persistent cache is never read across projection generations, while reads within one generation reuse it."
     },
@@ -1632,9 +1633,14 @@
         "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable",
         "ai.obney.ontology.immutability-test/a-write-once-value-is-set-once-and-never-changed",
         "ai.obney.ontology.immutability-test/write-once-holds-for-every-writer",
-        "ai.obney.ontology.immutability-test/write-once-binds-subclass-instances-and-earlier-instances"
+        "ai.obney.ontology.immutability-test/write-once-binds-subclass-instances-and-earlier-instances",
+        "ai.obney.ontology.immutability-more-test/a-rename-does-not-free-a-write-once-value",
+        "ai.obney.ontology.immutability-more-test/a-batch-that-sets-a-value-and-changes-it-is-rejected",
+        "ai.obney.ontology.immutability-more-test/a-concept-that-leaves-the-class-is-no-longer-bound",
+        "ai.obney.ontology.immutability-more-test/a-string-attribute-key-is-protected",
+        "ai.obney.ontology.immutability-more-test/a-merge-keeps-the-targets-write-once-value"
       ],
-      "review": "A write-once value may be set once, never changed or removed, by updates, imports or batches; renames and merges into the concept keep it; the rule binds subclass instances and instances that existed before the declaration; other fields stay mutable."
+      "review": "A write-once value may be set once, never changed or removed, by updates, imports or batches; renames and merges into the concept keep it; the rule binds subclass instances and instances that existed before the declaration; other fields stay mutable. A rename does not free a value, a batch cannot set and then change it, leaving the class releases the rule, string attribute keys are protected, and a merge keeps the target's values."
     },
     "prose.IdentityStableClasses": {
       "tests": [
