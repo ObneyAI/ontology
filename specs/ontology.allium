@@ -445,6 +445,17 @@ contract ScopedConceptLookup {
         -- fails, the failure surfaces as an error, never as a missing, empty or
         -- substitute result.
 
+    @invariant LateInteractionIndexes
+        -- An index may hold, for each covered concept, the token-level rows a
+        -- host-supplied late-interaction model gives its text, split into
+        -- passages the model chooses. The late-interaction signal ranks such an
+        -- index by exact MaxSim: for each query row, the best dot product over a
+        -- passage's rows, with positions the model marks skipped counting zero,
+        -- summed over the query rows; a concept scores its best passage. Ties
+        -- break by URI. Such an index is derived data like any other: kept fresh
+        -- by checkpointed catch-up, reusing rows by text, isolated by store,
+        -- tenant, definition and model, and stored without loss of precision.
+
     @invariant RerankerProtocol
         -- A host may rerank a search's fused candidates with a reranker it
         -- supplies. The reranker sees the query and the top candidates, up to a

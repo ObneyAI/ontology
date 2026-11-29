@@ -872,9 +872,12 @@
     :on-signal-failure  :fail (the default) or :partial.
     :index              The id of the vector index (see catch-up-index!) the embedding
                         signal reads. Optional when the context defines exactly one.
+    :late-interaction-index
+                        The id of the late-interaction index the :late-interaction signal
+                        reads. Optional when the context defines exactly one.
     :freshness          :latest (the default) catches the index up before reading it, so a
                         concept written before the search is found; :available reads the
-                        index as it stands.
+                        index as it stands. It applies to both kinds of index.
     :rerank             The id of a reranker the context defines (see Reranking). Optional.
     :rerank-depth       Positive integer, default 20: how many of the top fused candidates
                         the reranker sees. Valid only with :rerank.
@@ -891,8 +894,14 @@
     query with the index's embedder and ranks the index's entries by cosine similarity, ties
     by URI. With several vector indexes and none named by :index the signal cannot be served.
     A failure of the index's embedder is a failure of the signal. Without an index, the
-    provider is called only when the embedding signal runs. :late-interaction is never served here: no
-    late-interaction provider is configured.
+    provider is called only when the embedding signal runs.
+    :late-interaction needs :query-text and a late-interaction index (see catch-up-index!):
+    the named :late-interaction-index, or the only one the context defines. The signal encodes
+    the query with the index's model and ranks the index's concepts by exact MaxSim: for each
+    query row, the best dot product over a passage's rows, a position the model marks skipped
+    offering 0.0, summed over the query rows; a concept scores its best passage (0.0 with no
+    passage), ties by URI. A failure of the model, or rows of another width than the index's,
+    is a failure of the signal. Without an index the signal cannot be served.
     With :signals, each named signal must be servable, else the search returns incorrect
     naming the signal; only the named signals run. Without :signals, every servable signal
     runs. One signal ranks by that signal; two or more are fused with fuse, k = 60.
@@ -944,22 +953,32 @@
     :ontology/indexes      {index-id {:kind :vector
                                       :fields [:label :description]
                                       :classes [\"Tool\"]            optional
-                                      :embedder embedder}}
+                                      :embedder embedder}
+                            index-id {:kind :late-interaction
+                                      :fields [:label :description]
+                                      :classes [\"Tool\"]            optional
+                                      :model model}}
     :ontology/index-store  An ai.obney.ontology.index-store/IndexStore, for example
                            (directory-index-store root).
     :ontology/store-id     A stable identifier of the event store, the same in every process
                            that shares it.
-  An embedder implements ai.obney.ontology.embedder/Embedder.
+  An embedder implements ai.obney.ontology.embedder/Embedder; a late-interaction model
+  implements ai.obney.ontology.late-interaction/LateInteractionModel.
 
   An index holds, for each concept it covers, the text of its fields joined in order and that
   text's vector. It covers the concepts whose class, or a superclass, is named in :classes, or
-  every concept when :classes is absent. It is isolated by store, tenant, ontology, definition
-  and the embedder's model id, so a change of model builds a new index from the concepts'
-  text.
+  every concept when :classes is absent. A late-interaction index holds instead the passages of
+  token rows, each with a skip mask, that the model's encode-documents gives the text. An index
+  is isolated by store, tenant, ontology, definition and the model id (the embedder's or the
+  late-interaction model's), so a change of model builds a new index from the concepts' text.
+  Entries are stored in a binary form (Fressian) that returns every float as written; its
+  version is part of the index's key, so an index written by an earlier format is never read
+  and the new format builds a fresh one.
 
   The index records the last graph change it absorbed, stored with the entries. Catching up
   applies the changes since that point, including deletions, renames and class changes,
-  embeds only texts it does not already hold (one embed-texts call per catch-up), and writes
+  embeds or encodes only texts it does not already hold (one embed-texts or encode-documents
+  call per catch-up), and writes
   a new generation, visible all at once, only when something changed. It is idempotent: a
   repeat applies nothing, the checkpoint never moves backwards, and concurrent catch-ups of
   one index, across threads and processes, apply each change once. :applied counts the
@@ -967,7 +986,10 @@
 
   Errors
     A missing :ontology/store-id or :ontology/index-store, or an undefined or malformed
-    index: incorrect. A missing graph: not-found. An embedder that throws propagates."
+    index (a vector index without an :embedder, a late-interaction index without a :model):
+  incorrect. A missing graph: not-found. An embedder or model that throws propagates, and so
+  does a model whose passages are malformed (a mask not aligned with the rows, or rows of
+  unequal width)."
   {:malli/schema (m/deref ::schemas/catch-up-index!)}
   [ctx ontology-id index-id]
   (core/catch-up-index! ctx ontology-id index-id))
@@ -1009,7 +1031,7 @@
 (defn index-status
   "Return {:checkpoint event-id-or-nil :indexed n :model model-id} for an index's current
   snapshot, without catching it up: how far the index has absorbed the graph, how many
-  concepts it holds, and the embedder's model id. :checkpoint is nil and :indexed 0 before
+  concepts it holds, and the model id (the embedder's, or the late-interaction model's). :checkpoint is nil and :indexed 0 before
   the first catch-up.
 
   The context and errors are those of catch-up-index!: a missing :ontology/store-id or

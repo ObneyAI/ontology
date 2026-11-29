@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "9f83585a8a4919d4584371da7c682104b7dc76b1c048026e9ad7932df64a58c5",
+  "spec_sha256": "11fc52a6eaa52771318698899a05160eb23824e56599e7b8d6f5215a09c389ed",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1965,6 +1965,31 @@
         "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on"
       ],
       "review": "A reranker named by :rerank (from the context's :ontology/rerankers) receives the query and the fused top :rerank-depth candidates and returns {:status :ok :ranked [{:uri :score}]}; its order leads with :rerank-score on each ranked result, unranked candidates follow in fused order, nothing is dropped. A reported failure, a thrown exception or a malformed answer fails the search with a fault naming the rerank, or with :partial keeps the fused order and reports {:rerank {:status :failed :message}}. An undefined reranker or a nonpositive depth, or a depth without a reranker, is incorrect; no reranker runs unless named."
+    },
+    "prose.LateInteractionIndexes": {
+      "tests": [
+        "ai.obney.ontology.late-interaction-test/the-signal-ranks-by-exact-maxsim-over-the-best-passage",
+        "ai.obney.ontology.late-interaction-test/skipped-positions-count-zero-and-an-empty-passage-scores-zero",
+        "ai.obney.ontology.late-interaction-test/a-concept-scores-its-best-passage",
+        "ai.obney.ontology.late-interaction-test/rows-are-encoded-once-per-text",
+        "ai.obney.ontology.late-interaction-test/stored-rows-keep-full-precision-across-processes",
+        "ai.obney.ontology.late-interaction-test/the-signal-fuses-and-fails-loudly",
+        "ai.obney.ontology.late-interaction-test/the-signal-fuses-with-lexical-ranking",
+        "ai.obney.ontology.late-interaction-test/a-late-interaction-index-needs-a-model-and-the-signal-needs-an-index",
+        "ai.obney.ontology.late-interaction-more-test/maxsim-compiles-without-reflection-or-boxing-warnings",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-mixed-width-and-a-misaligned-mask-are-faults",
+        "ai.obney.ontology.late-interaction-more-test/rows-survive-the-store-bit-for-bit",
+        "ai.obney.ontology.late-interaction-more-test/vector-entries-are-stored-in-the-binary-form-too",
+        "ai.obney.ontology.late-interaction-more-test/an-edn-era-directory-is-never-read",
+        "ai.obney.ontology.late-interaction-more-test/a-catch-up-after-one-change-encodes-and-writes-only-that-concept",
+        "ai.obney.ontology.late-interaction-more-test/indexes-are-isolated-by-model",
+        "ai.obney.ontology.late-interaction-more-test/two-late-interaction-indexes-need-the-signal-to-name-one",
+        "ai.obney.ontology.late-interaction-more-test/the-embedding-signal-does-not-read-a-late-interaction-index",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-the-wrong-width-fail-the-signal-loudly",
+        "ai.obney.ontology.late-interaction-more-test/a-vector-index-still-serves-the-embedding-signal-from-binary-storage",
+        "ai.obney.ontology.late-interaction-more-test/tenants-sharing-an-ontology-id-keep-separate-late-interaction-indexes"
+      ],
+      "review": "A :late-interaction index holds the passages of token rows (with skip masks) a host LateInteractionModel gives each covered text. The signal ranks by exact MaxSim, matching a plainly written reference: per query row the best dot over a passage's rows, skipped positions offering 0.0, summed; a concept scores its best passage; ties by URI; an empty passage scores 0.0. Rows are encoded once per text and reused; another store instance reads identical scores (binary, lossless storage); the signal fuses with others and a model failure fails the search unless partial. A late-interaction index needs a model, and the signal needs an index."
     }
   }
 }

@@ -3,10 +3,11 @@
    absorbed, in one value, so the two change together. A new generation becomes current
    atomically."
   (:require [clj-uuid :as uuid]
-            [clojure.edn :as edn]
+            [clojure.data.fressian :as fressian]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [java.nio.channels FileChannel]
+  (:import [java.nio ByteBuffer]
+           [java.nio.channels FileChannel]
            [java.nio.file Files Path StandardCopyOption StandardOpenOption OpenOption]
            [java.nio.file.attribute FileAttribute]
            [java.util.concurrent ConcurrentHashMap]
@@ -38,8 +39,13 @@
     (cond (<= n 0) (dissoc tv text)
           :else (assoc tv text [(or v vector) n]))))
 
+(defn- payload
+  "What an entry holds for its text: its vector, or for a late-interaction entry its passages."
+  [entry]
+  (if (contains? entry :passages) (:passages entry) (:vector entry)))
+
 (defn- text-vectors-of [entries]
-  (reduce-kv (fn [tv _ {:keys [text vector]}] (count-text tv text vector 1)) {} entries))
+  (reduce-kv (fn [tv _ entry] (count-text tv (:text entry) (payload entry) 1)) {} entries))
 
 (defn- indexed
   "The snapshot carrying, as metadata, the map from each held text to its vector and the number
@@ -55,15 +61,16 @@
   (let [tv (::text-vectors (meta snapshot))
         step (fn [[entries tv] [k entry]]
                (let [old (get entries k)
-                     tv (cond-> tv old (count-text (:text old) (:vector old) -1))]
+                     tv (cond-> tv old (count-text (:text old) (payload old) -1))]
                  (if entry
-                   [(assoc entries k entry) (count-text tv (:text entry) (:vector entry) 1)]
+                   [(assoc entries k entry) (count-text tv (:text entry) (payload entry) 1)]
                    [(dissoc entries k) tv])))
         [entries tv] (reduce step [(:entries snapshot {}) tv] (concat (map (fn [k] [k nil]) removals) upserts))]
     (with-meta {:checkpoint checkpoint :entries entries} {::text-vectors tv})))
 
 (defn vector-lookup
-  "A function from a text to the vector an entry of the snapshot already holds for it, or nil.
+  "A function from a text to the vector (for a late-interaction entry, the passages) an entry
+   of the snapshot already holds for it, or nil.
    A snapshot read from a directory store maintains the lookup as changes are applied; any
    other snapshot has it built once."
   [snapshot]
@@ -86,11 +93,47 @@
 
 (defn- path ^Path [^Path base & names] (reduce (fn [^Path p n] (.resolve p ^String n)) base names))
 
+(def storage-format
+  "The format snapshots and change files are written in. It is part of every key's directory
+   digest, so a directory written in another format (the EDN of earlier versions could not hold
+   float arrays) is never read: the new format builds a fresh index, which is derived data."
+  "fressian-1")
+
+(defn- encode
+  "The Fressian bytes of a snapshot or a change set. Float and boolean arrays are written
+   natively, so a row comes back bit for bit."
+  ^bytes [x]
+  (let [^ByteBuffer buffer (fressian/write x)
+        bytes (byte-array (.remaining buffer))]
+    (.get buffer bytes)
+    bytes))
+
+(defn- entries-of
+  "Fressian reads a list as a Java list, which is not equal as a map key to the vector it was
+   written from; the entry keys and the sequences inside an entry are made vectors again."
+  [entries]
+  (into {} (map (fn [[k entry]]
+                  [(vec k) (cond-> entry
+                             (some? (:vector entry)) (update :vector vec)
+                             (some? (:passages entry)) (update :passages vec))]))
+        entries))
+
+(defn- decode
+  "A snapshot {:checkpoint :entries} or a change set {:checkpoint :upserts :removals} read from
+   its Fressian bytes."
+  [^bytes bytes]
+  (let [x (fressian/read bytes)]
+    (cond-> x
+      (contains? x :entries) (update :entries entries-of)
+      (contains? x :upserts) (update :upserts entries-of)
+      (contains? x :removals) (update :removals #(into #{} (map vec) %)))))
+
 (defn- atomic-write!
-  "Write text to target through a temporary file and an atomic move."
-  [^Path target text]
-  (let [tmp (Files/createTempFile (.getParent target) ".tmp-" "" no-attributes)]
-    (try (Files/writeString tmp ^CharSequence text no-options)
+  "Write bytes to target through a temporary file and an atomic move."
+  [^Path target content]
+  (let [^bytes content (if (string? content) (.getBytes ^String content "UTF-8") content)
+        tmp (Files/createTempFile (.getParent target) ".tmp-" "" no-attributes)]
+    (try (Files/write tmp content ^"[Ljava.nio.file.OpenOption;" no-options)
          (Files/move tmp target (into-array StandardCopyOption [StandardCopyOption/ATOMIC_MOVE
                                                                 StandardCopyOption/REPLACE_EXISTING]))
          (finally (Files/deleteIfExists tmp)))))
@@ -113,7 +156,10 @@
   "How many change files a generation holds before the next change is folded into a new one."
   50)
 
-(defn- change-name [n] (format "change-%010d.edn" n))
+(defn- change-name
+  "The name of the nth change file, Fressian."
+  [n]
+  (format "change-%010d.fsn" n))
 
 (defn- read-pointer
   "The current pointer, {:generation name :changes n :changed m :base b}, or nil when there is
@@ -128,7 +174,7 @@
              {:generation generation :changes changes :changed changed :base base})
            (catch java.nio.file.NoSuchFileException _ nil)))))
 
-(defn- read-edn [^Path file] (edn/read-string (Files/readString file)))
+(defn- read-file [^Path file] (decode (Files/readAllBytes file)))
 
 (defn- load-snapshot
   "The snapshot a pointer names, from a cached one when it holds the same generation with no
@@ -137,9 +183,9 @@
   [^Path dir {:keys [generation changes]} cached]
   (try
     (let [reuse? (and cached (= generation (:generation cached)) (<= (:changes cached) changes))
-          base (if reuse? (:snapshot cached) (indexed (read-edn (path dir generation "snapshot.edn"))))
+          base (if reuse? (:snapshot cached) (indexed (read-file (path dir generation "snapshot.fsn"))))
           from (if reuse? (:changes cached) 0)]
-      (reduce (fn [snapshot n] (apply-changes snapshot (read-edn (path dir generation (change-name n)))))
+      (reduce (fn [snapshot n] (apply-changes snapshot (read-file (path dir generation (change-name n)))))
               base (range (inc from) (inc changes))))
     (catch java.nio.file.NoSuchFileException _ ::collected)))
 
@@ -174,7 +220,7 @@
         generation (path dir (generation-name n))
         snapshot (indexed snapshot)]
     (Files/createDirectories generation no-attributes)
-    (atomic-write! (path generation "snapshot.edn") (pr-str (select-keys snapshot [:checkpoint :entries])))
+    (atomic-write! (path generation "snapshot.fsn") (encode (select-keys snapshot [:checkpoint :entries])))
     (atomic-write! (path dir "current") (str (generation-name n) " 0 0 " (count (:entries snapshot))))
     (swap! cache assoc (str dir) {:generation (generation-name n) :changes 0 :snapshot snapshot})
     (doseq [old (drop-last 2 (conj existing n))]
@@ -190,8 +236,8 @@
    lock file. A key's lock is an in-process ReentrantLock taken first, then a file lock, because
    a Java file lock belongs to the whole process. Only the newest two generations are kept.
 
-   A generation directory holds snapshot.edn, the full snapshot, and change-NNNNNNNNNN.edn, one
-   file per append-changes! call. The current pointer file holds the generation's name and the
+   A generation directory holds snapshot.fsn, the full snapshot, and change-NNNNNNNNNN.fsn, one
+   file per append-changes! call, both Fressian (see `storage-format`). The current pointer file holds the generation's name and the
    numbers described below, \"gen-0000000003 5 7 2000\", and is replaced by an atomic move:
    a reader sees the old pointer or the new one, and a change file is written before a pointer
    names it. The generation's name, the number of change files, the entries they changed and the
@@ -203,7 +249,7 @@
   ([root] (directory-index-store root {}))
   ([root {:keys [max-changes] :or {max-changes default-max-changes}}]
    (let [root (.toAbsolutePath (.toPath (io/file root)))
-         key-dir (fn [key] (path root (digest (canonical key))))
+         key-dir (fn [key] (path root (digest (canonical (assoc key ::storage-format storage-format)))))
          cache (atom {})]
      (reify IndexStore
        (read-snapshot [_ key] (:snapshot (read-current (key-dir key) cache)))
@@ -223,7 +269,7 @@
                (write-new-generation! dir cache next-snapshot)
                (let [n (inc (:changes pointer))]
                  (atomic-write! (path dir (:generation pointer) (change-name n))
-                                (pr-str (select-keys changes [:checkpoint :upserts :removals])))
+                                (encode (select-keys changes [:checkpoint :upserts :removals])))
                  (atomic-write! (path dir "current")
                                 (str (:generation pointer) " " n " "
                                      (+ (:changed pointer) (count (:upserts changes)) (count (:removals changes)))

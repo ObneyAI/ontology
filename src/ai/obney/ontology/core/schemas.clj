@@ -479,6 +479,7 @@
     [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
     [:on-signal-failure {:optional true} [:enum :fail :partial]]
     [:index {:optional true} :keyword]
+    [:late-interaction-index {:optional true} :keyword]
     [:freshness {:optional true} [:enum :latest :available]]
     [:rerank {:optional true} :keyword]
     [:rerank-depth {:optional true} pos-int?]]})
