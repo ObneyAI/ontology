@@ -66,6 +66,7 @@ value SearchRequest {
     embedding_model: Any?
     signals: Any?
     on_signal_failure: Any?
+    freshness: Any?
 }
 
 value ResolutionMatch {
@@ -343,6 +344,7 @@ contract ScopedConceptLookup {
     fuse: (ranked_lists: Any, options: Any?) -> List<Any>
     bm25_scores: (documents: List<Any>, query: String, options: Any?) -> List<Any>
     cosine_similarity: (left: List<Any>, right: List<Any>) -> Any?
+    catch_up_index: (ontology: Ontology, index: Any) -> Any
     neighbours: (ontology: Ontology, selection: Any) -> List<Any>
     expand: (ontology: Ontology, request: Any) -> List<Any>
     ancestors: (ontology: Ontology, selection: Any) -> List<Any>
@@ -399,6 +401,26 @@ contract ScopedConceptLookup {
         -- beyond the requested revision.
         -- A committed retry reads its request stream and, for its revision, the
         -- ontology's own append history, without rebuilding the graph.
+
+    @invariant DerivedIndexes
+        -- An index is derived data, never a fact about a concept. A host
+        -- defines each index: which fields of which classes it covers, and the
+        -- embedder that turns their text into vectors. Building, catching up
+        -- or rebuilding an index never writes a graph event and never changes a
+        -- revision or a guard. A change of embedding model builds a new index
+        -- from the concepts' text, with no event written to any concept.
+        -- Indexes are isolated by store, tenant, definition and model.
+
+    @invariant CheckpointedCatchUp
+        -- Each index records the last graph change it absorbed, stored with
+        -- the index itself so the two change together. Catching up applies the
+        -- changes since that point, including deletions and renames, and is
+        -- idempotent: a change is never applied twice and the recorded point
+        -- never moves backwards, even when several processes catch up the same
+        -- index. A new generation becomes visible all at once. A search catches
+        -- its indexes up before reading by default, so a concept written before
+        -- the search is found; a search that asks for what is available reads
+        -- the index as it stands. Index work needs a stable store identity.
 
     @invariant SignalSelection
         -- A search uses any subset of its signals, graph, lexical, embedding and

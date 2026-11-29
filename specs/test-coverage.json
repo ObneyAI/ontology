@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "f04da7a1bbb5cad984e990dce039886ac09a4c743e3a116bd8655dbc936903cc",
+  "spec_sha256": "71adbc525b84426b13f00b44773e028c3475002213b4d9ce68b001706efbff20",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1861,6 +1861,34 @@
         "ai.obney.ontology.signals-more-test/a-throwing-embedding-provider-fails-the-search-naming-signal-and-cause"
       ],
       "review": "A failing signal fails the search naming the signal and cause; partial results return the succeeding signals' ranking with a status for every signal."
+    },
+    "contract-signature.ScopedConceptLookup.catch_up_index": {
+      "tests": [
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/a-search-may-read-the-index-as-it-stands"
+      ],
+      "review": "catch-up-index! brings a defined index up to the latest graph change and reports its checkpoint."
+    },
+    "prose.DerivedIndexes": {
+      "tests": [
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/a-model-change-builds-a-new-index-without-touching-concepts",
+        "ai.obney.ontology.index-layer-test/tenants-have-isolated-indexes",
+        "ai.obney.ontology.index-layer-test/an-index-covers-only-the-classes-it-names",
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index"
+      ],
+      "review": "Indexes are built from concept text by the host's embedder over defined fields and classes; building and catching up write no graph event and change no revision; a model change builds a new index with no concept events; indexes are isolated by store, tenant, definition and model."
+    },
+    "prose.CheckpointedCatchUp": {
+      "tests": [
+        "ai.obney.ontology.index-layer-test/search-finds-a-concept-written-just-before-it",
+        "ai.obney.ontology.index-layer-test/a-search-may-read-the-index-as-it-stands",
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/deletions-renames-and-text-changes-reach-the-index",
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-layer-test/a-failing-embedder-fails-the-search-unless-partial-results-are-chosen"
+      ],
+      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16."
     }
   }
 }
