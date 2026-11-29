@@ -70,7 +70,7 @@
       (is (= 20 (count (:entries snapshot))))
       (is (= snapshot fresh) "a process that never saw the appends reads the same snapshot")
       (is (<= (count generations) 2))
-      (is (every? #(<= (count (filter (fn [f] (re-matches #"change-\d+\.edn" (.getName f))) (.listFiles %))) 3) generations)
+      (is (every? #(<= (count (filter (fn [f] (re-matches #"change-\d+\.fsn" (.getName f))) (.listFiles %))) 3) generations)
           "no generation holds more change files than the bound"))))
 
 (deftest the-cache-notices-changes-another-instance-wrote

@@ -1,30 +1,84 @@
 (ns ai.obney.ontology.core.index-layer
-  "Derived indexes: vectors built from concept text by a host's embedder and kept fresh by
-   checkpointed catch-up. An index is never a fact about a concept, so nothing here writes a
+  "Derived indexes: vectors built from concept text by a host's embedder, or token rows built by
+   a host's late-interaction model, kept fresh by checkpointed catch-up. The kinds differ only in
+   what is computed from a text and how an entry is ranked; everything else is shared. An index is never a fact about a concept, so nothing here writes a
    graph event or changes a revision."
   (:require [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.footprint :as footprint]
             [ai.obney.ontology.core.state :as state]
+            [ai.obney.ontology.core.max-sim :as max-sim]
             [ai.obney.ontology.embedder :as embedder]
             [ai.obney.ontology.index-store :as store]
+            [ai.obney.ontology.late-interaction :as li]
             [clojure.string :as str]))
 
-(defn- definition [ctx index-id]
+(defn- batch-vectors [embedder texts]
+  (if (empty? texts)
+    {}
+    (let [vectors (embedder/embed-texts embedder (vec texts))]
+      (when-not (and (sequential? vectors) (= (count vectors) (count texts)))
+        (throw (ex-info "An embedder returns one vector per text"
+                        {:cognitect.anomalies/category :cognitect.anomalies/fault :texts (count texts)})))
+      (zipmap texts (map vec vectors)))))
+
+(defn- batch-passages [model texts]
+  (if (empty? texts)
+    {}
+    (let [encoded (li/encode-documents model (vec texts))]
+      (when-not (and (sequential? encoded) (= (count encoded) (count texts)))
+        (throw (ex-info "A late-interaction model returns one vector of passages per text"
+                        {:cognitect.anomalies/category :cognitect.anomalies/fault :texts (count texts)})))
+      (zipmap texts (map (fn [passages]
+                           (when-not (sequential? passages)
+                             (throw (ex-info "A late-interaction model returns a vector of passages per text"
+                                             {:cognitect.anomalies/category :cognitect.anomalies/fault})))
+                           (mapv max-sim/pack-passage passages))
+                         encoded)))))
+
+(def ^:private kinds
+  "What differs between index kinds; everything else in this namespace is shared. :provider is
+   the definition key holding the host's model, :payload the entry key holding what the model
+   made of the text, :compute a function from the definition and the texts to a map from each
+   text to its payload."
+  {:vector {:provider :embedder
+            :payload :vector
+            :provider? #(satisfies? embedder/Embedder %)
+            :needs "an :embedder"
+            :model-id embedder/model-id
+            :compute (fn [definition texts] (batch-vectors (:embedder definition) texts))}
+   :late-interaction {:provider :model
+                      :payload :passages
+                      :provider? #(satisfies? li/LateInteractionModel %)
+                      :needs "a :model"
+                      :model-id li/model-id
+                      :compute (fn [definition texts] (batch-passages (:model definition) texts))}})
+
+(defn- kind-of [definition] (get kinds (:kind definition)))
+
+(defn- definition
+  "The validated definition of an index in ctx. A kind, when given, is the one the caller reads."
+  [ctx index-id expected-kind]
   (let [indexes (:ontology/indexes ctx)]
     (errors/require! (and (map? indexes) (contains? indexes index-id))
                      (str "Index " (pr-str index-id) " is not defined in the context"))
-    (let [d (get indexes index-id)]
-      (errors/require! (and (= :vector (:kind d)) (seq (:fields d)) (satisfies? embedder/Embedder (:embedder d)))
-                       (str "Index " (pr-str index-id) " needs :kind :vector, :fields and an :embedder"))
+    (let [d (get indexes index-id)
+          kind (kind-of d)]
+      (errors/require! (and kind (seq (:fields d)) ((:provider? kind) (get d (:provider kind))))
+                       (if kind
+                         (str "Index " (pr-str index-id) " needs :kind " (pr-str (:kind d)) ", :fields and " (:needs kind))
+                         (str "Index " (pr-str index-id) " needs :kind :vector or :late-interaction, :fields and a model")))
+      (errors/require! (or (nil? expected-kind) (= expected-kind (:kind d)))
+                       (str "Index " (pr-str index-id) " is a " (pr-str (:kind d)) " index, not a " (pr-str expected-kind) " one"))
       d)))
 
 (defn- resolve-index
   "The validated parts of an index in ctx: its definition, store and key. A missing stable store
    identity or index store is incorrect: the projection cache's process-local identity is never
    used."
-  [ctx ontology-id index-id]
-  (let [d (definition ctx index-id)]
+  ([ctx ontology-id index-id] (resolve-index ctx ontology-id index-id nil))
+  ([ctx ontology-id index-id expected-kind]
+  (let [d (definition ctx index-id expected-kind)]
     (errors/require! (some? (:ontology/store-id ctx)) "Index work needs a stable :ontology/store-id")
     (errors/require! (satisfies? store/IndexStore (:ontology/index-store ctx)) "Index work needs an :ontology/index-store")
     (errors/require! (:tenant-id ctx) "Index work needs a tenant")
@@ -36,18 +90,26 @@
            :index-id index-id
            :definition (pr-str {:kind (:kind d) :fields (vec (:fields d))
                                 :classes (some->> (:classes d) (map constraints/class-name) sort vec)})
-           :model (str (embedder/model-id (:embedder d)))}}))
+           :model (str ((:model-id (kind-of d)) (get d (:provider (kind-of d)))))}})))
+
+(defn- sole-index-of-kind [ctx kind]
+  (let [ids (keep (fn [[id d]] (when (= kind (:kind d)) id)) (:ontology/indexes ctx))]
+    (when (= 1 (count ids)) (first ids))))
 
 (defn servable-index
   "The index id a search should read, or nil when it uses none. A named index must be defined;
    with none named, exactly one defined vector index is used, and several make the signal
    unservable."
   [ctx {:keys [index embed-query]}]
-  (let [vectors (keep (fn [[id d]] (when (= :vector (:kind d)) id)) (:ontology/indexes ctx))]
-    (cond (some? index) index
-          (some? embed-query) nil
-          (= 1 (count vectors)) (first vectors)
-          :else nil)))
+  (cond (some? index) index
+        (some? embed-query) nil
+        :else (sole-index-of-kind ctx :vector)))
+
+(defn servable-late-interaction-index
+  "The index id the late-interaction signal should read, or nil when it has none: the named
+   :late-interaction-index, else the only late-interaction index the context defines."
+  [ctx {:keys [late-interaction-index]}]
+  (if (some? late-interaction-index) late-interaction-index (sole-index-of-kind ctx :late-interaction)))
 
 (defn- covered-text
   "The text an index holds for a concept, or nil when the concept is not covered."
@@ -62,15 +124,6 @@
                                                  :else [(str v)])))
                                        fields))]
         (when-not (str/blank? text) text)))))
-
-(defn- batch-vectors [embedder texts]
-  (if (empty? texts)
-    {}
-    (let [vectors (embedder/embed-texts embedder (vec texts))]
-      (when-not (and (sequential? vectors) (= (count vectors) (count texts)))
-        (throw (ex-info "An embedder returns one vector per text"
-                        {:cognitect.anomalies/category :cognitect.anomalies/fault :texts (count texts)})))
-      (zipmap texts (map vec vectors)))))
 
 (def ^:private relationship-fields
   "Concept fields that are views of its relationships rather than stored on the concept."
@@ -108,12 +161,15 @@
                      infos)]
         (if (too-many-to-append? (count ks) held-count) :whole ks)))))
 
-(defn- vectors-for
-  "A function from text to its vector: the one an entry already holds, or a fresh one embedded
-   in a single batch for the texts none holds."
-  [embedder known texts]
-  (let [fresh (batch-vectors embedder (into (sorted-set) (remove known) texts))]
+(defn- payloads-for
+  "A function from text to its payload (vector or passages): the one an entry already holds, or
+   a fresh one computed in a single batch for the texts none holds."
+  [definition known texts]
+  (let [fresh ((:compute (kind-of definition)) definition (into (sorted-set) (remove known) texts))]
     (fn [text] (or (known text) (get fresh text)))))
+
+(defn- entry-of [definition text payload]
+  {:text text (:payload (kind-of definition)) payload})
 
 (defn- rebuild!
   "Recompute the coverage of the whole ontology; write a new generation when it differs."
@@ -123,8 +179,8 @@
         wanted (into {} (keep (fn [c] (when-let [text (covered-text definition classes c)]
                                         [[oid (:uri c)] text])))
                      (state/concepts s {:ids #{oid}}))
-        vector-of (vectors-for (:embedder definition) (store/vector-lookup snapshot) (vals wanted))
-        entries (into {} (map (fn [[k text]] [k {:text text :vector (vector-of text)}])) wanted)]
+        payload-of (payloads-for definition (store/vector-lookup snapshot) (vals wanted))
+        entries (into {} (map (fn [[k text]] [k (entry-of definition text (payload-of text))])) wanted)]
     (when (or (not= entries held) (not= head (:checkpoint snapshot)))
       (store/write-generation! store key {:checkpoint head :entries entries}))))
 
@@ -142,11 +198,11 @@
                                         (when-let [text (covered-text definition classes c)] [k text]))))
                      touched)
         changed (into {} (filter (fn [[k text]] (not= text (:text (get held k))))) wanted)
-        vector-of (vectors-for (:embedder definition) (store/vector-lookup snapshot) (vals changed))]
+        payload-of (payloads-for definition (store/vector-lookup snapshot) (vals changed))]
     (store/append-changes!
       store key
       {:checkpoint head
-       :upserts (into {} (map (fn [[k text]] [k {:text text :vector (vector-of text)}])) changed)
+       :upserts (into {} (map (fn [[k text]] [k (entry-of definition text (payload-of text))])) changed)
        :removals (into #{} (filter #(and (contains? held %) (not (contains? wanted %)))) touched)})))
 
 (defn catch-up!
@@ -188,18 +244,40 @@
                (when-let [score (cosine-similarity query-vector vector)] {:uri uri :score score})))
        (sort-by (juxt (comp - :score) :uri))))
 
+(defn- ranked-by-max-sim [snapshot query]
+  (->> (:entries snapshot)
+       (map (fn [[[_ uri] {:keys [passages]}]] {:uri uri :score (max-sim/entry-score query passages)}))
+       (sort-by (juxt (comp - :score) :uri))))
+
 (defn search-items
-  "The ranked items of the embedding signal read from an index. :freshness :latest (the default)
-   catches the index up first; :available reads it as it stands."
+  "The ranked items of the embedding signal read from a vector index. :freshness :latest (the
+   default) catches the index up first; :available reads it as it stands."
   [ctx ontology-id index-id query-text freshness cosine-similarity]
-  (let [{:keys [definition store key]} (resolve-index ctx ontology-id index-id)]
+  (let [{:keys [definition store key]} (resolve-index ctx ontology-id index-id :vector)]
     (when-not (= :available freshness) (catch-up! ctx ontology-id index-id))
     (let [query-vector (first (embedder/embed-texts (:embedder definition) [query-text]))
           snapshot (store/read-snapshot store key)]
       (when (and query-vector snapshot) (ranked snapshot query-vector cosine-similarity)))))
 
+(defn search-late-interaction-items
+  "The ranked items of the late-interaction signal read from a late-interaction index: each
+   concept scored by exact MaxSim of the query's rows against its best passage, ties by URI.
+   :freshness is as for search-items."
+  [ctx ontology-id index-id query-text freshness]
+  (let [{:keys [definition store key]} (resolve-index ctx ontology-id index-id :late-interaction)]
+    (when-not (= :available freshness) (catch-up! ctx ontology-id index-id))
+    (let [encoded (li/encode-query (:model definition) query-text)
+          _ (when-not (and (map? encoded) (sequential? (:rows encoded)))
+              (throw (ex-info "A late-interaction model's query encoding is {:rows [float-array ...]}"
+                              {:cognitect.anomalies/category :cognitect.anomalies/fault})))
+          query (max-sim/pack-rows (:rows encoded))
+          snapshot (store/read-snapshot store key)]
+      (when snapshot (ranked-by-max-sim snapshot query)))))
+
 (defn validate!
-  "Reject an index request the context cannot serve, naming why."
-  [ctx ontology-id index-id]
-  (resolve-index ctx ontology-id index-id)
-  nil)
+  "Reject an index request the context cannot serve, naming why. A kind names the kind of index
+   the request reads."
+  ([ctx ontology-id index-id] (validate! ctx ontology-id index-id nil))
+  ([ctx ontology-id index-id kind]
+   (resolve-index ctx ontology-id index-id kind)
+   nil))

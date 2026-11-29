@@ -489,13 +489,14 @@
 
 (defn- signal-unservable
   "Why a signal cannot be served by the request and configuration, or nil when it can."
-  [signal {:keys [query-text seed-uris embed-query embedding-model]} index-id]
+  [signal {:keys [query-text seed-uris embed-query embedding-model]} index-id li-index-id]
   (case signal
     :lexical (when (nil? query-text) "it needs :query-text")
     :graph (when (empty? seed-uris) "it needs nonempty :seed-uris")
     :embedding (when-not (and (some? query-text) (or (some? index-id) (and (some? embed-query) (some? embedding-model))))
                  "it needs :query-text and a vector index, or :embed-query and :embedding-model")
-    :late-interaction "no late-interaction provider is configured"))
+    :late-interaction (when-not (and (some? query-text) (some? li-index-id))
+                        "it needs :query-text and a late-interaction index")))
 
 (defn- signal-failure [signal e]
   (str "Signal " (name signal) " failed: " (or (ex-message e) (str e))))
@@ -549,15 +550,18 @@
     (errors/fail! :cognitect.anomalies/incorrect "Search :rerank-depth must be a positive integer"))
   (when (and rerank (not (get-in ctx [:ontology/rerankers rerank])))
     (errors/fail! :cognitect.anomalies/incorrect (str "Search :rerank " (pr-str rerank) " is not defined in :ontology/rerankers")))
-  (let [index-id (index-layer/servable-index ctx request)]
+  (let [index-id (index-layer/servable-index ctx request)
+        li-index-id (index-layer/servable-late-interaction-index ctx request)]
   (when (and index-id (or (nil? signals) (contains? signals :embedding)))
-    (index-layer/validate! ctx ontology-id index-id))
+    (index-layer/validate! ctx ontology-id index-id :vector))
+  (when (and li-index-id (or (nil? signals) (contains? signals :late-interaction)))
+    (index-layer/validate! ctx ontology-id li-index-id :late-interaction))
   (doseq [signal (sort signals)]
-    (when-let [why (signal-unservable signal request index-id)]
+    (when-let [why (signal-unservable signal request index-id li-index-id)]
       (errors/fail! :cognitect.anomalies/incorrect (str "Signal " (name signal) " cannot be served: " why))))
   (let [selected (if signals
                    (filter signals [:lexical :graph :embedding :late-interaction])
-                   (remove #(signal-unservable % request index-id) [:lexical :graph :embedding]))
+                   (remove #(signal-unservable % request index-id li-index-id) [:lexical :graph :embedding :late-interaction]))
         cs (get-concepts ctx {:ontology-id ontology-id})
         by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
@@ -585,7 +589,9 @@
                                    (when (= embedding-model (:embedding-model c))
                                      (when-let [score (cosine-similarity query-vector (:embedding c))]
                                        {:uri (:uri c) :score score}))))
-                           (sort-by (juxt (comp - :score) :uri))))))}
+                           (sort-by (juxt (comp - :score) :uri))))))
+                 :late-interaction
+                 #(index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score]) :ontology-id oid) ((compute signal)))}
