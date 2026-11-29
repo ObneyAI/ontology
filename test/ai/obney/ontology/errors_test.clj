@@ -99,9 +99,9 @@
       (with-redefs [commands/validate-concept! (fn [& _] (throw failure))]
         (is (identical? failure (try (o/create-concept! ctx oid (h/concept "urn:new")) (catch Exception e e)))))
       (is (nil? (o/get-concept-by-uri ctx oid "urn:new")))
-      (is (identical? failure
-                     (try (o/search ctx oid {:query-text "x" :embed-query (fn [_] (throw failure))})
-                          (catch Exception e e))))
+      (let [result (o/search ctx oid {:query-text "x" :embedding-model "m" :embed-query (fn [_] (throw failure))})]
+        (is (= :cognitect.anomalies/fault (category result)) "a failing signal fails the search as an anomaly, not a throw")
+        (is (re-find #"embedding" (str (:cognitect.anomalies/message result))) "naming the signal"))
       (with-redefs [operations/import-contribution! (fn [& _] {:cognitect.anomalies/category :cognitect.anomalies/fault
                                                              :cognitect.anomalies/message "Storage failure"})]
         (is (= :cognitect.anomalies/fault (category (o/import-rdf! ctx oid request))))))))

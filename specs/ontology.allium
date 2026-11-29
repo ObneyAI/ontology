@@ -64,6 +64,8 @@ value SearchRequest {
     weights: Any?
     embed_query: Any?
     embedding_model: Any?
+    signals: Any?
+    on_signal_failure: Any?
 }
 
 value ResolutionMatch {
@@ -338,6 +340,9 @@ contract ScopedConceptLookup {
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
+    fuse: (ranked_lists: Any, options: Any?) -> List<Any>
+    bm25_scores: (documents: List<Any>, query: String, options: Any?) -> List<Any>
+    cosine_similarity: (left: List<Any>, right: List<Any>) -> Any?
     neighbours: (ontology: Ontology, selection: Any) -> List<Any>
     expand: (ontology: Ontology, request: Any) -> List<Any>
     ancestors: (ontology: Ontology, selection: Any) -> List<Any>
@@ -395,20 +400,38 @@ contract ScopedConceptLookup {
         -- A committed retry reads its request stream and, for its revision, the
         -- ontology's own append history, without rebuilding the graph.
 
+    @invariant SignalSelection
+        -- A search uses any subset of its signals, graph, lexical, embedding and
+        -- late-interaction, and fuses two or more by weighted reciprocal rank
+        -- fusion; one signal alone ranks by that signal. With no subset named, a
+        -- search uses every signal its request and configuration can serve, as
+        -- before. A named signal that cannot be served, because its input is
+        -- missing or its provider is not configured, is rejected naming it.
+        -- Fusion is also offered alone, over any ranked lists, and so are BM25
+        -- scoring and vector similarity, so applications combine signals the
+        -- same way the library does.
+
+    @invariant SignalFailureIsLoud
+        -- A signal that fails while a search runs fails the search, naming the
+        -- signal and the cause. A caller that chooses partial results receives
+        -- the ranking of the signals that succeeded together with a status for
+        -- every signal, so the gap is visible.
+
     @invariant SearchValidityAndDeterminism
         -- Traversal depth is a nonnegative integer and the result limit is a
         -- positive integer. Signal weights are finite and nonnegative.
         -- Omitted lexical method uses overlap. BM25 uses document frequencies and
         -- average document length within the requested ontology. Unknown methods reject.
         -- Lexical matching is case-insensitive; equal ranking scores use URI
-        -- order. Seeds and locally reachable broader, narrower and related
-        -- concepts through the requested depth are candidates before the public
-        -- result limit is applied. No hidden candidate cap or activation cutoff
+        -- order. Seeds and the concepts reachable from them over every property
+        -- through the requested depth are candidates before the public result
+        -- limit is applied. No hidden candidate cap or activation cutoff
         -- removes otherwise reachable concepts. Unknown or foreign seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
         -- override the default weight independently for lexical, graph and embedding.
-        -- Optional query embedding providers are called only with supplied query text;
-        -- provider exceptions propagate. Ranking combines signal ranks, not probabilities.
+        -- Optional query embedding providers are called only with supplied query text.
+        -- Ranking combines signal ranks, not probabilities. Unknown request options
+        -- are rejected by name.
         -- Vector comparison requires matching named models, equal dimensions,
         -- finite components and nonzero norms. Invalid vectors contribute no
         -- ranking signal; large finite vectors must not overflow comparison.

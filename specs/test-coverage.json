@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "4ea1a4add13e23d2c168d60e28d1141e8e3a078cf9ac81abf0721a3c0ce942fc",
+  "spec_sha256": "f04da7a1bbb5cad984e990dce039886ac09a4c743e3a116bd8655dbc936903cc",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -890,7 +890,10 @@
         "ai.obney.ontology.search-test/graph-search-honors-large-limits-and-deep-traversal",
         "ai.obney.ontology.property-test/generated-search-agrees-with-independent-reachability",
         "ai.obney.ontology.search-test/bm25-scopes-term-statistics-and-preserves-the-overlap-default",
-        "ai.obney.ontology.search-test/bm25-uses-term-frequency-and-document-length"
+        "ai.obney.ontology.search-test/bm25-uses-term-frequency-and-document-length",
+        "ai.obney.ontology.signals-test/unknown-search-options-are-rejected-by-name",
+        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before",
+        "ai.obney.ontology.signals-test/the-graph-signal-follows-every-property"
       ],
       "review": "Tests exercise each ranking signal, graph depths, weights, ties, case, limits, dimensions, model identity and numerical validity. Graph candidate discovery has no hidden size/activation limit, including depth 69 with numeric underflow. URI breaks equal graph-score ties; public limits are applied after fusion. Generated hierarchy/related graphs are compared with independent breadth-first reachability; seed permutations preserve ranking and smaller limits preserve result prefixes. The lexical method defaults to overlap. BM25 uses graph-local term statistics and deterministically orders ties by URI."
     },
@@ -1816,6 +1819,41 @@
         "ai.obney.ontology.traversal-more-test/a-traversal-reads-the-concepts-edges-and-not-every-edge"
       ],
       "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
+    },
+    "contract-signature.ScopedConceptLookup.fuse": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "fuse ranks items from any lists by weighted reciprocal rank fusion with a chosen constant, carrying each item's ranks."
+    },
+    "contract-signature.ScopedConceptLookup.bm25_scores": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "bm25-scores scores documents containing a query term."
+    },
+    "contract-signature.ScopedConceptLookup.cosine_similarity": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "cosine-similarity compares equal-length nonzero vectors and returns nothing otherwise."
+    },
+    "prose.SignalSelection": {
+      "tests": [
+        "ai.obney.ontology.signals-test/a-search-uses-the-signals-it-is-given",
+        "ai.obney.ontology.signals-test/the-graph-signal-follows-every-property",
+        "ai.obney.ontology.signals-test/a-named-signal-that-cannot-be-served-is-rejected-naming-it",
+        "ai.obney.ontology.signals-test/fusion-weights-take-effect",
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone",
+        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before"
+      ],
+      "review": "Signals are chosen alone or together and fused by weighted reciprocal rank fusion; with none named, every servable signal is used and default rankings are exactly as before; the graph signal follows every property; a named signal that cannot be served is rejected naming it; weights take effect; fusion, BM25 and similarity are offered alone."
+    },
+    "prose.SignalFailureIsLoud": {
+      "tests": [
+        "ai.obney.ontology.signals-test/a-failing-signal-fails-the-search-unless-partial-results-are-chosen"
+      ],
+      "review": "A failing signal fails the search naming the signal and cause; partial results return the succeeding signals' ranking with a status for every signal."
     }
   }
 }
