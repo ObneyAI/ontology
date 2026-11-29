@@ -280,6 +280,22 @@ contract CustomOntologyMutation {
         -- Schema records carried by imports describe and export the schema;
         -- they are not checked.
 
+    @invariant WriteOnceProperties
+        -- A class may declare fields of its instances write-once: a concept
+        -- field, or one key of its attributes. Once an instance holds a value
+        -- for such a field, no write changes or removes it, whoever writes;
+        -- an instance without a value may gain one. The rule binds instances
+        -- of the class and of its subclasses, including instances that existed
+        -- before the declaration.
+
+    @invariant IdentityStableClasses
+        -- A class may declare its instances identity-stable. Such an instance
+        -- cannot be renamed, merged into another concept or deleted, whoever
+        -- writes, and its class cannot change to one whose instances are not
+        -- identity-stable. Merging another concept into it keeps its identity
+        -- and is allowed. The rule binds instances of the class and of its
+        -- subclasses.
+
     @invariant HierarchyConsistency
         -- Broader and narrower are inverse views of one hierarchy. Updating
         -- parents removes obsolete inverse edges. Reject self-links and cycles.
@@ -497,6 +513,8 @@ entity ClassDeclaration {
     superclasses: List<String>
     disjoint_with: List<String>
     exactly_once: List<Any>
+    write_once: List<Any>
+    identity_stable: Boolean
 }
 
 entity RegisteredSource {
@@ -666,15 +684,18 @@ rule RegisterPredicate {
 }
 
 rule DeclareClass {
-    when: ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once)
+    when: ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
+        write_once, identity_stable)
     requires: nonblank(name)
     requires: declared_class(ontology, name) = null
     requires: superclasses.all(general => declared_class(ontology, general) != null)
     requires: disjoint_with.all(other => declared_class(ontology, other) != null)
     requires: restricted_properties_registered(ontology, exactly_once)
+    requires: write_once_fields_valid(write_once)
     requires: graph_satisfies_class(ontology, name, superclasses, disjoint_with, exactly_once)
     ensures: ClassDeclaration.created(ontology: ontology, name: name, superclasses: superclasses,
-        disjoint_with: disjoint_with, exactly_once: exactly_once)
+        disjoint_with: disjoint_with, exactly_once: exactly_once, write_once: write_once,
+        identity_stable: identity_stable)
     ensures: ontology.revision = ontology.revision + 1
 }
 
@@ -815,7 +836,8 @@ surface OntologyGraph {
         RelationshipRetractionRequested(relationship)
         PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
             refines, domain, range, functional, inverse_functional)
-        ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once)
+        ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
+            write_once, identity_stable)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
         GraphExportRequested(ontology, revision)

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "51762739568155de704a347204480ec89b235dd3028ffa282de76ff69d79b2ef",
+  "spec_sha256": "c4775dc1a90592b7ae8c91a244eb3e573d8e54a6e6b510efbc710bb8778bf5d4",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1493,7 +1493,8 @@
     "entity-fields.ClassDeclaration": {
       "tests": [
         "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
-        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable",
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
       ],
       "review": "A declaration reads back with its class, superclasses, disjoint classes and exactly-once restrictions."
     },
@@ -1524,7 +1525,8 @@
     },
     "rule-entity-creation.DeclareClass.1": {
       "tests": [
-        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
       ],
       "review": "The created declaration carries the requested fields."
     },
@@ -1560,10 +1562,9 @@
     },
     "rule-failure.DeclareClass.6": {
       "tests": [
-        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
-        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected"
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
       ],
-      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+      "review": "A write-once field must be a mutable concept field or one attribute key; identity fields, bare or nested paths are rejected."
     },
     "rule-failure.RegisterPredicate.3": {
       "tests": [
@@ -1618,6 +1619,30 @@
         "ai.obney.ontology.exactly-once-test/a-subclass-instance-carries-its-superclass-restriction"
       ],
       "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once. Rules hold over symmetric and inverse views, initial policies follow registration rules, a merge cannot create a second functional value, keyword entity types match their class by name, and cross-ontology relationships check each endpoint in its own ontology. Exactly-once restrictions bind subclass instances, are checked per prepared batch (a chained batch as its own append), count symmetric views, survive renames, reject imports that add a second partner, and never scan the ontology on an ordinary write."
+    },
+    "rule-failure.DeclareClass.7": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected"
+      ],
+      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+    },
+    "prose.WriteOnceProperties": {
+      "tests": [
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable",
+        "ai.obney.ontology.immutability-test/a-write-once-value-is-set-once-and-never-changed",
+        "ai.obney.ontology.immutability-test/write-once-holds-for-every-writer",
+        "ai.obney.ontology.immutability-test/write-once-binds-subclass-instances-and-earlier-instances"
+      ],
+      "review": "A write-once value may be set once, never changed or removed, by updates, imports or batches; renames and merges into the concept keep it; the rule binds subclass instances and instances that existed before the declaration; other fields stay mutable."
+    },
+    "prose.IdentityStableClasses": {
+      "tests": [
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable",
+        "ai.obney.ontology.immutability-test/identity-stable-instances-cannot-be-renamed-merged-or-deleted",
+        "ai.obney.ontology.immutability-test/identity-stability-holds-for-every-writer"
+      ],
+      "review": "Identity-stable instances, subclass instances included, cannot be renamed, merged away or deleted by any writer, nor change to a class without the rule; merging into them is allowed; a later declaration protects existing instances and conflicts with a concurrently prepared deletion."
     }
   }
 }
