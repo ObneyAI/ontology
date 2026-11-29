@@ -1608,9 +1608,16 @@
         "ai.obney.ontology.schema-constraints-more-test/a-symmetric-propertys-domain-is-checked-on-both-endpoints",
         "ai.obney.ontology.schema-constraints-more-test/a-change-of-class-checks-the-views-of-the-concepts-relationships",
         "ai.obney.ontology.schema-constraints-more-test/concurrent-writes-in-opposite-directions-of-a-symmetric-functional-property-conflict",
-        "ai.obney.ontology.schema-constraints-more-test/initial-predicate-policies-follow-the-registration-rules"
+        "ai.obney.ontology.schema-constraints-more-test/initial-predicate-policies-follow-the-registration-rules",
+        "ai.obney.ontology.exactly-once-more-test/a-chained-batch-is-checked-as-its-own-append",
+        "ai.obney.ontology.exactly-once-more-test/an-incoming-restriction-over-a-symmetric-property-counts-both-directions",
+        "ai.obney.ontology.exactly-once-more-test/renaming-the-only-required-partner-keeps-the-restriction-satisfied",
+        "ai.obney.ontology.exactly-once-more-test/an-import-that-gives-an-instance-a-second-partner-is-rejected",
+        "ai.obney.ontology.exactly-once-more-test/an-ordinary-write-checks-only-the-concepts-it-affects",
+        "ai.obney.ontology.exactly-once-more-test/a-single-write-that-checked-a-restriction-conflicts-with-a-concurrent-relationship",
+        "ai.obney.ontology.exactly-once-test/a-subclass-instance-carries-its-superclass-restriction"
       ],
-      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once. Rules hold over symmetric and inverse views, initial policies follow registration rules, a merge cannot create a second functional value, keyword entity types match their class by name, and cross-ontology relationships check each endpoint in its own ontology."
+      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once. Rules hold over symmetric and inverse views, initial policies follow registration rules, a merge cannot create a second functional value, keyword entity types match their class by name, and cross-ontology relationships check each endpoint in its own ontology. Exactly-once restrictions bind subclass instances, are checked per prepared batch (a chained batch as its own append), count symmetric views, survive renames, reject imports that add a second partner, and never scan the ontology on an ordinary write."
     }
   }
 }
