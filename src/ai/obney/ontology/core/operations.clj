@@ -311,9 +311,10 @@
 
 (def ^:private default-weights {"skos:broader" 0.9 "skos:narrower" 0.85 "skos:related" 0.7})
 
-(defn expand
-  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results]
-            :or {direction :both decay 0.5 max-depth 3 min-activation 0.01 max-results 100}}]
+(defn- spread
+  "Spread activation from seeds over the properties (nil for every property). A nil
+   min-activation prunes nothing and a nil max-results caps nothing."
+  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results]}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
         _ (commands/require-ontology! s oid)
@@ -332,7 +333,7 @@
                               (reduce
                                 (fn [[queue found] {:keys [predicate] [_ uri :as to] :key}]
                                   (let [score (* activation (double (get weights predicate 1.0)) (Math/pow decay depth))]
-                                    (if (and (> score min-activation)
+                                    (if (and (or (nil? min-activation) (> score min-activation))
                                              (or (not (contains? found to)) (> score (:score (found to)))))
                                       (let [path (conj path uri)]
                                         [(conj queue [to score (inc depth) source-seed path])
@@ -343,11 +344,18 @@
                           (recur queue found))
                         (recur queue found)))
                     found))]
-    (->> reached
-         (map (fn [[key r]] (merge (qualified key) r)))
-         (sort-by (juxt (comp - :score) :ontology-id :uri))
-         (take max-results)
-         vec)))
+    (cond->> (->> reached
+                  (map (fn [[key r]] (merge (qualified key) r)))
+                  (sort-by (juxt (comp - :score) :ontology-id :uri)))
+      max-results (take max-results)
+      true vec)))
+
+(defn expand
+  [ctx oid {:keys [direction decay max-depth min-activation max-results]
+            :or {direction :both decay 0.5 max-depth 3 min-activation 0.01 max-results 100}
+            :as request}]
+  (spread ctx oid (assoc request :direction direction :decay decay :max-depth max-depth
+                         :min-activation min-activation :max-results max-results)))
 
 (defn- hierarchical-properties [s oid properties]
   (or (property-set s oid properties)
@@ -426,61 +434,133 @@
 (defn- tokenize [s]
   (re-seq #"[\p{L}\p{N}]+" (str/lower-case (or s ""))))
 
-(defn- bm25-lexical
-  "BM25 lexical signal with k1=1.2 and b=0.75 over the scoped concept collection."
-  [concepts query]
-  (when (and (seq query) (seq concepts))
-    (let [docs (mapv (fn [{:keys [uri label description]}]
-                       (let [terms (tokenize (str label " " description))]
-                         {:uri uri :length (count terms) :matches (frequencies (filter query terms))}))
-                     concepts)
-          document-count (count docs)
-          average-length (/ (double (reduce + (map :length docs))) document-count)
-          df (frequencies (mapcat (comp keys :matches) docs))
-          idf (into {} (map (fn [[term hits]]
-                              [term (Math/log1p (/ (+ (- document-count hits) 0.5) (+ hits 0.5)))]) df))]
-      (for [{:keys [uri length matches]} docs :when (seq matches)]
-        (let [norm (* 1.2 (+ 0.25 (* 0.75 (/ length average-length))))
-              score (reduce + (for [[term tf] (sort-by key matches)]
-                                (* (idf term) (/ (* 2.2 tf) (+ tf norm)))))]
-          {:uri uri :score score})))))
+(defn bm25-scores
+  "BM25 over documents [{:id :text}] for the query string. Document frequencies and the
+   average document length come from the given documents. Returns [{:id :score}] for the
+   documents containing at least one query term, highest score first, then by id."
+  [documents query {:keys [k1 b] :or {k1 1.2 b 0.75}}]
+  (let [q (set (tokenize query))]
+    (when (and (seq q) (seq documents))
+      (let [docs (mapv (fn [{:keys [id text]}]
+                         (let [terms (tokenize text)]
+                           {:id id :length (count terms) :matches (frequencies (filter q terms))}))
+                       documents)
+            document-count (count docs)
+            average-length (/ (double (reduce + (map :length docs))) document-count)
+            df (frequencies (mapcat (comp keys :matches) docs))
+            idf (into {} (map (fn [[term hits]]
+                                [term (Math/log1p (/ (+ (- document-count hits) 0.5) (+ hits 0.5)))]) df))]
+        (->> (for [{:keys [id length matches]} docs :when (seq matches)]
+               (let [norm (* k1 (+ (- 1.0 b) (* b (/ length average-length))))
+                     score (reduce + (for [[term tf] (sort-by key matches)]
+                                       (* (idf term) (/ (* (+ k1 1.0) tf) (+ tf norm)))))]
+                 {:id id :score score}))
+             (sort-by (juxt (comp - :score) :id))
+             vec)))))
+
+(defn cosine-similarity
+  "Cosine similarity of two vectors, or nil when they cannot be compared."
+  [a b]
+  (entity-resolver/cosine-similarity a b))
+
+(defn fuse
+  "Weighted reciprocal rank fusion of named ranked lists."
+  [ranked-lists {:keys [weights k] :or {k 60}}]
+  (let [identity-of (juxt :ontology-id :uri)
+        fused (reduce
+                (fn [acc [list-name items]]
+                  (let [weight (double (get weights list-name 1.0))]
+                    (reduce (fn [acc [i item]]
+                              (let [rank (inc i)]
+                                (update acc (identity-of item)
+                                        (fn [entry]
+                                          (-> (or entry {:item item :score 0.0 :ranks {}})
+                                              (update :item #(merge item %))
+                                              (update :score + (/ weight (+ (double k) rank)))
+                                              (update :ranks assoc list-name rank))))))
+                            acc (map-indexed vector items))))
+                {} ranked-lists)]
+    (->> (vals fused)
+         (map (fn [{:keys [item score ranks]}] (assoc item :score score :ranks ranks)))
+         (sort-by (fn [item] [(- (:score item)) (str (:ontology-id item)) (:uri item)]))
+         vec)))
+
+(defn- signal-unservable
+  "Why a signal cannot be served by the request and configuration, or nil when it can."
+  [signal {:keys [query-text seed-uris embed-query embedding-model]}]
+  (case signal
+    :lexical (when (nil? query-text) "it needs :query-text")
+    :graph (when (empty? seed-uris) "it needs nonempty :seed-uris")
+    :embedding (when-not (and (some? query-text) (some? embed-query) (some? embedding-model))
+                 "it needs :query-text, :embed-query and :embedding-model")
+    :late-interaction "no late-interaction provider is configured"))
+
+(defn- signal-failure [signal e]
+  (str "Signal " (name signal) " failed: " (or (ex-message e) (str e))))
 
 (defn search
-  "Scoped concept search. Lexical and graph signals work without a model.
-   Optional :embed-query returns a vector; :embedding-model must match stored vectors."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights embed-query embedding-model]
-        :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0}}}]
+  "Scoped concept search over the signals the request selects, fused by weighted reciprocal
+   rank fusion. See the public docstring."
+  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights embed-query
+                           embedding-model signals on-signal-failure]
+        :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail}
+        :as request}]
   (when-not ontology-id (errors/fail! :cognitect.anomalies/incorrect "Search requires ontology-id"))
   (when-not (pos-int? limit) (errors/fail! :cognitect.anomalies/incorrect "Search limit must be positive"))
   (when-not (nat-int? max-depth) (errors/fail! :cognitect.anomalies/incorrect "Search depth must be nonnegative"))
   (when-not (and (map? weights)
                 (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals weights)))
     (errors/fail! :cognitect.anomalies/incorrect "Search weights must be finite and nonnegative"))
-  (let [cs (get-concepts ctx {:ontology-id ontology-id})
+  (doseq [signal (sort signals)]
+    (when-let [why (signal-unservable signal request)]
+      (errors/fail! :cognitect.anomalies/incorrect (str "Signal " (name signal) " cannot be served: " why))))
+  (let [selected (if signals
+                   (filter signals [:lexical :graph :embedding :late-interaction])
+                   (remove #(signal-unservable % request) [:lexical :graph :embedding]))
+        cs (get-concepts ctx {:ontology-id ontology-id})
         by-uri (into {} (map (juxt :uri identity)) cs)
+        oid (state/normalize-id ontology-id)
         q (set (tokenize query-text))
-        lexical (->> (if (= lexical-method :bm25)
-                       (bm25-lexical cs q)
-                       (keep (fn [c]
-                               (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
-                                 (when (pos? n) {:uri (:uri c) :score n}))) cs))
-                     (sort-by (juxt (comp - :score) :uri)))
-        graph (when (seq seed-uris)
-                (graph/bfs-spreading-activation (graph/concepts->graph by-uri)
-                                                     (filter by-uri seed-uris)
-                                                     {:max-depth max-depth :min-activation nil :max-results nil}))
-        query-vector (when (and embed-query query-text) (embed-query query-text))
-        embeddings (when (and query-vector (some? embedding-model))
-                     (->> cs
-                          (keep (fn [c]
-                                  (when (= embedding-model (:embedding-model c))
-                                    (when-let [score (entity-resolver/cosine-similarity query-vector (:embedding c))]
-                                      {:uri (:uri c) :score score}))))
-                          (sort-by (juxt (comp - :score) :uri))))
-        ranked (reduce (fn [scores [signal candidates]]
-                         (reduce (fn [scores [i {:keys [uri]}]]
-                                   (update scores uri (fnil + 0.0) (/ (get weights signal 1.0) (+ 60.0 (inc i)))))
-                                 scores (map-indexed vector candidates)))
-                       {} [[:lexical lexical] [:graph graph] [:embedding embeddings]])]
-    (->> ranked (sort-by (juxt (comp - val) key)) (take limit)
-         (keep (fn [[uri score]] (when-let [c (by-uri uri)] (assoc c :score score)))) vec)))
+        compute {:lexical
+                 #(->> (if (= lexical-method :bm25)
+                         (map (fn [{:keys [id score]}] {:uri id :score score})
+                              (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) cs)
+                                           query-text {}))
+                         (keep (fn [c]
+                                 (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
+                                   (when (pos? n) {:uri (:uri c) :score n}))) cs))
+                       (sort-by (juxt (comp - :score) :uri)))
+                 :graph
+                 #(->> (spread ctx ontology-id {:seeds (distinct (filter by-uri seed-uris)) :direction :both
+                                                :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil})
+                       (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
+                 :embedding
+                 #(let [query-vector (embed-query query-text)]
+                    (when query-vector
+                      (->> cs
+                           (keep (fn [c]
+                                   (when (= embedding-model (:embedding-model c))
+                                     (when-let [score (cosine-similarity query-vector (:embedding c))]
+                                       {:uri (:uri c) :score score}))))
+                           (sort-by (juxt (comp - :score) :uri)))))}
+        outcomes (into (array-map)
+                       (map (fn [signal]
+                              [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score]) :ontology-id oid) ((compute signal)))}
+                                           (catch Exception e {:status :failed :message (signal-failure signal e) :cause e}))]))
+                       selected)
+        failed (filter (comp #(= :failed (:status %)) val) outcomes)
+        _ (when (and (seq failed) (not= :partial on-signal-failure))
+            (throw (ex-info (str/join "; " (map (comp :message val) failed))
+                            {:cognitect.anomalies/category :cognitect.anomalies/fault
+                             :cognitect.anomalies/message (str/join "; " (map (comp :message val) failed))
+                             :signal (key (first failed))}
+                            (:cause (val (first failed))))))
+        fused (fuse (into (array-map) (keep (fn [[signal {:keys [status items]}]] (when (= :ok status) [signal items]))) outcomes)
+                    {:weights weights :k 60})
+        results (->> fused (take limit)
+                     (keep (fn [{:keys [uri score]}] (when-let [c (by-uri uri)] (assoc c :score score)))) vec)]
+    (if (= :partial on-signal-failure)
+      {:results results
+       :signals (into {} (map (fn [[signal {:keys [status message]}]]
+                                [signal (cond-> {:status status} message (assoc :message message))])) outcomes)}
+      results)))

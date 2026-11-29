@@ -856,25 +856,90 @@
 (defn search
   "Return ranked concept records within ontology-id, with :score.
 
-  Request options
-    :query-text       String; lexical matching uses label/description tokens.
-    :lexical-method   :overlap (default) or :bm25. BM25 weights terms using the
-                      concepts in this ontology (k1 1.2, b 0.75).
-    :seed-uris        Collection of URIs for graph traversal.
-    :limit            Positive integer; default 10.
-    :max-depth        Nonnegative integer; default 2.
-    :weights          Map of :lexical/:graph/:embedding to finite nonnegative
-                      numbers. Omitted weights default to 1.0.
-    :embed-query      Optional function: query text -> vector.
-    :embedding-model  Must match stored vector models for embedding comparisons.
+  Request options (a closed map; an unknown key is rejected by name)
+    :query-text         String; lexical matching uses label/description tokens.
+    :lexical-method     :overlap (default) or :bm25. BM25 weights terms using the
+                        concepts in this ontology (k1 1.2, b 0.75; see bm25-scores).
+    :seed-uris          Collection of URIs for graph traversal. Unknown seeds are ignored.
+    :limit              Positive integer; default 10.
+    :max-depth          Nonnegative integer; default 2.
+    :weights            Map of :lexical/:graph/:embedding to finite nonnegative
+                        numbers. Omitted weights default to 1.0.
+    :embed-query        Optional function: query text -> vector.
+    :embedding-model    Must match stored vector models for embedding comparisons.
+    :signals            Nonempty set of :graph, :lexical, :embedding and :late-interaction:
+                        the only signals the search runs.
+    :on-signal-failure  :fail (the default) or :partial.
+    :ontology-id        Accepted and ignored, as for the commands: the positional
+                        ontology-id controls.
+
+  Signals
+    :lexical needs :query-text. :graph needs nonempty :seed-uris and follows every property
+    (both directions, the default property weights, no minimum activation and no result cap)
+    to :max-depth, so concepts reached only through custom properties are candidates.
+    :embedding needs :query-text, :embed-query and :embedding-model; the provider is called
+    only when the embedding signal runs. :late-interaction is never served here: no
+    late-interaction provider is configured.
+    With :signals, each named signal must be servable, else the search returns incorrect
+    naming the signal; only the named signals run. Without :signals, every servable signal
+    runs. One signal ranks by that signal; two or more are fused with fuse, k = 60.
 
   Ranking
     Combines signal ranks; :score is not a similarity probability.
     URI breaks ties. Returns up to :limit records, or [] with no candidates.
 
+  Failure
+    A signal that throws fails the search with a fault anomaly whose message names the signal
+    and the cause and whose :signal is the signal. With :on-signal-failure :partial the
+    search returns instead
+      {:results [concept ...]
+       :signals {signal {:status :ok|:failed :message string (when failed)}}}
+    with a status for every signal that ran; :results are fused from the signals that
+    succeeded. Without :partial a successful search returns the vector of records.
+
   Errors
-    Missing graph: not-found. Invalid input or context returns an anomaly.
-    Query-provider exceptions propagate."
+    Missing graph: not-found. Invalid input or context returns an anomaly."
   {:malli/schema (m/deref ::schemas/search)}
   [ctx ontology-id request]
   (core/search ctx ontology-id request))
+
+(defn fuse
+  "Fuse ranked lists by weighted reciprocal rank fusion, as search does.
+
+  ranked-lists  Map of list name to items in rank order. An item is a map with a :uri and
+                optionally an :ontology-id; it is identified by [ontology-id uri].
+  opts          Optional closed map {:weights {name weight} :k 60}. Weights are finite and
+                nonnegative and default to 1.0; k is a finite positive number.
+
+  An item scores the sum, over the lists it appears in, of weight / (k + rank), rank
+  counting from 1. Returns a vector of each item (its first occurrence, merged with later
+  ones) with :score and :ranks {name rank}, highest score first, then by ontology-id and
+  URI. A pure function: it reads and stores nothing. Invalid input returns incorrect."
+  {:malli/schema (m/deref ::schemas/fuse)}
+  ([ranked-lists] (core/fuse ranked-lists {}))
+  ([ranked-lists opts] (core/fuse ranked-lists opts)))
+
+(defn bm25-scores
+  "Score documents against a query with BM25, as search does.
+
+  documents  Sequence of {:id any :text string}.
+  query      String, tokenised case-insensitively into letter and digit runs.
+  opts       Optional closed map {:k1 1.2 :b 0.75}; k1 is nonnegative and b is between 0 and 1.
+
+  Document frequencies and the average document length come from the given documents.
+  Returns a vector of {:id :score} for the documents containing at least one query term,
+  highest score first, then by id; [] when none does. A pure function: it reads and stores
+  nothing. Invalid input returns incorrect."
+  {:malli/schema (m/deref ::schemas/bm25-scores)}
+  ([documents query] (core/bm25-scores documents query {}))
+  ([documents query opts] (core/bm25-scores documents query opts)))
+
+(defn cosine-similarity
+  "Cosine similarity of two embedding vectors, a double between -1.0 and 1.0.
+
+  Returns nil when the vectors cannot be compared: either is not a sequence of numbers, they
+  differ in length or are empty, a component is not finite, or either has a zero norm. Large
+  finite components do not overflow. A pure function."
+  {:malli/schema (m/deref ::schemas/cosine-similarity)}
+  [a b]
+  (core/cosine-similarity a b))

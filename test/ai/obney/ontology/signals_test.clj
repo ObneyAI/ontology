@@ -87,7 +87,7 @@
 (deftest a-failing-signal-fails-the-search-unless-partial-results-are-chosen
   (h/with-context [ctx]
     (let [graph (workshop ctx)
-          failing #(throw (ex-info "the embedder is down" {}))
+          failing (fn [_] (throw (ex-info "the embedder is down" {})))
           request {:query-text "glue" :embed-query failing :embedding-model "m"}
           failed (o/search ctx graph request)]
       (is (some? (category failed)))
