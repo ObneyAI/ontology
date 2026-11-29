@@ -4,6 +4,7 @@
    graph event or changes a revision."
   (:require [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.errors :as errors]
+            [ai.obney.ontology.core.footprint :as footprint]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.embedder :as embedder]
             [ai.obney.ontology.index-store :as store]
@@ -71,13 +72,91 @@
                         {:cognitect.anomalies/category :cognitect.anomalies/fault :texts (count texts)})))
       (zipmap texts (map vec vectors)))))
 
+(def ^:private relationship-fields
+  "Concept fields that are views of its relationships rather than stored on the concept."
+  #{:broader :narrower :related :relations})
+
+(def ^:private incremental-floor
+  "A catch-up touching at most this many concepts is always incremental, so a tiny index
+   still behaves sensibly."
+  100)
+
+(def ^:private incremental-fraction
+  "A catch-up touching more than this fraction of the index's entries recomputes the whole
+   ontology, which then costs about what the change does. Below it, the work follows the
+   change, not the size of the graph."
+  1/4)
+
+(defn- too-many-to-append? [touched-count held-count]
+  (> touched-count (max incremental-floor (* incremental-fraction held-count))))
+
+(defn- touched-keys
+  "The [ontology-id uri] of every concept in oid whose covered text the changes may have
+   changed, or :whole when they can change coverage itself: a class, predicate or schema change,
+   or a change that names no URI, or when they touch more than a quarter of the index's
+   entries (and more than the floor)."
+  [definition oid held-count changes]
+  (let [views? (boolean (some relationship-fields (:fields definition)))
+        infos (map footprint/changed changes)]
+    (if (some (fn [c] (or (contains? (:whole c) oid)
+                          (seq (:claimed-ontologies c))
+                          (some (fn [[_ uri]] (nil? uri)) (:concepts c))))
+              infos)
+      :whole
+      (let [ks (into #{} (comp (mapcat (fn [c] (concat (:concepts c) (when views? (:incident c)))))
+                               (filter (fn [[o _]] (= oid o))))
+                     infos)]
+        (if (too-many-to-append? (count ks) held-count) :whole ks)))))
+
+(defn- vectors-for
+  "A function from text to its vector: the one an entry already holds, or a fresh one embedded
+   in a single batch for the texts none holds."
+  [embedder known texts]
+  (let [fresh (batch-vectors embedder (into (sorted-set) (remove known) texts))]
+    (fn [text] (or (known text) (get fresh text)))))
+
+(defn- rebuild!
+  "Recompute the coverage of the whole ontology; write a new generation when it differs."
+  [store key definition s oid snapshot head]
+  (let [classes (constraints/classes-of s oid)
+        held (:entries snapshot {})
+        wanted (into {} (keep (fn [c] (when-let [text (covered-text definition classes c)]
+                                        [[oid (:uri c)] text])))
+                     (state/concepts s {:ids #{oid}}))
+        vector-of (vectors-for (:embedder definition) (store/vector-lookup snapshot) (vals wanted))
+        entries (into {} (map (fn [[k text]] [k {:text text :vector (vector-of text)}])) wanted)]
+    (when (or (not= entries held) (not= head (:checkpoint snapshot)))
+      (store/write-generation! store key {:checkpoint head :entries entries}))))
+
+(defn- append!
+  "Recompute the covered text of the touched concepts only, each read on its own; record what
+   differs, and the checkpoint, even when nothing does."
+  [ctx store key definition oid snapshot head touched]
+  (let [classes (constraints/classes-of (state/schema-state ctx oid) oid)
+        held (:entries snapshot {})
+        views? (boolean (some relationship-fields (:fields definition)))
+        concept-of (fn [[_ uri :as k]]
+                     (let [s (state/point-state ctx oid uri)]
+                       (if views? (state/concept-view s k) (get-in s [:concepts k]))))
+        wanted (into {} (keep (fn [k] (when-let [c (concept-of k)]
+                                        (when-let [text (covered-text definition classes c)] [k text]))))
+                     touched)
+        changed (into {} (filter (fn [[k text]] (not= text (:text (get held k))))) wanted)
+        vector-of (vectors-for (:embedder definition) (store/vector-lookup snapshot) (vals changed))]
+    (store/append-changes!
+      store key
+      {:checkpoint head
+       :upserts (into {} (map (fn [[k text]] [k {:text text :vector (vector-of text)}])) changed)
+       :removals (into #{} (filter #(and (contains? held %) (not (contains? wanted %)))) touched)})))
+
 (defn catch-up!
   "Apply the graph changes since the index's checkpoint, under the key's lock. Returns
-   {:checkpoint event-id :applied n} with n the changes absorbed."
+   {:checkpoint event-id :applied n} with n the changes absorbed. Only the concepts the changes
+   touch are recomputed and stored; a change that can alter coverage itself, or the first
+   catch-up, recomputes the whole ontology and writes a new generation."
   [ctx ontology-id index-id]
   (let [{:keys [definition store key]} (resolve-index ctx ontology-id index-id)
-        oid (state/normalize-id ontology-id)
-        embedder (:embedder definition)]
+        oid (state/normalize-id ontology-id)]
     (store/with-key-lock
       store key
       (fn []
@@ -86,21 +165,14 @@
               changes (state/read-changes-after ctx oid checkpoint)]
           (if (empty? changes)
             {:checkpoint checkpoint :applied 0}
-            (let [s (state/read-state (assoc (dissoc ctx :command) :ontology/ids #{oid}))
-                  _ (errors/require! (get-in s [:ontologies oid]) "Ontology not found")
-                  classes (constraints/classes-of s oid)
-                  held (:entries snapshot {})
-                  held-vectors (into {} (map (fn [[_ {:keys [text vector]}]] [text vector])) held)
-                  wanted (into {} (keep (fn [c] (when-let [text (covered-text definition classes c)]
-                                                  [[oid (:uri c)] text])))
-                               (state/concepts s {:ids #{oid}}))
-                  missing (into (sorted-set) (comp (map val) (remove held-vectors)) wanted)
-                  fresh (batch-vectors embedder missing)
-                  vectors (merge held-vectors fresh)
-                  entries (into {} (map (fn [[k text]] [k {:text text :vector (get vectors text)}])) wanted)
-                  head (:event/id (peek changes))]
-              (when (or (not= entries held) (not= head checkpoint))
-                (store/write-generation! store key {:checkpoint head :entries entries}))
+            (let [head (:event/id (peek changes))
+                  touched (if (nil? snapshot) :whole (touched-keys definition oid (count (:entries snapshot)) changes))]
+              (if (= :whole touched)
+                (let [s (state/read-state (assoc (dissoc ctx :command) :ontology/ids #{oid}))]
+                  (errors/require! (get-in s [:ontologies oid]) "Ontology not found")
+                  (rebuild! store key definition s oid snapshot head))
+                (do (errors/require! (get-in (state/schema-state ctx oid) [:ontologies oid]) "Ontology not found")
+                    (append! ctx store key definition oid snapshot head touched)))
               {:checkpoint head :applied (count changes)})))))))
 
 (defn status

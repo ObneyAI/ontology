@@ -7,6 +7,8 @@
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.streams :as streams]
+            [ai.obney.ontology.embedder :as embedder]
+            [ai.obney.ontology.index-store :as index-store]
             [ai.obney.ontology.interface :as o]
             [ai.obney.ontology.support :as h]))
 
@@ -89,6 +91,23 @@
     (testing label
       (let [r (scaling identity (fn [ctx graph] (median-ms (read ctx graph))))]
         (is (bounded? r) (pr-str r))))))
+
+(defn- counting-embedder []
+  (reify embedder/Embedder
+    (model-id [_] "counting")
+    (embed-texts [_ texts] (mapv (fn [t] [(double (count t)) 1.0]) texts))))
+
+(deftest an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger
+  (let [setup (fn [base]
+                (assoc base :ontology/store-id (random-uuid)
+                       :ontology/index-store (index-store/directory-index-store
+                                              (.toFile (java.nio.file.Files/createTempDirectory "ontology-bounded-" (make-array java.nio.file.attribute.FileAttribute 0))))
+                       :ontology/indexes {:vectors {:kind :vector :fields [:label] :embedder (counting-embedder)}}))
+        r (scaling setup (fn [ctx {:keys [oid]}]
+                           (h/ok! (o/catch-up-index! ctx oid :vectors))
+                           (median-ms #(h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:new" (random-uuid)) :label "New" :description "new"}))
+                                      #(h/ok! (o/catch-up-index! ctx oid :vectors)))))]
+    (is (bounded? r) (pr-str r))))
 
 (defn- changed-keys
   "Every key whose value differs between two maps: the whole-state comparison the tags must

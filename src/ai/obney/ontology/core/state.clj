@@ -496,6 +496,11 @@
                               [{:types events :tags #{(streams/concept-tag oid uri)}}]
                               {:concept-key [oid uri]})]
     (if (get-in s [:concepts [oid uri]]) (with-policies ctx s #{oid} nil) s)))
+(defn schema-state
+  "The ontology's definition, classes and predicate policies, without reading its concepts or
+   relationships: the work follows the schema events, not the size of the graph."
+  [ctx oid]
+  (projection/project ctx :ontology.graph/policies (queries policy-events #{oid} :ontology nil)))
 (defn point-id-state [ctx oid concept-id]
   (let [s (projection/project ctx :ontology.graph/concept-by-id
                               [{:types events :tags #{[:ontology oid] [:concept-id concept-id]}}]
