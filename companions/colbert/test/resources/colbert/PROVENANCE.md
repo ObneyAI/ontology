@@ -16,7 +16,7 @@ checkpoint this companion downloads by default.
   records the passages at a passage size of 256 tokens and with each text kept whole: each
   passage's row count, its skipped positions, and the sum and the sum of squares of its row values.
   For three queries at 32 and 464 query rows it records the truncation report and the query rows'
-  sums. It records every query's best-passage MaxSim against every text, split and whole. The
+  sums. It records every query's best-passage MaxSim against every text, split and whole, and, split, which passage scored best (its position and text; no two passages of a text tied). The
   earlier implementation reproduced `python_scores.json` (identical rankings, largest score
   difference 0.00001).
 

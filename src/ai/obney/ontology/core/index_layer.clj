@@ -266,7 +266,11 @@
 
 (defn- ranked-by-max-sim [snapshot query]
   (->> (:entries snapshot)
-       (map (fn [[[_ uri] {:keys [passages]}]] {:uri uri :score (max-sim/entry-score query passages)}))
+       (map (fn [[[_ uri] {:keys [passages]}]]
+              (let [{:keys [score index]} (max-sim/entry-best query passages)
+                    text (:text (when index (nth passages index)))]
+                (cond-> {:uri uri :score score}
+                  index (assoc :best-passage (cond-> {:index index} text (assoc :text text)))))))
        (sort-by (juxt (comp - :score) :uri))))
 
 (defn search-items

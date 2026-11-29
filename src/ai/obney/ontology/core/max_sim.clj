@@ -30,14 +30,18 @@
 
 (defn pack-passage
   "Pack {:rows [float-array ...] :skip boolean-array} into {:n :dim :data :skip}. The mask must
-   be a boolean array aligned with the rows."
-  [{:keys [rows skip]}]
+   be a boolean array aligned with the rows. A :text, the passage's own text, is kept when
+   present and must be a string."
+  [{:keys [rows skip text] :as passage}]
   (let [packed (pack-rows rows)]
     (when-not (instance? (Class/forName "[Z") skip)
       (throw (fault "A late-interaction passage has a boolean-array :skip" {:skip (str (class skip))})))
     (when-not (= (:n packed) (alength ^booleans skip))
       (throw (fault "A late-interaction passage's :skip is aligned with its :rows" {:rows (:n packed) :skip (alength ^booleans skip)})))
-    (assoc packed :skip (aclone ^booleans skip))))
+    (when (and (contains? passage :text) (not (string? text)))
+      (throw (fault "A late-interaction passage's :text is a string" {:text (str (class text))})))
+    (cond-> (assoc packed :skip (aclone ^booleans skip))
+      (contains? passage :text) (assoc :text text))))
 
 (defn passage-score
   "The MaxSim of a packed query against a packed passage: for each query row, the best dot
@@ -72,12 +76,20 @@
               (recur (inc i) (+ total best)))
             total))))))
 
+(defn entry-best
+  "A concept's best passage: {:score s :index i}, the first of equal maxima. A concept with no
+   passages scores 0.0 and has no best passage (:index nil)."
+  [query passages]
+  (let [np (count passages)]
+    (loop [p 0 best Double/NEGATIVE_INFINITY best-index nil]
+      (if (< p np)
+        (let [s (passage-score query (nth passages p))]
+          (if (> s best)
+            (recur (inc p) s p)
+            (recur (inc p) best best-index)))
+        (if (zero? np) {:score 0.0 :index nil} {:score best :index best-index})))))
+
 (defn entry-score
   "A concept's score: its best passage's. A concept with no passages scores 0.0."
   ^double [query passages]
-  (let [np (count passages)]
-    (loop [p 0 best Double/NEGATIVE_INFINITY]
-      (if (< p np)
-        (let [s (passage-score query (nth passages p))]
-          (recur (inc p) (if (> s best) s best)))
-        (if (zero? np) 0.0 best)))))
+  (double (:score (entry-best query passages))))

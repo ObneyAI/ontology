@@ -901,7 +901,11 @@
     query row, the best dot product over a passage's rows, a position the model marks skipped
     offering 0.0, summed over the query rows; a concept scores its best passage (0.0 with no
     passage), ties by URI. late-interaction/score offers the same MaxSim alone, over a query's
-    rows and a text's passages. A failure of the model, or rows of another width than the index's,
+    rows and a text's passages. Each result this signal ranked also carries
+    :best-passage {:index i :text t}: the position of its best passage, the first of equal
+    ones, and :text when the model gives its passages their text (a passage may carry :text).
+    A result the signal did not rank has no :best-passage; a reranked record keeps it.
+    A failure of the model, or rows of another width than the index's,
     is a failure of the signal. Without an index the signal cannot be served.
     With :signals, each named signal must be servable, else the search returns incorrect
     naming the signal; only the named signals run. Without :signals, every servable signal

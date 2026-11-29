@@ -426,14 +426,15 @@
 ;; --- Model ---
 
 (defn- encode-passage
-  "{:rows :skip} of one passage text. Only the text's own tokens can be skipped, never [CLS], [D]
-   or [SEP]."
+  "{:rows :skip :text} of one passage text; :text is the text as given. Only the text's own
+   tokens can be skipped, never [CLS], [D] or [SEP]."
   [loaded text]
   (let [{:keys [ids] :as built} (build-doc-ids loaded text)
         skiplist (get-in loaded [:consts :skiplist])
         last-position (dec (count ids))]
     {:rows (run-inference loaded built)
-     :skip (boolean-array (map-indexed (fn [i id] (and (< 1 i last-position) (contains? skiplist id))) ids))}))
+     :skip (boolean-array (map-indexed (fn [i id] (and (< 1 i last-position) (contains? skiplist id))) ids))
+     :text text}))
 
 (defn- in-model
   "Run (f loaded settings) over the loaded checkpoint, after checking the model's settings, with

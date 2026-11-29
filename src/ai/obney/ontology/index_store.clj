@@ -96,8 +96,10 @@
 (def storage-format
   "The format snapshots and change files are written in. It is part of every key's directory
    digest, so a directory written in another format (the EDN of earlier versions could not hold
-   float arrays) is never read: the new format builds a fresh index, which is derived data."
-  "fressian-1")
+   float arrays; fressian-1 entries hold no passage texts, and rows are reused by text, so such
+   an index would keep returning passages without text) is never read: the new format builds a
+   fresh index, which is derived data."
+  "fressian-2")
 
 (defn- encode
   "The Fressian bytes of a snapshot or a change set. Float and boolean arrays are written

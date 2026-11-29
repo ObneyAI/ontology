@@ -63,7 +63,8 @@ A query is its tokens between the query markers, padded with mask rows to its ro
 is cut, and `encode-query` and `(colbert/query-truncation model text)` report how many tokens were
 discarded. A document is its tokens between the document markers; its punctuation positions are
 skipped. A text longer than the passage size is split into overlapping passages that start and end
-on word boundaries.
+on word boundaries. Each passage carries its text, verbatim from the document, as `:text`, so a
+search can name the passage that matched best.
 
 The model's id names its checkpoint and its passage settings (`<checkpoint> passages:256` or
 `<checkpoint> whole`), so a change to either builds a new index. The query's rows are not part of
