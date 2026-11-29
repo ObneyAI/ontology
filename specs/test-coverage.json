@@ -1845,13 +1845,20 @@
         "ai.obney.ontology.signals-test/a-named-signal-that-cannot-be-served-is-rejected-naming-it",
         "ai.obney.ontology.signals-test/fusion-weights-take-effect",
         "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone",
-        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before"
+        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before",
+        "ai.obney.ontology.signals-more-test/a-search-asking-only-for-late-interaction-is-rejected",
+        "ai.obney.ontology.signals-more-test/search-bm25-equals-bm25-scores-on-the-same-texts",
+        "ai.obney.ontology.signals-more-test/a-zero-weight-drops-that-lists-influence",
+        "ai.obney.ontology.signals-more-test/the-embedding-provider-is-not-called-when-no-model-is-given",
+        "ai.obney.ontology.signals-more-test/a-concept-reached-by-two-signals-appears-once-with-the-summed-score"
       ],
       "review": "Signals are chosen alone or together and fused by weighted reciprocal rank fusion; with none named, every servable signal is used and default rankings are exactly as before; the graph signal follows every property; a named signal that cannot be served is rejected naming it; weights take effect; fusion, BM25 and similarity are offered alone."
     },
     "prose.SignalFailureIsLoud": {
       "tests": [
-        "ai.obney.ontology.signals-test/a-failing-signal-fails-the-search-unless-partial-results-are-chosen"
+        "ai.obney.ontology.signals-test/a-failing-signal-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.signals-more-test/partial-results-report-every-signal-ok-when-all-succeed",
+        "ai.obney.ontology.signals-more-test/a-throwing-embedding-provider-fails-the-search-naming-signal-and-cause"
       ],
       "review": "A failing signal fails the search naming the signal and cause; partial results return the succeeding signals' ranking with a status for every signal."
     }
