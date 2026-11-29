@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "c4775dc1a90592b7ae8c91a244eb3e573d8e54a6e6b510efbc710bb8778bf5d4",
+  "spec_sha256": "0c609fe29b3890fb5260661187bdfbc86e1b19a2b03e44aa23f353ff49dc9a7e",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1649,6 +1649,87 @@
         "ai.obney.ontology.immutability-test/identity-stability-holds-for-every-writer"
       ],
       "review": "Identity-stable instances, subclass instances included, cannot be renamed, merged away or deleted by any writer, nor change to a class without the rule; merging into them is allowed; a later declaration protects existing instances and conflicts with a concurrently prepared deletion."
+    },
+    "contract-signature.GraphContributions.update_class": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "update-class! changes the named keys of a declaration and returns it."
+    },
+    "contract-signature.GraphContributions.update_predicate": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change"
+      ],
+      "review": "update-predicate! changes the named schema rules of a policy."
+    },
+    "contract-signature.GraphContributions.update_ontology": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "update-ontology! changes the named metadata fields."
+    },
+    "rule-success.UpdateClassDeclaration": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "A valid change is recorded, keeps unnamed keys, and binds later writes."
+    },
+    "rule-failure.UpdateClassDeclaration.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "An undeclared class is not found; an undeclared superclass is incorrect."
+    },
+    "rule-failure.UpdateClassDeclaration.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change"
+      ],
+      "review": "A class change the graph breaks (exactly-once instances, disjoint subclasses, cycles) is rejected listing every violation."
+    },
+    "rule-success.UpdatePredicatePolicy": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change",
+        "ai.obney.ontology.schema-evolution-test/a-batch-may-change-the-schema-and-fix-the-data-together"
+      ],
+      "review": "A valid rule change is recorded, nil removes a rule, unnamed rules stay, and the change binds later writes."
+    },
+    "rule-failure.UpdatePredicatePolicy.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change"
+      ],
+      "review": "View-shaping rules and unregistered refinements are rejected; an unregistered predicate is not found."
+    },
+    "rule-failure.UpdatePredicatePolicy.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change"
+      ],
+      "review": "A rule change the graph breaks (functional, domain, refinement cycles) is rejected listing every violation."
+    },
+    "rule-success.UpdateOntologyMetadata": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "Named metadata fields change, alone or through prepare; unnamed ones stay."
+    },
+    "rule-failure.UpdateOntologyMetadata.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "A blank name is rejected."
+    },
+    "prose.SchemaEvolutionValidated": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change",
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change",
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change",
+        "ai.obney.ontology.schema-evolution-test/a-batch-may-change-the-schema-and-fix-the-data-together",
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change",
+        "ai.obney.ontology.schema-evolution-test/changes-conflict-with-concurrent-changes-to-their-ontology"
+      ],
+      "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology."
     }
   }
 }

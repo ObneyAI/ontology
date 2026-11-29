@@ -296,6 +296,19 @@ contract CustomOntologyMutation {
         -- and is allowed. The rule binds instances of the class and of its
         -- subclasses.
 
+    @invariant SchemaEvolutionValidated
+        -- A class declaration, a property's schema rules and an ontology's
+        -- metadata may change after they are first written, alone or in one
+        -- batch with the data that needs the change. A change names only what
+        -- it changes. It is checked against every rule the changed schema
+        -- implies, over the whole graph the append leaves, including
+        -- hierarchies that would cycle and classes whose instances would fall
+        -- under two disjoint classes. A change the graph breaks is rejected,
+        -- listing every violation, and records nothing. Changes conflict with
+        -- every concurrent change to their ontology. A property's symmetric,
+        -- inverse, hierarchical and cross-ontology rules shape how reads show
+        -- its relationships, and stay as first registered.
+
     @invariant HierarchyConsistency
         -- Broader and narrower are inverse views of one hierarchy. Updating
         -- parents removes obsolete inverse edges. Reject self-links and cycles.
@@ -382,6 +395,9 @@ contract GraphContributions {
     import_rdf: (ontology: Ontology, request: ContributionRequest, ntriples: String) -> Contribution
     register_predicate: (ontology: Ontology, policy: PredicatePolicy) -> PredicatePolicy
     declare_class: (ontology: Ontology, declaration: ClassDeclaration) -> ClassDeclaration
+    update_class: (declaration: ClassDeclaration, changes: Any) -> ClassDeclaration
+    update_predicate: (policy: PredicatePolicy, changes: Any) -> PredicatePolicy
+    update_ontology: (ontology: Ontology, changes: Any) -> Ontology
 
     @invariant ContributionIdentity
         -- Idempotency is tenant and ontology scoped. Same key and same request
@@ -699,6 +715,40 @@ rule DeclareClass {
     ensures: ontology.revision = ontology.revision + 1
 }
 
+rule UpdateClassDeclaration {
+    when: ClassUpdateRequested(declaration, changes)
+    requires: class_changes_valid(declaration, changes)
+    requires: graph_satisfies_schema_after(declaration.ontology, changes)
+    ensures: declaration.superclasses = updated_superclasses(declaration, changes)
+    ensures: declaration.disjoint_with = updated_disjoint_with(declaration, changes)
+    ensures: declaration.exactly_once = updated_exactly_once(declaration, changes)
+    ensures: declaration.write_once = updated_write_once(declaration, changes)
+    ensures: declaration.identity_stable = updated_identity_stable(declaration, changes)
+    ensures: declaration.ontology.revision = declaration.ontology.revision + 1
+}
+
+rule UpdatePredicatePolicy {
+    when: PredicateUpdateRequested(policy, changes)
+    requires: predicate_changes_valid(policy, changes)
+    requires: graph_satisfies_schema_after(policy.ontology, changes)
+    ensures: policy.refines = updated_refines(policy, changes)
+    ensures: policy.domain = updated_domain(policy, changes)
+    ensures: policy.range = updated_range(policy, changes)
+    ensures: policy.functional = updated_functional(policy, changes)
+    ensures: policy.inverse_functional = updated_inverse_functional(policy, changes)
+    ensures: policy.ontology.revision = policy.ontology.revision + 1
+}
+
+rule UpdateOntologyMetadata {
+    when: OntologyUpdateRequested(ontology, name, description, scope, base_uri)
+    requires: name = null or nonblank(name)
+    ensures: ontology.name = name ?? ontology.name
+    ensures: ontology.description = description ?? ontology.description
+    ensures: ontology.scope = scope ?? ontology.scope
+    ensures: ontology.base_uri = base_uri ?? ontology.base_uri
+    ensures: ontology.revision = ontology.revision + 1
+}
+
 rule LinkConcepts {
     when: RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
     let policy = registered_policy(source.ontology, predicate)
@@ -838,6 +888,9 @@ surface OntologyGraph {
             refines, domain, range, functional, inverse_functional)
         ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
             write_once, identity_stable)
+        ClassUpdateRequested(declaration, changes)
+        PredicateUpdateRequested(policy, changes)
+        OntologyUpdateRequested(ontology, name, description, scope, base_uri)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
         GraphExportRequested(ontology, revision)
