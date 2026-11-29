@@ -1,5 +1,6 @@
 (ns ai.obney.ontology.core.operations
   "Ontology operations: command dispatch, graph reads, imports, export, and search."
+  (:refer-clojure :exclude [ancestors descendants])
   (:require [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.commands :as commands]
             [ai.obney.ontology.core.constraints :as constraints]
@@ -256,6 +257,127 @@
                                                  (juxt :target-ontology-id :target-uri))) views)]
                  (into views (inferred s [oid concept] property properties direction stated))))
            views))))))
+
+;; =============================================================================
+;; Typed traversal
+;; =============================================================================
+(defn- property-set
+  "The properties a traversal follows: the named ones and their refinements, or nil for every
+   property."
+  [s oid properties]
+  (when (seq properties)
+    (into #{} (mapcat #(conj (constraints/refinements s oid %) %)) properties)))
+
+(defn- follow
+  "The steps leaving the concept over the given properties (nil for all), as
+   {:key :predicate :direction :relationship-id} records sorted by the other end.
+   :outgoing follows each view whose subject is the concept, :incoming each view whose object
+   is the concept, and :both follows each stored relationship incident to the concept once: by
+   its view whose subject is the concept if it has one, otherwise in reverse as stored.
+   The concept's relationships are read through the concept-edge index, never by a scan."
+  [s concept-key properties direction]
+  (let [subject? #(= concept-key [(:source-ontology-id %) (:source-uri %)])
+        object? #(= concept-key [(:target-ontology-id %) (:target-uri %)])
+        step (fn [view direction]
+               {:key (if (= direction :outgoing)
+                       [(:target-ontology-id view) (:target-uri view)]
+                       [(:source-ontology-id view) (:source-uri view)])
+                :predicate (:predicate view) :direction direction
+                :relationship-id (:relationship-id view)})
+        stored (->> (get-in s [:indexes :concept-edges concept-key])
+                    (keep #(get-in s [:edges %])))
+        steps (case direction
+                :outgoing (for [e stored v (state/edge-views s e) :when (subject? v)] (step v :outgoing))
+                :incoming (for [e stored v (state/edge-views s e) :when (object? v)] (step v :incoming))
+                :both (for [e stored
+                            :let [views (state/edge-views s e)
+                                  subject (first (filter subject? views))]
+                            :when (seq views)]
+                        (if subject (step subject :outgoing) (step e :incoming))))]
+    (->> steps
+         (filter #(or (nil? properties) (contains? properties (:predicate %))))
+         distinct
+         (sort-by (juxt :key :predicate (comp name :direction) (comp str :relationship-id))))))
+
+(defn- qualified [[ontology-id uri]] {:ontology-id ontology-id :uri uri})
+
+(defn neighbours
+  [ctx oid {:keys [concept properties direction] :or {direction :outgoing}}]
+  (let [oid (state/normalize-id oid)
+        s (state/read-state-for ctx #{oid})
+        _ (commands/require-ontology! s oid)]
+    (->> (follow s [oid concept] (property-set s oid properties) direction)
+         (mapv #(merge (qualified (:key %)) (select-keys % [:predicate :direction :relationship-id]))))))
+
+(def ^:private default-weights {"skos:broader" 0.9 "skos:narrower" 0.85 "skos:related" 0.7})
+
+(defn expand
+  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results]
+            :or {direction :both decay 0.5 max-depth 3 min-activation 0.01 max-results 100}}]
+  (let [oid (state/normalize-id oid)
+        s (state/read-state-for ctx #{oid})
+        _ (commands/require-ontology! s oid)
+        properties (property-set s oid properties)
+        weights (merge default-weights weights)
+        seeds (mapv #(vector oid %) seeds)
+        reached (loop [queue (into clojure.lang.PersistentQueue/EMPTY
+                                   (map (fn [seed] [seed 1.0 0 seed [(second seed)]])) seeds)
+                       found (into {} (map (fn [seed] [seed {:score 1.0 :depth 0 :path [(second seed)]
+                                                             :source-seed (second seed) :predicate nil}]))
+                                   seeds)]
+                  (if-let [[key activation depth source-seed path] (peek queue)]
+                    (let [queue (pop queue)]
+                      (if (< depth max-depth)
+                        (let [[queue found]
+                              (reduce
+                                (fn [[queue found] {:keys [predicate] [_ uri :as to] :key}]
+                                  (let [score (* activation (double (get weights predicate 1.0)) (Math/pow decay depth))]
+                                    (if (and (> score min-activation)
+                                             (or (not (contains? found to)) (> score (:score (found to)))))
+                                      (let [path (conj path uri)]
+                                        [(conj queue [to score (inc depth) source-seed path])
+                                         (assoc found to {:score score :depth (inc depth) :path path
+                                                          :source-seed source-seed :predicate predicate})])
+                                      [queue found])))
+                                [queue found] (follow s key properties direction))]
+                          (recur queue found))
+                        (recur queue found)))
+                    found))]
+    (->> reached
+         (map (fn [[key r]] (merge (qualified key) r)))
+         (sort-by (juxt (comp - :score) :ontology-id :uri))
+         (take max-results)
+         vec)))
+
+(defn- hierarchical-properties [s oid properties]
+  (or (property-set s oid properties)
+      (property-set s oid (keep (fn [[p policy]] (when (:hierarchical? policy) p))
+                                (get-in s [:ontologies oid :predicate-policies])))))
+
+(defn- closure
+  "The concepts a walk from the concept reaches over the properties in one direction, each at
+   its smallest depth, never the start, nearest first."
+  [ctx oid {:keys [concept properties max-depth]} direction]
+  (let [oid (state/normalize-id oid)
+        s (state/read-state-for ctx #{oid})
+        _ (commands/require-ontology! s oid)
+        properties (or (hierarchical-properties s oid properties) #{})
+        start [oid concept]
+        depths (loop [frontier [start] depth 0 seen {start 0}]
+                 (if (or (empty? frontier) (and max-depth (>= depth max-depth)))
+                   seen
+                   (let [next-keys (into [] (comp (mapcat #(follow s % properties direction))
+                                                  (map :key) (remove seen) (distinct))
+                                         frontier)]
+                     (recur next-keys (inc depth)
+                            (into seen (map #(vector % (inc depth))) next-keys)))))]
+    (->> (dissoc depths start)
+         (map (fn [[key depth]] (assoc (qualified key) :depth depth)))
+         (sort-by (juxt :depth :ontology-id :uri)) vec)))
+
+(defn ancestors [ctx oid request] (closure ctx oid request :outgoing))
+(defn descendants [ctx oid request] (closure ctx oid request :incoming))
+
 (defn- require-history [ctx oid]
   (commands/require-ontology! (state/metadata-state ctx oid) oid)
   (state/history-state ctx oid))

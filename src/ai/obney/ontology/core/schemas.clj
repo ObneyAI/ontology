@@ -304,6 +304,29 @@
     [:direction {:optional true} [:enum :outgoing :incoming :both]]
     [:transitive? {:optional true} :boolean]]
 
+   ::api/neighbours-request
+   [:map {:closed true}
+    [:concept ::api/nonblank-string]
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]]
+
+   ::api/expand-request
+   [:map {:closed true}
+    [:seeds [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
+    [:decay {:optional true} ::api/nonnegative-weight]
+    [:max-depth {:optional true} nat-int?]
+    [:min-activation {:optional true} ::api/nonnegative-weight]
+    [:max-results {:optional true} pos-int?]]
+
+   ::api/hierarchy-request
+   [:map {:closed true}
+    [:concept ::api/nonblank-string]
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:max-depth {:optional true} nat-int?]]
+
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
                   #(and (Double/isFinite (double %)) (not (neg? %)))]]
@@ -528,6 +551,18 @@
    ::api/graph-event-types
    [:set :qualified-keyword]})
 
+(defschemas traversal
+  {::api/neighbour
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:predicate :string]
+    [:direction [:enum :outgoing :incoming]] [:relationship-id :uuid]]
+
+   ::api/activation
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:score ::api/nonnegative-weight]
+    [:depth nat-int?] [:path [:vector :string]] [:source-seed :string] [:predicate [:maybe :string]]]
+
+   ::api/hierarchy-concept
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth pos-int?]]})
+
 (defschemas search
   {::api/search-results
    [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]})
@@ -565,6 +600,10 @@
    ::api/get-relationships [:function (signature [::api/context ::api/ontology-id] [:vector ::api/relationship])
                        (signature [::api/context ::api/ontology-id ::api/relationship-selection]
                                   [:vector [:or ::api/relationship ::api/inferred-relationship]])]
+   ::api/neighbours (signature [::api/context ::api/ontology-id ::api/neighbours-request] [:vector ::api/neighbour])
+   ::api/expand (signature [::api/context ::api/ontology-id ::api/expand-request] [:vector ::api/activation])
+   ::api/ancestors (signature [::api/context ::api/ontology-id ::api/hierarchy-request] [:vector ::api/hierarchy-concept])
+   ::api/descendants (signature [::api/context ::api/ontology-id ::api/hierarchy-request] [:vector ::api/hierarchy-concept])
    ::api/get-contributions (signature [::api/context ::api/ontology-id] [:vector ::api/contribution])
    ::api/get-sources (signature [::api/context ::api/ontology-id] [:vector ::api/source-record])
    ::api/get-canonical-mappings (signature [::api/context ::api/ontology-id] ::api/canonical-map)
