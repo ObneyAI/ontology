@@ -82,7 +82,9 @@
         oid (:ontology-id e)]
     (case (:event/type e)
       :ontology/ontology-created {:claimed-ontologies #{oid}}
-      (:ontology/predicate-registered :ontology/class-declared) {:whole #{oid}}
+      (:ontology/predicate-registered :ontology/class-declared :ontology/class-updated
+       :ontology/predicate-updated :ontology/ontology-updated)
+      {:whole #{oid}}
       :ontology/concept-created
       (cond-> {:concepts #{[oid (:uri e)]}
                :concept-ids #{[oid (:concept-id e)]}

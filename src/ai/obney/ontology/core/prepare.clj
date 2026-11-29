@@ -81,7 +81,8 @@
                   (update :state #(reduce state/apply-event % events))
                   (update :events into events)
                   (update :results (fnil conj []) (:command-result/data result))
-                  (update :scope #(constraints/merge-scopes (or % constraints/no-scope) (::commands/restriction-scope result))))
+                  (update :scope #(constraints/merge-scopes (or % constraints/no-scope) (::commands/restriction-scope result)))
+                  (update :schema-ontologies (fnil into #{}) (::commands/schema-ontologies result)))
         (:command-result/cas result) (update :guards (fnil conj []) (:command-result/cas result))))))
 
 (defn stage-operation
@@ -122,6 +123,7 @@
                    :results (vec (get-in prior [:command-result/data :results]))}
             batch (reduce #(stage-validated ctx %1 %2) start checked)
             own (vals (into {} (map (juxt #(dissoc % :predicate-fn) identity)) (:guards batch)))
+            _ (when (seq (:schema-ontologies batch)) (commands/check-schema! (:state batch) (:schema-ontologies batch)))
             counted-by-restrictions (commands/check-restrictions! (:state batch) (:scope batch constraints/no-scope))
             counted (when (some seq (vals (:reads counted-by-restrictions)))
                       (commands/footprint-guard (:state batch) nil (footprint/with-reads footprint/empty-footprint (:reads counted-by-restrictions))))

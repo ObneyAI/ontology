@@ -42,6 +42,9 @@
           :retract-relationship! (schema-keys ::api/retract-relationship-request)
           :register-predicate! (schema-keys ::api/predicate-request)
           :declare-class! (schema-keys ::api/class-request)
+          :update-class! (schema-keys ::api/update-class-request)
+          :update-predicate! (schema-keys ::api/update-predicate-request)
+          :update-ontology! (schema-keys ::api/update-ontology-request)
           :concept-entry @entry-fields
           :relationship-entry (schema-keys ::api/local-edge)}))
 
@@ -100,6 +103,18 @@
   (ontology-id! ontology-id)
   (request! request)
   (supported! request :declare-class! "declare-class!"))
+(defn- check-update-class! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :update-class! "update-class!"))
+(defn- check-update-predicate! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :update-predicate! "update-predicate!"))
+(defn- check-update-ontology! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :update-ontology! "update-ontology!"))
 (defn- check-import! [operation {:keys [ontology-id]} request]
   (ontology-id! ontology-id)
   (request! request)
@@ -121,6 +136,9 @@
                           :check (partial check-relationship-command! :retract-relationship!)}
    :register-predicate {:positional [:ontology-id] :check check-register-predicate!}
    :declare-class {:positional [:ontology-id] :check check-declare-class!}
+   :update-class {:positional [:ontology-id] :check check-update-class!}
+   :update-predicate {:positional [:ontology-id] :check check-update-predicate!}
+   :update-ontology {:positional [:ontology-id] :check check-update-ontology!}
    :import-contribution {:positional [:ontology-id] :check (partial check-import! :import-contribution!)}})
 
 (defn validated-command
@@ -133,8 +151,12 @@
     (let [fixed (select-keys args positional)
           request (apply dissoc args positional)]
       (check fixed request)
-      {:command-name (operations/command-names operation)
-       :request (operations/command-request operation args)})))
+      (let [command-name (operations/command-names operation)
+            request (operations/command-request operation args)]
+        (when-let [anomaly (or (operations/request-anomaly command-name request)
+                               (operations/schema-anomaly command-name (operations/->command command-name request)))]
+          (throw (ex-info (:cognitect.anomalies/message anomaly) anomaly)))
+        {:command-name command-name :request request}))))
 
 (defn create-ontology! [ctx request]
   (errors/call ctx #(do (check-create-ontology! nil request)
@@ -171,6 +193,15 @@
 (defn declare-class! [ctx ontology-id request]
   (errors/call ctx #(do (check-declare-class! {:ontology-id ontology-id} request)
                         (operations/declare-class! ctx ontology-id request))))
+(defn update-class! [ctx ontology-id request]
+  (errors/call ctx #(do (check-update-class! {:ontology-id ontology-id} request)
+                        (operations/update-class! ctx ontology-id request))))
+(defn update-predicate! [ctx ontology-id request]
+  (errors/call ctx #(do (check-update-predicate! {:ontology-id ontology-id} request)
+                        (operations/update-predicate! ctx ontology-id request))))
+(defn update-ontology! [ctx ontology-id request]
+  (errors/call ctx #(do (check-update-ontology! {:ontology-id ontology-id} request)
+                        (operations/update-ontology! ctx ontology-id request))))
 (defn import-contribution! [ctx ontology-id request]
   (errors/call ctx #(do (check-import! :import-contribution! {:ontology-id ontology-id} request)
                         (operations/import-contribution! ctx ontology-id request))))

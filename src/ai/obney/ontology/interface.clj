@@ -258,7 +258,9 @@
     every writer, in one batch or across commands. A concept's class is its entity
     type; its declared superclasses make it an instance of those classes too.
     Unsupported policy keys are rejected. This operation cannot replace
-    existing policies. A policy reads back exactly as registered.
+    existing policies; update-predicate! changes the refinements, domain, range and
+    functional rules of a registered one, and the rest stay as registered. A policy
+    reads back exactly as registered.
 
   Returns
     {:ontology-id UUID :predicate string :policy map :revision integer}
@@ -311,7 +313,7 @@
   renamed, merged into another concept or deleted, and cannot change to a class whose
   instances are not identity-stable; merging another concept into one is allowed.
   Both rules bind instances of subclasses and instances that existed before the
-  declaration.
+  declaration. update-class! changes a declaration afterwards.
 
   Returns
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
@@ -330,6 +332,108 @@
   {:malli/schema (m/deref ::schemas/declare-class!)}
   [ctx ontology-id request]
   (core/declare-class! ctx ontology-id request))
+
+(defn update-class!
+  "Change a class declaration of ontology-id after it was declared.
+
+  Request
+    {:class string}
+    plus any of :super-classes, :disjoint-with, :exactly-once, :write-once and
+    :identity-stable?, with the values declare-class! takes. A key the request names
+    replaces that part of the declaration; a key it leaves out stays as it was.
+    Optional command fields: :request-id, :expected-revision.
+    Any other request field is rejected by name, and so is a request that names nothing
+    to change.
+
+  The change is checked against every rule it implies, over the whole graph the write
+  leaves: a class hierarchy that would cycle, a class whose instances would belong to
+  two disjoint classes (also through its subclasses), and every instance of a restricted
+  class that breaks an exactly-once restriction. Declarations are checked for what they
+  name, as declare-class! does. A change the graph breaks is rejected, listing every
+  violation, and records nothing. In one batch with the data that needs the change (see
+  ai.obney.ontology.grain/prepare) the graph is checked once, as the batch leaves it, so
+  a batch may change the class first and fix the data after.
+  Changing :identity-stable? or :write-once binds later writes only: no data check is
+  needed. The change conflicts with every concurrent change to its ontology.
+
+  Returns
+    The declaration after the change:
+    {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
+     :exactly-once [...] :write-once [...] :identity-stable? boolean :revision integer}
+    or an anomaly.
+
+  Errors
+    Class not declared, or missing ontology: not-found. An undeclared superclass or
+    disjoint class, an unregistered restricted property, an unknown direction, an invalid
+    write-once path, or a change the graph breaks: incorrect. In the last case the anomaly
+    carries :violations, a vector of maps with :rule (:cycle, :disjoint, :exactly-once,
+    :domain, :range, :functional or :inverse-functional), the :uri or :class concerned,
+    the :property where one applies, and a human :message."
+  {:malli/schema (m/deref ::schemas/update-class!)}
+  [ctx ontology-id request]
+  (core/update-class! ctx ontology-id request))
+
+(defn update-predicate!
+  "Change the schema rules of a registered predicate of ontology-id.
+
+  Request
+    {:predicate string :policy changes}
+    Optional command fields: :request-id, :expected-revision.
+    Any other request field is rejected by name.
+
+  Changes
+    Only :refines, :domain, :range, :functional? and :inverse-functional? may change, with
+    the values register-predicate! takes. A key the changes name replaces that rule; a nil
+    value removes the rule; a rule the changes leave out stays as it was. :symmetric?,
+    :inverse, :hierarchical? and :cross-ontology? shape how reads show relationships and
+    how they are indexed, so they stay as registered: naming one is rejected as
+    incorrect, as is naming no rule at all.
+
+  The change is checked against every rule it implies, over the whole graph the write
+  leaves: a refinement hierarchy that would cycle, and every relationship, as every read
+  shows it, that breaks a domain, range, functional or inverse-functional rule of the
+  property or of a property it refines, and every instance that breaks an exactly-once
+  restriction over it. A change the graph breaks is rejected, listing every violation,
+  and records nothing. In one batch with the data that needs the change (see
+  ai.obney.ontology.grain/prepare) the graph is checked once, as the batch leaves it.
+  The change conflicts with every concurrent change to its ontology.
+
+  Returns
+    {:ontology-id UUID :predicate string :policy map :revision integer}, the policy as it
+    reads back after the change, or an anomaly.
+
+  Errors
+    Predicate not registered, or missing ontology: not-found. A refined predicate that is
+    not registered, a domain or range that is not a declared class, an unsupported rule, or
+    a change the graph breaks: incorrect. In the last case the anomaly carries :violations
+    as update-class! describes."
+  {:malli/schema (m/deref ::schemas/update-predicate!)}
+  [ctx ontology-id request]
+  (core/update-predicate! ctx ontology-id request))
+
+(defn update-ontology!
+  "Change the metadata of ontology-id after it was created.
+
+  Request
+    Any of :name (nonblank), :description, :scope and :base-uri. A field the request names
+    replaces the old one; a field it leaves out, or names as nil, stays as it was.
+    Optional command fields: :request-id, :expected-revision.
+    Any other request field is rejected by name, and so is a request that names nothing
+    to change.
+
+  get-ontology and list-ontologies show the change, and the ontology's revision advances
+  by one. The change conflicts with every concurrent change to its ontology, and may share
+  a batch with other operations (see ai.obney.ontology.grain/prepare).
+
+  Returns
+    {:ontology-id UUID :name string :scope keyword-or-string :description string
+     :base-uri string :revision integer}, the metadata after the change, or an anomaly.
+
+  Errors
+    A blank name, or a field of the wrong type: incorrect. Missing ontology: not-found."
+  {:malli/schema (m/deref ::schemas/update-ontology!)}
+  [ctx ontology-id request]
+  (core/update-ontology! ctx ontology-id request))
 
 (defn import-contribution!
   "Atomically import structured knowledge into ontology-id.

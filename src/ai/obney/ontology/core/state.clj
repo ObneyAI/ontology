@@ -12,6 +12,7 @@
   (into streams/delta-events
         [:ontology/ontology-created :ontology/concept-created :ontology/concept-updated
          :ontology/relationship-created :ontology/predicate-registered :ontology/class-declared
+         :ontology/class-updated :ontology/predicate-updated :ontology/ontology-updated
          :ontology/relationship-metadata-updated :ontology/relationship-retracted]))
 
 (def default-predicates
@@ -238,6 +239,27 @@
       (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :exactly-once #(vec %))
       (update :write-once #(vec %)) (update :identity-stable? boolean)))
 
+(defn apply-policy-changes
+  "A property's policy after changes to its rules: a nil value removes a rule."
+  [policy changes]
+  (reduce-kv (fn [policy rule value] (if (nil? value) (dissoc policy rule) (assoc policy rule value)))
+             (or policy {}) changes))
+
+(defn- update-policy
+  "A predicate-updated event: its changes replace the named rules of the property's policy."
+  [state oid e]
+  (update-in state [:ontologies oid :predicate-policies (:predicate e)] apply-policy-changes (:changes e)))
+
+(defn- update-ontology
+  "An ontology-updated event: its changes replace the named metadata fields."
+  [state oid e]
+  (update-in state [:ontologies oid] merge (:changes e)))
+
+(defn- update-class
+  "A class-updated event: its changes replace the named parts of the class's declaration."
+  [state oid e]
+  (update-in state [:ontologies oid :classes (:class e)] #(class-declaration (merge % (:changes e)))))
+
 (defn- apply-graph-event [state event]
   (trace/span :ontology.trace/apply-event
     (let [e (merge event (:body event))
@@ -259,6 +281,12 @@
 
             :ontology/class-declared
             (assoc-in state [:ontologies oid :classes (:class e)] (class-declaration e))
+
+            :ontology/class-updated (update-class state oid e)
+
+            :ontology/predicate-updated (update-policy state oid e)
+
+            :ontology/ontology-updated (update-ontology state oid e)
 
             :ontology/concept-created
             (-> (put-concept state oid
@@ -332,7 +360,8 @@
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
                  :definitions :retired-ids :retired-relationship-ids :pending
                  :uri-holders :identity-fates])
-(def policy-events #{:ontology/ontology-created :ontology/predicate-registered :ontology/class-declared})
+(def policy-events #{:ontology/ontology-created :ontology/predicate-registered :ontology/class-declared
+                     :ontology/class-updated :ontology/predicate-updated :ontology/ontology-updated})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))
 (defn event-data [e] (dissoc (merge e (:body e)) :body))
@@ -362,6 +391,9 @@
                                                     :predicate-policies (merge default-predicates (:predicate-policies e))))
                 :ontology/predicate-registered (assoc-in s [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
                 :ontology/class-declared (assoc-in s [:ontologies oid :classes (:class e)] (class-declaration e))
+                :ontology/class-updated (update-class s oid e)
+                :ontology/predicate-updated (update-policy s oid e)
+                :ontology/ontology-updated (update-ontology s oid e)
                 s)]
         (cond-> s
           (contains? events (:event/type e)) (note-pending event e affected))))))
