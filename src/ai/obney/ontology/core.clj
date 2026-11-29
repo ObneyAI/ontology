@@ -5,6 +5,7 @@
             [ai.obney.ontology.core.errors :as errors]
             [malli.core :as m]
             [malli.util :as mu]
+            [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.operations :as operations]
             [clojure.string :as str]))
 
@@ -347,6 +348,8 @@
          (when (some? (:seed-uris request))
            (errors/require! (and (coll? (:seed-uris request)) (every? nonblank? (:seed-uris request)))
                             "Seed URIs must be a collection of nonblank strings"))
+         (when (contains? request :freshness)
+           (errors/require! (#{:latest :available} (:freshness request)) "Freshness must be :latest or :available"))
          (when (some? (:embed-query request))
            (errors/require! (ifn? (:embed-query request)) "Embed query must be callable"))
          (operations/search ctx ontology-id request))))
@@ -361,6 +364,12 @@
 (defn- options! [opts allowed label]
   (errors/require! (or (nil? opts) (map? opts)) (str label " options must be a map"))
   (errors/reject-unsupported! (or opts {}) allowed label))
+
+(defn catch-up-index! [ctx ontology-id index-id]
+  (scoped ctx ontology-id #(index-layer/catch-up! ctx ontology-id index-id)))
+
+(defn index-status [ctx ontology-id index-id]
+  (scoped ctx ontology-id #(index-layer/status ctx ontology-id index-id)))
 
 (defn fuse [ranked-lists opts]
   (pure

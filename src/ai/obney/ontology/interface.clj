@@ -870,6 +870,11 @@
     :signals            Nonempty set of :graph, :lexical, :embedding and :late-interaction:
                         the only signals the search runs.
     :on-signal-failure  :fail (the default) or :partial.
+    :index              The id of the vector index (see catch-up-index!) the embedding
+                        signal reads. Optional when the context defines exactly one.
+    :freshness          :latest (the default) catches the index up before reading it, so a
+                        concept written before the search is found; :available reads the
+                        index as it stands.
     :ontology-id        Accepted and ignored, as for the commands: the positional
                         ontology-id controls.
 
@@ -877,8 +882,13 @@
     :lexical needs :query-text. :graph needs nonempty :seed-uris and follows every property
     (both directions, the default property weights, no minimum activation and no result cap)
     to :max-depth, so concepts reached only through custom properties are candidates.
-    :embedding needs :query-text, :embed-query and :embedding-model; the provider is called
-    only when the embedding signal runs. :late-interaction is never served here: no
+    :embedding needs :query-text and either :embed-query with :embedding-model (compared with
+    the vectors stored on concepts), or a vector index. When the context defines a vector
+    index (see catch-up-index!) and the request has no :embed-query, the signal embeds the
+    query with the index's embedder and ranks the index's entries by cosine similarity, ties
+    by URI. With several vector indexes and none named by :index the signal cannot be served.
+    A failure of the index's embedder is a failure of the signal. Without an index, the
+    provider is called only when the embedding signal runs. :late-interaction is never served here: no
     late-interaction provider is configured.
     With :signals, each named signal must be servable, else the search returns incorrect
     naming the signal; only the named signals run. Without :signals, every servable signal
@@ -902,6 +912,53 @@
   {:malli/schema (m/deref ::schemas/search)}
   [ctx ontology-id request]
   (core/search ctx ontology-id request))
+
+(defn catch-up-index!
+  "Bring a derived index up to date with the graph, and return {:checkpoint event-id :applied n}.
+
+  A host defines indexes in the context:
+    :ontology/indexes      {index-id {:kind :vector
+                                      :fields [:label :description]
+                                      :classes [\"Tool\"]            optional
+                                      :embedder embedder}}
+    :ontology/index-store  An ai.obney.ontology.index-store/IndexStore, for example
+                           (directory-index-store root).
+    :ontology/store-id     A stable identifier of the event store, the same in every process
+                           that shares it.
+  An embedder implements ai.obney.ontology.embedder/Embedder.
+
+  An index holds, for each concept it covers, the text of its fields joined in order and that
+  text's vector. It covers the concepts whose class, or a superclass, is named in :classes, or
+  every concept when :classes is absent. It is isolated by store, tenant, ontology, definition
+  and the embedder's model id, so a change of model builds a new index from the concepts'
+  text.
+
+  The index records the last graph change it absorbed, stored with the entries. Catching up
+  applies the changes since that point, including deletions, renames and class changes,
+  embeds only texts it does not already hold (one embed-texts call per catch-up), and writes
+  a new generation, visible all at once, only when something changed. It is idempotent: a
+  repeat applies nothing, the checkpoint never moves backwards, and concurrent catch-ups of
+  one index, across threads and processes, apply each change once. :applied counts the
+  graph changes absorbed. It writes no graph event and changes no revision.
+
+  Errors
+    A missing :ontology/store-id or :ontology/index-store, or an undefined or malformed
+    index: incorrect. A missing graph: not-found. An embedder that throws propagates."
+  {:malli/schema (m/deref ::schemas/catch-up-index!)}
+  [ctx ontology-id index-id]
+  (core/catch-up-index! ctx ontology-id index-id))
+
+(defn index-status
+  "Return {:checkpoint event-id-or-nil :indexed n :model model-id} for an index's current
+  snapshot, without catching it up: how far the index has absorbed the graph, how many
+  concepts it holds, and the embedder's model id. :checkpoint is nil and :indexed 0 before
+  the first catch-up.
+
+  The context and errors are those of catch-up-index!: a missing :ontology/store-id or
+  :ontology/index-store, or an undefined index, returns incorrect. Writes nothing."
+  {:malli/schema (m/deref ::schemas/index-status)}
+  [ctx ontology-id index-id]
+  (core/index-status ctx ontology-id index-id))
 
 (defn fuse
   "Fuse ranked lists by weighted reciprocal rank fusion, as search does.
