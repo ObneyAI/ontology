@@ -27,6 +27,7 @@
                               [:symmetric? {:optional true} :boolean]
                               [:cross-ontology? {:optional true} :boolean]
                               [:hierarchical? {:optional true} :boolean]
+                              [:transitive? {:optional true} :boolean]
                               [:inverse {:optional true} :string]
                               [:refines {:optional true} [:vector :string]]
                               [:domain {:optional true} :string]
@@ -38,6 +39,7 @@
   "The rules of a property's policy that may change after registration: a nil value removes a rule."
   [:map {:closed true}
    [:refines {:optional true} [:maybe [:vector :string]]]
+   [:transitive? {:optional true} [:maybe :boolean]]
    [:domain {:optional true} [:maybe :string]]
    [:range {:optional true} [:maybe :string]]
    [:functional? {:optional true} [:maybe :boolean]]
@@ -290,9 +292,17 @@
     [:map [:ontology-id {:optional true} ::api/ontology-id]
      [:ontology-ids {:optional true} [:and coll? [:seqable ::api/ontology-id]]]
      [:scope {:optional true} [:maybe ::api/scope]]
-     [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]]
+     [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
+     [:class {:optional true} [:maybe ::api/nonblank-string]]]
     [:fn {:error/message "supply at most one ontology selector"}
      #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]]
+
+   ::api/relationship-selection
+   [:map {:closed true}
+    [:property {:optional true} ::api/nonblank-string]
+    [:concept {:optional true} ::api/nonblank-string]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:transitive? {:optional true} :boolean]]
 
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
@@ -488,6 +498,10 @@
    ::api/relationship
    (mu/merge ::api/edge [:map [:created-at :string] [:relationship-id :uuid]])
 
+   ::api/inferred-relationship
+   [:map {:closed true} [:source-ontology-id :uuid] [:source-uri :string]
+    [:target-ontology-id :uuid] [:target-uri :string] [:predicate :string] [:inferred? [:= true]]]
+
    ::api/source-record
    (mu/merge ::api/source [:map [:registered-at :string]])
 
@@ -548,7 +562,9 @@
    ::api/get-concept-by-uri (signature [::api/context ::api/ontology-id ::api/nonblank-string] [:maybe ::api/concept])
    ::api/get-concept-map [:function (signature [::api/context] ::api/concept-map)
                      (signature [::api/context ::api/filters] ::api/concept-map)]
-   ::api/get-relationships (signature [::api/context ::api/ontology-id] [:vector ::api/relationship])
+   ::api/get-relationships [:function (signature [::api/context ::api/ontology-id] [:vector ::api/relationship])
+                       (signature [::api/context ::api/ontology-id ::api/relationship-selection]
+                                  [:vector [:or ::api/relationship ::api/inferred-relationship]])]
    ::api/get-contributions (signature [::api/context ::api/ontology-id] [:vector ::api/contribution])
    ::api/get-sources (signature [::api/context ::api/ontology-id] [:vector ::api/source-record])
    ::api/get-canonical-mappings (signature [::api/context ::api/ontology-id] ::api/canonical-map)
