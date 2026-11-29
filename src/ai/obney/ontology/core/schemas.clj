@@ -465,14 +465,19 @@
     [:fn {:error/message "imports use contribution-id instead of request-id"}
      #(not (contains? % :request-id))]]
 
+   ::api/search-signal [:enum :graph :lexical :embedding :late-interaction]
+
    ::api/search-request
-   [:map [:query-text {:optional true} [:maybe :string]]
+   [:map {:closed true} [:query-text {:optional true} [:maybe :string]]
     [:lexical-method {:optional true} [:maybe [:enum :overlap :bm25]]]
     [:seed-uris {:optional true} [:maybe [:and coll? [:seqable ::api/nonblank-string]]]]
     [:limit {:optional true} pos-int?] [:max-depth {:optional true} nat-int?]
     [:weights {:optional true} [:map-of :keyword ::api/nonnegative-weight]]
     [:embed-query {:optional true} [:maybe ifn?]]
-    [:embedding-model {:optional true} ::api/embedding-model]]})
+    [:embedding-model {:optional true} ::api/embedding-model]
+    [:ontology-id {:optional true} ::api/ontology-id]
+    [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
+    [:on-signal-failure {:optional true} [:enum :fail :partial]]]})
 
 (defschemas records
   {::api/concept-result
@@ -565,7 +570,23 @@
 
 (defschemas search
   {::api/search-results
-   [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]})
+   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]
+    [:map {:closed true}
+     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight]])]]
+     [:signals [:map-of ::api/search-signal
+                [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]]]]
+
+   ::api/list-name [:or :keyword :string]
+   ::api/document-id [:or :string :keyword :uuid :int]
+   ::api/fusion-item [:map [:uri ::api/nonblank-string] [:ontology-id {:optional true} ::api/ontology-id]]
+   ::api/fusion-options
+   [:map {:closed true}
+    [:weights {:optional true} [:map-of ::api/list-name ::api/nonnegative-weight]]
+    [:k {:optional true} [:and number? [:fn {:error/message "must be finite and positive"} #(and (Double/isFinite (double %)) (pos? %))]]]]
+   ::api/fused-item [:map [:uri ::api/nonblank-string] [:score number?] [:ranks [:map-of ::api/list-name pos-int?]]]
+   ::api/bm25-options
+   [:map {:closed true} [:k1 {:optional true} ::api/nonnegative-weight]
+    [:b {:optional true} [:and ::api/nonnegative-weight [:<= 1]]]]})
 
 (defn- result [success] [:or success ::api/anomaly])
 (defn- signature [arguments success] [:=> (into [:cat] arguments) (result success)])
@@ -609,4 +630,13 @@
    ::api/get-canonical-mappings (signature [::api/context ::api/ontology-id] ::api/canonical-map)
    ::api/export-snapshot [:function (signature [::api/context ::api/ontology-id] ::api/snapshot)
                      (signature [::api/context ::api/ontology-id [:maybe ::api/revision]] ::api/snapshot)]
+   ::api/fuse [:function
+               [:=> [:cat [:map-of ::api/list-name [:vector ::api/fusion-item]]] [:vector ::api/fused-item]]
+               [:=> [:cat [:map-of ::api/list-name [:vector ::api/fusion-item]] ::api/fusion-options] [:vector ::api/fused-item]]]
+   ::api/bm25-scores [:function
+                      [:=> [:cat [:vector [:map [:id ::api/document-id] [:text :string]]] :string]
+                       [:vector [:map [:id ::api/document-id] [:score number?]]]]
+                      [:=> [:cat [:vector [:map [:id ::api/document-id] [:text :string]]] :string ::api/bm25-options]
+                       [:vector [:map [:id ::api/document-id] [:score number?]]]]]
+   ::api/cosine-similarity [:=> [:cat [:sequential number?] [:sequential number?]] [:maybe :double]]
    ::api/search (signature [::api/context ::api/ontology-id ::api/search-request] ::api/search-results)})

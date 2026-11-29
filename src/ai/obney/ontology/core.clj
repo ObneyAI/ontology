@@ -328,9 +328,19 @@
      #(do (when (some? revision)
             (errors/require! (pos-int? revision) "Revision must be a positive integer"))
           (operations/export-snapshot ctx ontology-id revision)))))
+(def ^:private search-signals #{:graph :lexical :embedding :late-interaction})
+(def ^:private search-fields (delay (schema-keys ::api/search-request)))
 (defn search [ctx ontology-id request]
   (scoped-request ctx ontology-id request
-    #(do (when (some? (:query-text request))
+    #(do (errors/reject-unsupported! request @search-fields "search")
+         (when (contains? request :signals)
+           (let [signals (:signals request)]
+             (errors/require! (and (set? signals) (seq signals) (every? search-signals signals))
+                              (str "Signals must be a nonempty set of " (str/join ", " (map pr-str (sort search-signals)))))))
+         (when (contains? request :on-signal-failure)
+           (errors/require! (#{:fail :partial} (:on-signal-failure request))
+                            "On-signal-failure must be :fail or :partial"))
+         (when (some? (:query-text request))
            (errors/require! (string? (:query-text request)) "Query text must be a string"))
          (when (some? (:lexical-method request))
            (errors/require! (#{:overlap :bm25} (:lexical-method request)) "Unknown lexical method"))
@@ -340,3 +350,43 @@
          (when (some? (:embed-query request))
            (errors/require! (ifn? (:embed-query request)) "Embed query must be callable"))
          (operations/search ctx ontology-id request))))
+
+(defn- pure
+  "Run f, a context-free read, returning an expected failure as an anomaly map."
+  [f]
+  (try (f)
+       (catch clojure.lang.ExceptionInfo e
+         (if (:cognitect.anomalies/category (ex-data e)) (ex-data e) (throw e)))))
+
+(defn- options! [opts allowed label]
+  (errors/require! (or (nil? opts) (map? opts)) (str label " options must be a map"))
+  (errors/reject-unsupported! (or opts {}) allowed label))
+
+(defn fuse [ranked-lists opts]
+  (pure
+    (fn [] (errors/require! (and (map? ranked-lists)
+                               (every? (fn [items] (and (sequential? items) (every? (fn [item] (and (map? item) (nonblank? (:uri item)))) items)))
+                                       (vals ranked-lists)))
+                          "Ranked lists must map names to sequences of items with a :uri")
+         (options! opts #{:weights :k} "fusion")
+         (when (contains? opts :k)
+           (errors/require! (and (number? (:k opts)) (Double/isFinite (double (:k opts))) (pos? (:k opts)))
+                            "Fusion k must be a finite positive number"))
+         (when (contains? opts :weights)
+           (errors/require! (let [w (:weights opts)]
+                              (and (map? w) (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals w))))
+                            "Fusion weights must be finite and nonnegative"))
+         (operations/fuse ranked-lists opts))))
+
+(defn bm25-scores [documents query opts]
+  (pure
+    (fn [] (errors/require! (and (sequential? documents) (every? (fn [d] (and (map? d) (contains? d :id) (string? (:text d)))) documents))
+                          "Documents must be a sequence of maps with an :id and a :text string")
+         (errors/require! (string? query) "Query must be a string")
+         (options! opts #{:k1 :b} "BM25")
+         (errors/require! (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals opts))
+                          "BM25 parameters must be finite and nonnegative")
+         (errors/require! (<= (:b opts 0.75) 1) "BM25 b must be between 0 and 1")
+         (or (operations/bm25-scores documents query opts) []))))
+
+(defn cosine-similarity [a b] (operations/cosine-similarity a b))
