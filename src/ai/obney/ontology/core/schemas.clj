@@ -648,5 +648,8 @@
                        [:vector [:map [:id ::api/document-id] [:score number?]]]]]
    ::api/cosine-similarity [:=> [:cat [:sequential number?] [:sequential number?]] [:maybe :double]]
    ::api/catch-up-index! (signature [::api/context ::api/ontology-id :keyword] ::api/catch-up-result)
+   ::api/index-processor [:function
+                          [:=> [:cat] fn?]
+                          [:=> [:cat [:map {:closed true} [:indexes {:optional true} [:sequential :keyword]]]] fn?]]
    ::api/index-status (signature [::api/context ::api/ontology-id :keyword] ::api/index-status-result)
    ::api/search (signature [::api/context ::api/ontology-id ::api/search-request] ::api/search-results)})
