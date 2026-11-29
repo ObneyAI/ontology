@@ -1407,9 +1407,10 @@
         "ai.obney.ontology.prepare-test/chained-batch-sees-earlier-operations",
         "ai.obney.ontology.prepare-test/stale-prepared-batch-fails-as-a-unit",
         "ai.obney.ontology.prepare-test/prepare-validates-the-whole-batch",
-        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation"
+        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation",
+        "ai.obney.ontology.prepare-validation-test/invalid-value-shapes-are-rejected-in-a-batch-as-in-the-single-form"
       ],
-      "review": "Any batch of library operations is validated as one change and returned as events, results and one guard without recording anything; it commits with host events in one append on in-memory and SQLite stores; chained batches see earlier operations and carry both; an invalid operation or unsupported field rejects the batch; a stale batch fails as a unit."
+      "review": "Any batch of library operations is validated as one change and returned as events, results and one guard without recording anything; it commits with host events in one append on in-memory and SQLite stores; chained batches see earlier operations and carry both; an invalid operation or unsupported field rejects the batch; a stale batch fails as a unit. Every batch operation is validated against the same command schema as its single form, so invalid values are rejected as incorrect and nothing throws."
     },
     "prose.GuardsMerge": {
       "tests": [
@@ -1727,9 +1728,16 @@
         "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change",
         "ai.obney.ontology.schema-evolution-test/a-batch-may-change-the-schema-and-fix-the-data-together",
         "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change",
-        "ai.obney.ontology.schema-evolution-test/changes-conflict-with-concurrent-changes-to-their-ontology"
+        "ai.obney.ontology.schema-evolution-test/changes-conflict-with-concurrent-changes-to-their-ontology",
+        "ai.obney.ontology.schema-evolution-more-test/turning-identity-stability-off-lets-a-later-delete-commit",
+        "ai.obney.ontology.schema-evolution-more-test/removing-a-restriction-lets-an-instance-lose-its-relationship",
+        "ai.obney.ontology.schema-evolution-more-test/a-violation-lists-its-property-and-a-message",
+        "ai.obney.ontology.schema-evolution-more-test/a-replayed-log-reproduces-the-changed-schema",
+        "ai.obney.ontology.schema-evolution-more-test/an-ordinary-write-after-a-schema-change-does-not-scan-the-ontology",
+        "ai.obney.ontology.schema-evolution-more-test/a-batch-whose-schema-change-the-graph-still-breaks-is-rejected",
+        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change"
       ],
-      "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology."
+      "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology. A batch whose change the graph still breaks is rejected; prepared writes conflict with concurrent property and metadata changes; turning rules off frees later writes; violations carry the property and a message; replay reproduces the changed schema; ordinary writes never scan."
     }
   }
 }
