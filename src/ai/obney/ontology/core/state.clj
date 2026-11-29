@@ -234,8 +234,9 @@
 (defn class-declaration
   "The declaration a class-declared event records, as it reads back."
   [e]
-  (-> (select-keys e [:class :super-classes :disjoint-with :exactly-once])
-      (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :exactly-once #(vec %))))
+  (-> (select-keys e [:class :super-classes :disjoint-with :exactly-once :write-once :identity-stable?])
+      (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :exactly-once #(vec %))
+      (update :write-once #(vec %)) (update :identity-stable? boolean)))
 
 (defn- apply-graph-event [state event]
   (trace/span :ontology.trace/apply-event

@@ -12,6 +12,17 @@
   "An exactly-once restriction: the property and the side of it each instance holds once."
   [:map {:closed true} [:property :string] [:direction [:enum :outgoing :incoming]]])
 
+(def ^:private mutable-fields
+  #{:label :description :broader :indicators :attributes :embedding :embedding-model
+    :scope :alt-labels :provenance :entity-type})
+
+(def write-once-path
+  "A write-once field of a class's instances: a mutable concept field other than :attributes,
+   or one key of the attributes."
+  [:or
+   (into [:tuple (into [:enum] (sort (disj mutable-fields :attributes)))])
+   [:tuple [:= :attributes] [:or :keyword :string]]])
+
 (def policy [:map {:closed true}
                               [:symmetric? {:optional true} :boolean]
                               [:cross-ontology? {:optional true} :boolean]
@@ -64,7 +75,9 @@
    :ontology/declare-class [:map [:ontology-id :uuid] [:class :string]
                             [:super-classes {:optional true} [:vector :string]]
                             [:disjoint-with {:optional true} [:vector :string]]
-                            [:exactly-once {:optional true} [:vector restriction]]]
+                            [:exactly-once {:optional true} [:vector restriction]]
+                            [:write-once {:optional true} [:vector write-once-path]]
+                            [:identity-stable? {:optional true} :boolean]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
                                  [:source [:map [:source-id :uuid] [:content-hash :string]
@@ -113,14 +126,12 @@
                                      [:source-uri :string] [:target-uri :string] [:predicate :string]]
    :ontology/predicate-registered [:map [:ontology-id :uuid] [:predicate :string] [:policy :map]]
    :ontology/class-declared [:map [:ontology-id :uuid] [:class :string] [:super-classes [:vector :string]]
-                             [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]]
+                             [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]
+                             [:write-once {:optional true} [:vector write-once-path]]
+                             [:identity-stable? {:optional true} :boolean]]
    :ontology/contribution-imported [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                     [:source :map] [:changes contribution-changes]
                                     [:canonical-map :map] [:result :map] [:request-hash :string]]})
-
-(def ^:private mutable-fields
-  #{:label :description :broader :indicators :attributes :embedding :embedding-model
-    :scope :alt-labels :provenance :entity-type})
 
 (defschemas common
   {::api/embedding [:maybe sequential?]
@@ -158,7 +169,8 @@
 
    ::api/class-declaration
    [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
-    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector restriction]]]
+    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector restriction]]
+    [:write-once [:vector write-once-path]] [:identity-stable? :boolean]]
 
    ::api/command-options
    [:map [:request-id {:optional true} :uuid] [:expected-revision {:optional true} :int]]})
@@ -332,6 +344,8 @@
                       [:super-classes {:optional true} [:vector ::api/nonblank-string]]
                       [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
                       [:exactly-once {:optional true} [:vector restriction]]
+                      [:write-once {:optional true} [:vector write-once-path]]
+                      [:identity-stable? {:optional true} :boolean]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
    ::api/import-envelope

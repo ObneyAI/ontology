@@ -4,6 +4,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.ontology.grain :as grain]
+            [ai.obney.ontology.core.projection :as projection]
             [ai.obney.ontology.interface :as o]
             [ai.obney.ontology.support :as h]))
 
@@ -125,3 +126,7 @@
           (is (= :cognitect.anomalies/conflict (category (commit! ctx delete)))
               "a deletion prepared before the declaration conflicts with it"))
         (is (unchanged? ctx #(o/delete-concept! ctx graph (id ctx graph "urn:bridge") {})))))))
+
+(deftest projections-cached-before-write-once-defaults-are-never-served
+  (is (<= 3 projection/projection-generation)
+      "every class declaration now reads back with :write-once and :identity-stable?"))

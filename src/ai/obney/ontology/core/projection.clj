@@ -9,7 +9,7 @@
 (def projection-generation
   "Raise it whenever any reducer's output changes, so a projection cached by an earlier lib is
    never read by a later one. It is part of every projection's cache name."
-  2)
+  3)
 
 (def ^:private no-l2
   (reify kv/KVStore
