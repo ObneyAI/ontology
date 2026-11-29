@@ -34,6 +34,14 @@
                               [:functional? {:optional true} :boolean]
                               [:inverse-functional? {:optional true} :boolean]])
 (def policies [:map-of :string policy])
+(def rule-changes
+  "The rules of a property's policy that may change after registration: a nil value removes a rule."
+  [:map {:closed true}
+   [:refines {:optional true} [:maybe [:vector :string]]]
+   [:domain {:optional true} [:maybe :string]]
+   [:range {:optional true} [:maybe :string]]
+   [:functional? {:optional true} [:maybe :boolean]]
+   [:inverse-functional? {:optional true} [:maybe :boolean]]])
 (def concept [:map [:uri :string] [:label :string] [:description :string]
               [:scope {:optional true} scope]
               [:broader {:optional true} [:vector :string]]
@@ -78,6 +86,18 @@
                             [:exactly-once {:optional true} [:vector restriction]]
                             [:write-once {:optional true} [:vector write-once-path]]
                             [:identity-stable? {:optional true} :boolean]]
+   :ontology/update-class [:map [:ontology-id :uuid] [:class :string]
+                           [:super-classes {:optional true} [:vector :string]]
+                           [:disjoint-with {:optional true} [:vector :string]]
+                           [:exactly-once {:optional true} [:vector restriction]]
+                           [:write-once {:optional true} [:vector write-once-path]]
+                           [:identity-stable? {:optional true} :boolean]]
+   :ontology/update-predicate [:map [:ontology-id :uuid] [:predicate :string] [:policy rule-changes]]
+   :ontology/update-ontology [:map [:ontology-id :uuid]
+                              [:name {:optional true} [:maybe :string]]
+                              [:description {:optional true} [:maybe :string]]
+                              [:scope {:optional true} [:maybe scope]]
+                              [:base-uri {:optional true} [:maybe :string]]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
                                  [:source [:map [:source-id :uuid] [:content-hash :string]
@@ -129,6 +149,9 @@
                              [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]
                              [:write-once {:optional true} [:vector write-once-path]]
                              [:identity-stable? {:optional true} :boolean]]
+   :ontology/class-updated [:map [:ontology-id :uuid] [:class :string] [:changes :map]]
+   :ontology/predicate-updated [:map [:ontology-id :uuid] [:predicate :string] [:changes :map]]
+   :ontology/ontology-updated [:map [:ontology-id :uuid] [:changes :map]]
    :ontology/contribution-imported [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                     [:source :map] [:changes contribution-changes]
                                     [:canonical-map :map] [:result :map] [:request-hash :string]]})
@@ -166,6 +189,9 @@
 
    ::api/policies
    policies
+
+   ::api/rule-changes
+   rule-changes
 
    ::api/class-declaration
    [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
@@ -348,6 +374,29 @@
                       [:identity-stable? {:optional true} :boolean]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
+   ::api/update-class-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:class ::api/nonblank-string]
+                      [:super-classes {:optional true} [:vector ::api/nonblank-string]]
+                      [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
+                      [:exactly-once {:optional true} [:vector restriction]]
+                      [:write-once {:optional true} [:vector write-once-path]]
+                      [:identity-stable? {:optional true} :boolean]
+                      [:ontology-id {:optional true} ::api/ontology-id]]))
+
+   ::api/update-predicate-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:predicate ::api/nonblank-string] [:policy ::api/rule-changes]
+                      [:ontology-id {:optional true} ::api/ontology-id]]))
+
+   ::api/update-ontology-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:name {:optional true} [:maybe ::api/nonblank-string]]
+                      [:description {:optional true} [:maybe :string]]
+                      [:scope {:optional true} [:maybe ::api/scope]]
+                      [:base-uri {:optional true} [:maybe :string]]
+                      [:ontology-id {:optional true} ::api/ontology-id]]))
+
    ::api/import-envelope
    [:and
     ::api/import-fields
@@ -404,6 +453,11 @@
 
    ::api/class-result
    (mu/merge ::api/command-result ::api/class-declaration)
+
+   ::api/ontology-update-result
+   (mu/merge ::api/command-result
+             [:map [:name ::api/nonblank-string] [:scope {:optional true} ::api/scope]
+              [:description {:optional true} :string] [:base-uri {:optional true} :string]])
 
    ::api/contribution-result
    (mu/merge ::api/command-result
@@ -479,6 +533,9 @@
    ::api/retract-relationship! (signature [::api/context ::api/ontology-id :uuid ::api/retract-relationship-request] ::api/relationship-result)
    ::api/register-predicate! (signature [::api/context ::api/ontology-id ::api/predicate-request] ::api/predicate-result)
    ::api/declare-class! (signature [::api/context ::api/ontology-id ::api/class-request] ::api/class-result)
+   ::api/update-class! (signature [::api/context ::api/ontology-id ::api/update-class-request] ::api/class-result)
+   ::api/update-predicate! (signature [::api/context ::api/ontology-id ::api/update-predicate-request] ::api/predicate-result)
+   ::api/update-ontology! (signature [::api/context ::api/ontology-id ::api/update-ontology-request] ::api/ontology-update-result)
    ::api/import-contribution! (signature [::api/context ::api/ontology-id ::api/contribution-request] ::api/contribution-result)
    ::api/import-rdf! (signature [::api/context ::api/ontology-id ::api/rdf-request] ::api/contribution-result)
    ::api/get-ontology (signature [::api/context ::api/ontology-id] [:maybe ::api/ontology])

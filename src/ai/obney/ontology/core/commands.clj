@@ -6,7 +6,7 @@
             [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.indexes :as indexes]
             [ai.obney.ontology.core.import-options :as import-options]
-            [ai.obney.ontology.core.schemas]
+            [ai.obney.ontology.core.schemas :as schemas]
             [ai.obney.ontology.core.lifecycle :as lifecycle]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
@@ -15,7 +15,8 @@
             [ai.obney.grain.event-store-v3.interface :as es]
             [clojure.string :as str]
             [clojure.walk :as walk]
-            [cognitect.anomalies :as anom]))
+            [cognitect.anomalies :as anom]
+            [malli.core :as m]))
 
 (defn tenant-scoped? [ctx] (some? (:tenant-id ctx)))
 (defn fail! [category message]
@@ -160,14 +161,20 @@
       (:read-head s) (assoc :after (:read-head s))
       (= 1 (count ids)) (assoc :tags #{[:ontology (first ids)]}))))
 
+(def ^:private schema-events
+  "The events that change an ontology's declarations, property rules or metadata."
+  #{:ontology/predicate-registered :ontology/class-declared :ontology/class-updated
+    :ontology/predicate-updated :ontology/ontology-updated})
+
 (defn- whole-ontology?
-  "Writes that keep the whole-ontology guard: predicate registration, class declarations, schema changes,
+  "Writes that keep the whole-ontology guard: predicate registration, class declarations, changes to classes,
+   property rules and ontology metadata, schema changes,
    imports that resolve by label or similarity, and anything pinned to a revision."
   [command event]
   (let [e (state/event-data event)
         policy (:resolution-policy command)]
     (boolean (or (contains? command :expected-revision)
-                 (contains? #{:ontology/predicate-registered :ontology/class-declared} (:event/type e))
+                 (contains? schema-events (:event/type e))
                  (:match-labels? policy) (contains? policy :similarity-threshold)
                  (some #(seq (get command %)) [:tbox :abox :rdf-triples])
                  (footprint/schema-change? e)))))
@@ -179,6 +186,22 @@
   (let [{:keys [violation] :as checked} (constraints/check-restrictions candidate scope)]
     (when violation (fail! ::anom/incorrect violation))
     checked))
+
+(defn check-schema!
+  "Check every ontology a schema change touched against the state an append leaves, over the whole
+   graph, failing as incorrect when it breaks any rule. The anomaly lists every violation."
+  [candidate ontology-ids]
+  (let [indexed (indexes/ensure-indexed candidate)
+        violations (into [] (mapcat #(constraints/schema-violations indexed %)) (sort ontology-ids))]
+    (when (seq violations)
+      (let [message (str "The change leaves " (count violations) " violation" (when (< 1 (count violations)) "s")
+                         " in the graph, the first: " (:message (first violations)))]
+        (throw (ex-info message {::anom/category ::anom/incorrect ::anom/message message
+                                 :violations violations}))))))
+
+(def ^:private checked-schema-events
+  "The events whose change the whole graph must satisfy."
+  #{:ontology/class-updated :ontology/predicate-updated})
 
 (defn- write-guard [s command guarded request-id event candidate reads]
   (if (or (nil? guarded) (whole-ontology? command event))
@@ -218,12 +241,14 @@
                   event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event)))]
               (validate-graph! candidate oid s event)
               (let [scope (constraints/scope s candidate [event])
+                    schema-ontologies (when (checked-schema-events type) #{oid})
                     checked (when-not defer-restrictions? (check-restrictions! candidate scope))]
+                (when (and schema-ontologies (not defer-restrictions?)) (check-schema! candidate schema-ontologies))
                 (cond-> {:command-result/events [event]
                          :command-result/data result
                          :command-result/cas (write-guard s command (or request-ontology-id (:ontology-id command))
                                                           request-id event candidate (:reads checked))}
-                  defer-restrictions? (assoc ::restriction-scope scope)))))))))))
+                  defer-restrictions? (assoc ::restriction-scope scope ::schema-ontologies schema-ontologies)))))))))))
 
 (defn definition-hash
   "Fingerprint of what a creation request defines, ignoring retry and concurrency options
@@ -402,6 +427,68 @@
      :body {:ontology-id ontology-id :predicate predicate :policy policy}
      :result {:predicate predicate :policy policy}}))
 
+(defn update-ontology-change
+  "Change an ontology's name, description, scope or base URI: a named field replaces the old one,
+   a field the request leaves out or names as nil stays. The event records only what changed."
+  [{:keys [ontology-id] :as request}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [changes (into {} (remove (comp nil? val)) (select-keys request [:name :description :scope :base-uri]))]
+      (require! (seq changes) "No ontology fields supplied")
+      (when (contains? changes :name) (require! (nonblank? (:name changes)) "Ontology name must be nonblank"))
+      (doseq [field [:description :base-uri]]
+        (when (contains? changes field) (require! (string? (get changes field)) (str "Ontology " (clojure.core/name field) " must be a string"))))
+      (when (contains? changes :scope)
+        (require! (or (keyword? (:scope changes)) (string? (:scope changes))) "Ontology scope must be a keyword or string"))
+      {:type :ontology/ontology-updated
+       :body {:ontology-id ontology-id :changes changes}
+       :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes) [:name :scope :description :base-uri])})))
+
+(def ^:private changeable-rules [:refines :domain :range :functional? :inverse-functional?])
+
+(defn update-predicate-change
+  "Change the schema rules of a registered predicate: a named rule is replaced, a nil one removed,
+   the rest stay. The rules that shape relationship views and indexes cannot change. The event
+   records only what changed. Whether the graph the change leaves satisfies it is checked per append."
+  [{:keys [ontology-id predicate policy]}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [old (get-in s [:ontologies ontology-id :predicate-policies predicate])]
+      (when-not old (fail! ::anom/not-found (str "Predicate not registered: " predicate)))
+      (require! (map? policy) "Policy changes must be a map")
+      (let [unsupported (remove (set changeable-rules) (keys policy))]
+        (require! (empty? unsupported)
+                  (str "A registered policy keeps its " (str/join ", " (map pr-str (sort-by str unsupported)))
+                       "; only " (str/join ", " (map pr-str changeable-rules)) " may change")))
+      (require! (seq policy) "No policy rules supplied")
+      (require! (m/validate schemas/rule-changes policy) "Invalid policy rules")
+      (doseq [general (:refines policy)]
+        (require! (get-in s [:ontologies ontology-id :predicate-policies general])
+                  (str "Refined predicate is not registered: " general)))
+      (doseq [[field label] [[:domain "domain"] [:range "range"]] :let [class (get policy field)] :when (some? class)]
+        (require! (get-in s [:ontologies ontology-id :classes class])
+                  (str "Undeclared " label " class: " class)))
+      {:type :ontology/predicate-updated
+       :body {:ontology-id ontology-id :predicate predicate :changes policy}
+       :result {:predicate predicate :policy (state/apply-policy-changes old policy)}})))
+
+(defn- check-class-references!
+  "The declarations a class change names must exist: its superclasses and disjoint classes are
+   declared, its restricted properties registered, its directions known and its write-once
+   paths valid."
+  [s ontology-id {:keys [super-classes disjoint-with exactly-once write-once]}]
+  (let [declared? #(get-in s [:ontologies ontology-id :classes %])]
+    (doseq [general super-classes]
+      (require! (declared? general) (str "Undeclared superclass: " general)))
+    (doseq [other disjoint-with]
+      (require! (declared? other) (str "Undeclared disjoint class: " other)))
+    (doseq [{:keys [property direction]} exactly-once]
+      (require! (get-in s [:ontologies ontology-id :predicate-policies property])
+                (str "Restricted property is not registered: " property))
+      (require! (#{:outgoing :incoming} direction) (str "Unknown restriction direction: " direction)))
+    (doseq [path write-once]
+      (require! (m/validate schemas/write-once-path path) (str "Invalid write-once path: " (pr-str path))))))
+
 (defn declare-class-change [{:keys [ontology-id] :as request}]
   (fn [s]
     (require-ontology! s ontology-id)
@@ -410,18 +497,11 @@
           disjoint-with (get request :disjoint-with [])
           restrictions (get request :exactly-once [])
           write-once (get request :write-once [])
-          identity-stable? (boolean (:identity-stable? request))
-          declared? #(get-in s [:ontologies ontology-id :classes %])]
+          identity-stable? (boolean (:identity-stable? request))]
       (require! (nonblank? name) "Class must be nonblank")
-      (when (declared? name) (fail! ::anom/conflict "Class already declared"))
-      (doseq [general superclasses]
-        (require! (declared? general) (str "Undeclared superclass: " general)))
-      (doseq [other disjoint-with]
-        (require! (declared? other) (str "Undeclared disjoint class: " other)))
-      (doseq [{:keys [property direction]} restrictions]
-        (require! (get-in s [:ontologies ontology-id :predicate-policies property])
-                  (str "Restricted property is not registered: " property))
-        (require! (#{:outgoing :incoming} direction) (str "Unknown restriction direction: " direction)))
+      (when (get-in s [:ontologies ontology-id :classes name]) (fail! ::anom/conflict "Class already declared"))
+      (check-class-references! s ontology-id {:super-classes superclasses :disjoint-with disjoint-with
+                                              :exactly-once restrictions})
       (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
                          :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)
                          :write-once (vec write-once) :identity-stable? identity-stable?}]
@@ -430,6 +510,31 @@
         {:type :ontology/class-declared
          :body (assoc declaration :ontology-id ontology-id)
          :result declaration}))))
+
+(def ^:private class-fields [:super-classes :disjoint-with :exactly-once :write-once :identity-stable?])
+
+(defn update-class-change
+  "Change a declared class: the named parts replace the old ones, the rest stay. The event records
+   only what changed. Whether the graph the change leaves satisfies it is checked per append."
+  [{:keys [ontology-id] :as request}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [name (:class request)
+          old (get-in s [:ontologies ontology-id :classes name])
+          named (select-keys request class-fields)]
+      (when-not old (fail! ::anom/not-found (str "Class not declared: " name)))
+      (require! (seq named) "No class fields supplied")
+      (check-class-references! s ontology-id named)
+      (let [changes (cond-> {}
+                      (contains? named :super-classes) (assoc :super-classes (vec (:super-classes named)))
+                      (contains? named :disjoint-with) (assoc :disjoint-with (vec (:disjoint-with named)))
+                      (contains? named :exactly-once)
+                      (assoc :exactly-once (mapv #(select-keys % [:property :direction]) (:exactly-once named)))
+                      (contains? named :write-once) (assoc :write-once (vec (:write-once named)))
+                      (contains? named :identity-stable?) (assoc :identity-stable? (boolean (:identity-stable? named))))]
+        {:type :ontology/class-updated
+         :body {:ontology-id ontology-id :class name :changes changes}
+         :result (state/class-declaration (merge old changes))}))))
 
 (defn merge-records [old new]
   (->> (concat old new)
@@ -636,6 +741,9 @@
       :ontology/retract-relationship (scoped (:ontology-id command) (retract-relationship-change command))
       :ontology/register-predicate (scoped (:ontology-id command) (register-predicate-change command))
       :ontology/declare-class (scoped (:ontology-id command) (declare-class-change command))
+      :ontology/update-ontology (scoped (:ontology-id command) (update-ontology-change command))
+      :ontology/update-predicate (scoped (:ontology-id command) (update-predicate-change command))
+      :ontology/update-class (scoped (:ontology-id command) (update-class-change command))
       :ontology/import-contribution {:oid (:ontology-id command) :request-id (:contribution-id command)
                                      :change #(prepare-contribution % command)})))
 
@@ -654,4 +762,7 @@
 (defcommand :ontology retract-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/retract-relationship))
 (defcommand :ontology register-predicate {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/register-predicate))
 (defcommand :ontology declare-class {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/declare-class))
+(defcommand :ontology update-ontology {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-ontology))
+(defcommand :ontology update-predicate {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-predicate))
+(defcommand :ontology update-class {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-class))
 (defcommand :ontology import-contribution {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/import-contribution))

@@ -9,6 +9,9 @@
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.grain.command-processor-v2.interface :as cp]
+            [ai.obney.grain.command-processor-v2.interface.schemas :as command-schema]
+            [malli.core :as m]
+            [malli.error :as me]
             [ai.obney.grain.time.interface :as time]
             [clojure.string :as str]
             [clojure.set :as set]))
@@ -25,6 +28,9 @@
    :retract-relationship :ontology/retract-relationship
    :register-predicate :ontology/register-predicate
    :declare-class :ontology/declare-class
+   :update-class :ontology/update-class
+   :update-predicate :ontology/update-predicate
+   :update-ontology :ontology/update-ontology
    :import-contribution :ontology/import-contribution})
 
 (defn command-request
@@ -61,6 +67,17 @@
          :command/id (or (:request-id request) (random-uuid))
          :command/timestamp (time/now)
          :command/name command-name))
+
+(defn schema-anomaly
+  "The anomaly Grain's command processor returns for a command that fails its registered command
+   schema, or nil. A single operation is validated this way when it is dispatched, so a batch
+   operation validates its command the same way."
+  [command-name command]
+  (when-not (and (m/validate command-name command) (m/validate ::command-schema/command command))
+    {:cognitect.anomalies/category :cognitect.anomalies/incorrect
+     :cognitect.anomalies/message "Invalid Command: Failed Schema Validation"
+     :error/explain (me/humanize (or (m/explain command-name command)
+                                     (m/explain ::command-schema/command command)))}))
 
 (defn- with-revision
   "Report the revision the request's own append reached, read from the log. Writers never
@@ -111,6 +128,12 @@
   (dispatch! ctx :ontology/register-predicate (command-request :register-predicate (assoc request :ontology-id ontology-id))))
 (defn declare-class! [ctx ontology-id request]
   (dispatch! ctx :ontology/declare-class (command-request :declare-class (assoc request :ontology-id ontology-id))))
+(defn update-class! [ctx ontology-id request]
+  (dispatch! ctx :ontology/update-class (command-request :update-class (assoc request :ontology-id ontology-id))))
+(defn update-predicate! [ctx ontology-id request]
+  (dispatch! ctx :ontology/update-predicate (command-request :update-predicate (assoc request :ontology-id ontology-id))))
+(defn update-ontology! [ctx ontology-id request]
+  (dispatch! ctx :ontology/update-ontology (command-request :update-ontology (assoc request :ontology-id ontology-id))))
 (defn import-contribution! [ctx ontology-id request]
   (dispatch! ctx :ontology/import-contribution (command-request :import-contribution (assoc request :ontology-id ontology-id))))
 

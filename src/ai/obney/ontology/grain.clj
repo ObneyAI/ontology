@@ -76,8 +76,8 @@
   "Validate a batch of library operations as one change against current state, recording
    nothing. operations is a vector of [operation args]: :create-ontology, :create-concept,
    :update-concept, :delete-concept, :rename-concept, :merge-concepts, :create-relationship,
-   :update-relationship, :retract-relationship, :register-predicate, :declare-class and
-   :import-contribution.
+   :update-relationship, :retract-relationship, :register-predicate, :declare-class,
+   :update-class, :update-predicate, :update-ontology and :import-contribution.
    An :import-contribution takes the :on-existing and :on-deleted options of the single form,
    and its result carries :conflicts, :deleted and :redirected; a deletion earlier in the same
    batch is reported without :deleted-by, because no event is recorded yet.
@@ -92,9 +92,16 @@
    batch leaves, so operations inside it may pass through states that break them, such as a
    chapter created before its relationship. A chained batch is checked against its own final
    state, which includes the prior batch, so each prepared batch satisfies them on its own.
+   A batch that changes a class or a property's rules (:update-class, :update-predicate) is
+   checked the same way, once, over the whole graph it leaves: a hierarchy that cycles, a
+   class whose instances fall under two disjoint classes, a relationship that breaks a
+   rule and an instance that breaks a restriction are all reported together as the
+   :violations of one rejection. A batch may therefore change the schema first and fix the
+   data after, or the reverse. An ordinary batch scans nothing.
    The guard conflicts only with concurrent changes that overlap what the batch read
-   or changed; predicate registration, schema changes, imports that resolve by label
-   or similarity, and operations pinned to an :expected-revision keep a guard over the
+   or changed; predicate registration, class declarations, changes to classes, property
+   rules and ontology metadata, schema changes, imports that resolve by label or
+   similarity, and operations pinned to an :expected-revision keep a guard over the
    whole ontology.
    Results carry no :revision: an ontology's revision counts appends, and the host's
    append has not happened yet. Read the revision of the append from the log afterwards.

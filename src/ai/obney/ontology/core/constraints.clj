@@ -6,7 +6,8 @@
    policy may refine other properties, declare a domain and a range, and be functional or
    inverse-functional; its rules cover the properties that refine it."
   (:require [ai.obney.ontology.core.indexes :as indexes]
-            [ai.obney.ontology.core.state :as state]))
+            [ai.obney.ontology.core.state :as state]
+            [clojure.string :as str]))
 
 (defn class-name
   "A class's name: a keyword is compared by its string form without the colon."
@@ -84,25 +85,42 @@
                             (nth ends other))))))
           (get-in s [:indexes :concept-edges concept-key]))))
 
-(defn- view-violation
-  "What a view breaks among its property's rules. A read shows every stored relationship and its
-   view (the reverse of a symmetric relationship, or of one whose property declares an inverse),
-   so each rule is checked over views, looked up in the ontology that stores the relationship."
-  [s origin view]
+(defn- rule-breaks
+  "The rules of property p that a view breaks, in order: domain, range, functional,
+   inverse-functional. A read shows every stored relationship and its view (the reverse of a
+   symmetric relationship, or of one whose property declares an inverse), so each rule is
+   checked over views, looked up in the ontology that stores the relationship. Each break names
+   its rule, the URI that breaks it, the property and a message; the sequence is lazy, so asking
+   for the first break checks no more rules than it needs."
+  [s origin view p]
   (let [[subject object] (view-ends view)
-        shown (str "the " (:predicate view) " relationship from " (:source-uri view) " to " (:target-uri view))]
-    (some (fn [p]
-            (let [{:keys [domain range functional? inverse-functional?]} (policy s origin p)]
-              (cond
-                (and domain (not (class-instance? s subject domain)))
-                (str (:source-uri view) " is not an instance of " domain ", the domain of " p ", in " shown)
-                (and range (not (class-instance? s object range)))
-                (str (:target-uri view) " is not an instance of " range ", the range of " p ", in " shown)
-                (and functional? (< 1 (count (distinct-values s subject :outgoing (refinements s origin p) origin))))
-                (str (:source-uri view) " would have two values of the functional property " p ", in " shown)
-                (and inverse-functional? (< 1 (count (distinct-values s object :incoming (refinements s origin p) origin))))
-                (str (:target-uri view) " would have two subjects of the inverse-functional property " p ", in " shown))))
-          (sort (generalisations s origin (:predicate view))))))
+        shown (str "the " (:predicate view) " relationship from " (:source-uri view) " to " (:target-uri view))
+        {:keys [domain range functional? inverse-functional?]} (policy s origin p)
+        break (fn [rule uri message] {:rule rule :uri uri :property p :message message})]
+    (sequence
+      (keep #(%))
+      [#(when (and domain (not (class-instance? s subject domain)))
+          (break :domain (:source-uri view)
+                 (str (:source-uri view) " is not an instance of " domain ", the domain of " p ", in " shown)))
+       #(when (and range (not (class-instance? s object range)))
+          (break :range (:target-uri view)
+                 (str (:target-uri view) " is not an instance of " range ", the range of " p ", in " shown)))
+       #(when (and functional? (< 1 (count (distinct-values s subject :outgoing (refinements s origin p) origin))))
+          (break :functional (:source-uri view)
+                 (str (:source-uri view) " would have two values of the functional property " p ", in " shown)))
+       #(when (and inverse-functional? (< 1 (count (distinct-values s object :incoming (refinements s origin p) origin))))
+          (break :inverse-functional (:target-uri view)
+                 (str (:target-uri view) " would have two subjects of the inverse-functional property " p ", in " shown)))])))
+
+(defn- view-breaks
+  "Every rule a view breaks among the rules of its property and the properties it refines."
+  [s origin view]
+  (mapcat #(rule-breaks s origin view %) (sort (generalisations s origin (:predicate view)))))
+
+(defn- view-violation
+  "What a view breaks among its property's rules, as a message, or nil."
+  [s origin view]
+  (some :message (view-breaks s origin view)))
 
 (defn violation
   "What a stored relationship, or any view of it a read shows, breaks among the declared rules
@@ -143,17 +161,22 @@
       (into [] (comp (mapcat #(:exactly-once (get classes %))) (distinct))
             (sort (closure classes (concept-class concept)))))))
 
+(defn- restriction-break
+  "What a concept breaks of one restriction, or nil: the distinct endpoints over the views of the
+   property and of every property refining it must number exactly one."
+  [s [oid uri :as concept-key] {:keys [property direction]}]
+  (let [n (count (distinct-values s concept-key direction (refinements s oid property) oid))]
+    (when-not (= 1 n)
+      {:rule :exactly-once :uri uri :property property
+       :message (str uri " has " n " distinct " (if (= direction :outgoing) "objects" "subjects")
+                     " of " property ", which its class requires exactly once")})))
+
 (defn restriction-violation
   "What a concept breaks among the restrictions that bind it, or nil: for each restriction,
    the distinct endpoints over the views of the property and of every property refining it
    must number exactly one."
-  [s [oid uri :as concept-key]]
-  (some (fn [{:keys [property direction]}]
-          (let [n (count (distinct-values s concept-key direction (refinements s oid property) oid))]
-            (when-not (= 1 n)
-              (str uri " has " n " distinct " (if (= direction :outgoing) "objects" "subjects")
-                   " of " property ", which its class requires exactly once"))))
-        (restrictions s concept-key)))
+  [s concept-key]
+  (some #(:message (restriction-break s concept-key %)) (restrictions s concept-key)))
 
 (defn restriction-reads
   "The relationship sets that checking a concept's restrictions counted, in the footprint's
@@ -269,3 +292,64 @@
     (when-not (identity-holder classes after)
       (str (:uri before) " is identity-stable as an instance of " holder ", so its class cannot change to "
            (concept-class after) ", whose instances are not"))))
+
+;; =============================================================================
+;; Schema changes
+;; =============================================================================
+(defn- class-cycles [classes]
+  (for [[name declaration] (sort-by key classes)
+        :when (some #(contains? (closure classes %) name) (:super-classes declaration))]
+    {:rule :cycle :class name
+     :message (str "The class " name " is its own superclass through " (str/join ", " (sort (:super-classes declaration))))}))
+
+(defn- property-cycles [s oid]
+  (for [[predicate {:keys [refines]}] (sort-by key (get-in s [:ontologies oid :predicate-policies]))
+        :when (some #(contains? (generalisations s oid %) predicate) refines)]
+    {:rule :cycle :property predicate
+     :message (str "The property " predicate " refines itself through " (str/join ", " (sort refines)))}))
+
+(defn- disjoint-classes [classes]
+  (for [[name declaration] (sort-by key classes)
+        :let [[a b] (disjoint-pair classes declaration)]
+        :when a]
+    {:rule :disjoint :class name
+     :message (str "Instances of " name " would belong to the disjoint classes " a " and " b)}))
+
+(defn- relationship-breaks
+  "Every rule broken by a relationship incident to the ontology, one entry for each rule, URI and
+   property."
+  [s oid]
+  (->> (sort (get-in s [:indexes :incident oid]))
+       (keep #(get-in s [:edges %]))
+       (mapcat (fn [edge] (mapcat #(view-breaks s (:source-ontology-id edge) %) (state/edge-views s edge))))
+       (reduce (fn [found break]
+                 (let [id ((juxt :rule :uri :property) break)]
+                   (if (contains? (:seen found) id)
+                     found
+                     (-> found (update :seen conj id) (update :breaks conj break)))))
+               {:seen #{} :breaks []})
+       :breaks))
+
+(defn- restriction-breaks [s oid]
+  (for [uri (sort (get-in s [:indexes :concept-uris oid]))
+        :let [key [oid uri]]
+        restriction (restrictions s key)
+        :let [break (restriction-break s key restriction)]
+        :when break]
+    break))
+
+(defn schema-violations
+  "Every rule the ontology's declarations break over the whole graph in state s, which must be
+   indexed: a class hierarchy or a refinement hierarchy that cycles, a declared class whose
+   closure holds two disjoint classes, a relationship, as every read shows it, that breaks a rule
+   of its property, and an instance that breaks an exactly-once restriction. Each violation is a
+   map with its :rule, a human :message and what it concerns (:class, or :uri and :property).
+   This scans the ontology: it is meant for schema changes, not for ordinary writes."
+  [s oid]
+  (let [classes (classes-of s oid)]
+    (-> []
+        (into (class-cycles classes))
+        (into (property-cycles s oid))
+        (into (disjoint-classes classes))
+        (into (relationship-breaks s oid))
+        (into (restriction-breaks s oid)))))
