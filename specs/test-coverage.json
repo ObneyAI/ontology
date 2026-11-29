@@ -1904,9 +1904,22 @@
         "ai.obney.ontology.index-processor-test/a-change-outside-any-ontology-is-ignored",
         "ai.obney.ontology.index-processor-more-test/a-failed-catch-up-throws-the-anomaly-so-grain-logs-it",
         "ai.obney.ontology.index-processor-more-test/a-relationship-event-is-absorbed",
-        "ai.obney.ontology.index-processor-more-test/an-event-for-no-ontology-and-unknown-options"
+        "ai.obney.ontology.index-processor-more-test/an-event-for-no-ontology-and-unknown-options",
+        "ai.obney.ontology.index-changes-test/a-catch-up-stores-only-what-changed",
+        "ai.obney.ontology.index-changes-test/every-process-sees-the-changes-another-wrote",
+        "ai.obney.ontology.index-changes-test/changes-are-folded-into-a-new-generation",
+        "ai.obney.ontology.index-changes-test/a-new-concept-whose-text-is-already-indexed-reuses-its-vector",
+        "ai.obney.ontology.index-changes-test/a-class-declaration-recomputes-coverage",
+        "ai.obney.ontology.index-changes-more-test/appended-changes-are-visible-to-a-new-snapshot-read",
+        "ai.obney.ontology.index-changes-more-test/appending-to-a-key-with-no-snapshot-creates-one",
+        "ai.obney.ontology.index-changes-more-test/a-checkpoint-behind-the-current-one-is-a-conflict",
+        "ai.obney.ontology.index-changes-more-test/a-reader-during-appends-sees-a-state-before-or-after-never-between",
+        "ai.obney.ontology.index-changes-more-test/a-fold-keeps-every-entry-and-only-the-newest-two-generations",
+        "ai.obney.ontology.index-changes-more-test/the-cache-notices-changes-another-instance-wrote",
+        "ai.obney.ontology.index-changes-more-test/a-text-held-by-another-entry-keeps-its-vector-after-a-removal",
+        "ai.obney.ontology.index-changes-more-test/a-relationship-change-recomputes-an-index-over-relationship-fields"
       ],
-      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index. A Grain todo processor runs the same catch-up as graph changes arrive: a change delivered twice is absorbed once; two processes on one SQLite store embed each text once and the checkpoint never moves backwards; a failed catch-up writes no graph event and a later change makes it up; the processor catches up only the indexes it names and ignores events outside any ontology."
+      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index. A Grain todo processor runs the same catch-up as graph changes arrive: a change delivered twice is absorbed once; two processes on one SQLite store embed each text once and the checkpoint never moves backwards; a failed catch-up writes no graph event and a later change makes it up; the processor catches up only the indexes it names and ignores events outside any ontology. A catch-up stores only what changed since its checkpoint (one upsert for a new concept, an upsert and a removal for a rename, a removal for a deletion) and still records the checkpoint when no covered text changed; changes written by one process are read by another; changes fold into a new generation so a generation holds a bounded number of change files; a known text reuses its vector; a class declaration recomputes coverage."
     },
     "prose.OptionalCompanions": {
       "tests": [
@@ -1929,9 +1942,12 @@
         "ai.obney.ontology.bounded-reads-test/point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger",
         "ai.obney.ontology.bounded-reads-test/every-event-is-tagged-with-exactly-what-it-changed",
         "ai.obney.ontology.bounded-reads-more-test/a-new-relationship-conflicts-with-an-existing-one-seen-through-any-view",
-        "ai.obney.ontology.bounded-reads-more-test/tracking-what-an-event-touched-never-changes-the-reducer-output"
+        "ai.obney.ontology.bounded-reads-more-test/tracking-what-an-event-touched-never-changes-the-reducer-output",
+        "ai.obney.ontology.bounded-reads-test/an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-a-small-fraction-of-a-large-index-is-appended-not-rebuilt",
+        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-most-of-an-index-is-rebuilt"
       ],
-      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours (an index catch-up after one change is slice 13b) each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe."
+      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds."
     }
   }
 }
