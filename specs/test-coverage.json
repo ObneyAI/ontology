@@ -1875,7 +1875,9 @@
         "ai.obney.ontology.index-layer-test/a-model-change-builds-a-new-index-without-touching-concepts",
         "ai.obney.ontology.index-layer-test/tenants-have-isolated-indexes",
         "ai.obney.ontology.index-layer-test/an-index-covers-only-the-classes-it-names",
-        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index"
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
+        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots"
       ],
       "review": "Indexes are built from concept text by the host's embedder over defined fields and classes; building and catching up write no graph event and change no revision; a model change builds a new index with no concept events; indexes are isolated by store, tenant, definition and model."
     },
@@ -1886,9 +1888,16 @@
         "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
         "ai.obney.ontology.index-layer-test/deletions-renames-and-text-changes-reach-the-index",
         "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
-        "ai.obney.ontology.index-layer-test/a-failing-embedder-fails-the-search-unless-partial-results-are-chosen"
+        "ai.obney.ontology.index-layer-test/a-failing-embedder-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.index-layer-more-test/two-threads-catching-up-one-index-apply-each-change-once",
+        "ai.obney.ontology.index-layer-more-test/a-reader-during-a-catch-up-never-sees-a-half-written-generation",
+        "ai.obney.ontology.index-layer-more-test/only-the-newest-two-generations-are-kept",
+        "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
+        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots",
+        "ai.obney.ontology.index-layer-test/a-later-catch-up-embeds-only-new-or-changed-texts",
+        "ai.obney.ontology.index-layer-test/a-deleted-concept-leaves-the-index"
       ],
-      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16."
+      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index."
     }
   }
 }
