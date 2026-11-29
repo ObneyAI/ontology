@@ -1,7 +1,8 @@
 (ns ai.obney.ontology.late-interaction
   "The host's late-interaction model, such as ColBERT. A late-interaction index turns concept
    text into token-level rows through this protocol; the library has no implementation of its
-   own.")
+   own."
+  (:require [ai.obney.ontology.core.max-sim :as max-sim]))
 
 (defprotocol LateInteractionModel
   (model-id [this]
@@ -16,3 +17,13 @@
   (encode-query [this text]
     "{:rows [float-array ...]}, the query's token rows. May throw; a search that encodes
      through it then fails that signal."))
+
+(defn score
+  "The MaxSim of a query against one text's passages, offered alone: the arithmetic of a
+   late-interaction index, so an application scores texts in memory exactly as the index does.
+   query is an encoding as encode-query returns it (only :rows is read); passages is one text's
+   vector of {:rows :skip}, as encode-documents gives it. Returns the best passage's score as a
+   double, 0.0 with no passages. Rows of another dimension are a fault."
+  ^double [query passages]
+  (let [packed-query (max-sim/pack-rows (:rows query))]
+    (max-sim/entry-score packed-query (mapv max-sim/pack-passage passages))))

@@ -441,7 +441,8 @@ contract ScopedConceptLookup {
         -- late-interaction index, ship as optional companions with their own
         -- dependencies. A host that uses only the core library carries none of
         -- their dependencies. A companion implements the core's protocols and
-        -- adds no behaviour the core does not specify. When a companion's model
+        -- changes nothing about how the core searches, stores or keeps indexes
+        -- fresh; what it adds describes its own model. When a companion's model
         -- fails, the failure surfaces as an error, never as a missing, empty or
         -- substitute result.
 
@@ -455,6 +456,28 @@ contract ScopedConceptLookup {
         -- break by URI. Such an index is derived data like any other: kept fresh
         -- by checkpointed catch-up, reusing rows by text, isolated by store,
         -- tenant, definition and model, and stored without loss of precision.
+        -- The same MaxSim is offered alone, over a query's rows and a text's
+        -- passages, so an application scores texts in memory exactly as the
+        -- index does.
+
+    @invariant ColbertCompanion
+        -- An optional companion provides a ColBERT late-interaction model and a
+        -- reranker built on it. The model reproduces the reference ColBERT
+        -- implementation on its checkpoint: a query is its tokens between the
+        -- query markers, padded with mask rows to a fixed number of rows, and a
+        -- document is its tokens between the document markers. Punctuation
+        -- positions of a document are skipped. A text longer than the passage
+        -- size is split into overlapping passages that start and end on word
+        -- boundaries; a host may instead keep each text whole, cut at the
+        -- model's document length. A query longer than its rows is cut, and the
+        -- model reports how many tokens it discarded. The model's identity
+        -- names its checkpoint and its passage settings, so a change to either
+        -- builds a new index. The model's files come from a directory the host
+        -- names, or are downloaded once into a cache and each verified by size;
+        -- a missing, truncated or mismatched file is an error naming it. The
+        -- reranker scores each candidate's text against the query by the
+        -- core's MaxSim and ranks by that score; a candidate with no text is
+        -- left out of its ranking.
 
     @invariant RerankerProtocol
         -- A host may rerank a search's fused candidates with a reranker it

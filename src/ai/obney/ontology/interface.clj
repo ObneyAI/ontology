@@ -900,7 +900,8 @@
     the query with the index's model and ranks the index's concepts by exact MaxSim: for each
     query row, the best dot product over a passage's rows, a position the model marks skipped
     offering 0.0, summed over the query rows; a concept scores its best passage (0.0 with no
-    passage), ties by URI. A failure of the model, or rows of another width than the index's,
+    passage), ties by URI. late-interaction/score offers the same MaxSim alone, over a query's
+    rows and a text's passages. A failure of the model, or rows of another width than the index's,
     is a failure of the signal. Without an index the signal cannot be served.
     With :signals, each named signal must be servable, else the search returns incorrect
     naming the signal; only the named signals run. Without :signals, every servable signal
