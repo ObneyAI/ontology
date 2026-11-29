@@ -992,7 +992,8 @@
         "ai.obney.ontology.structural-test/uuid-point-streams-are-scoped-incremental-and-replayable",
         "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay",
         "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends",
-        "ai.obney.ontology.projection-generation-test/a-raised-generation-never-reads-the-earlier-generations-cache"
+        "ai.obney.ontology.projection-generation-test/a-raised-generation-never-reads-the-earlier-generations-cache",
+        "ai.obney.ontology.schema-constraints-more-test/projections-cached-before-class-declarations-are-never-served"
       ],
       "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay. A persistent cache is never read across projection generations, while reads within one generation reuse it."
     },
@@ -1597,9 +1598,19 @@
         "ai.obney.ontology.exactly-once-test/an-instance-is-created-together-with-its-required-relationship",
         "ai.obney.ontology.exactly-once-test/a-second-or-a-missing-relationship-is-rejected",
         "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected",
-        "ai.obney.ontology.exactly-once-test/a-concurrent-relationship-that-breaks-a-restriction-conflicts"
+        "ai.obney.ontology.exactly-once-test/a-concurrent-relationship-that-breaks-a-restriction-conflicts",
+        "ai.obney.ontology.schema-constraints-more-test/a-merge-that-gives-a-subject-two-values-of-a-functional-property-is-rejected",
+        "ai.obney.ontology.schema-constraints-more-test/a-keyword-entity-type-is-an-instance-of-the-class-of-its-name",
+        "ai.obney.ontology.schema-constraints-more-test/a-cross-ontology-relationship-checks-the-object-against-its-own-ontology",
+        "ai.obney.ontology.schema-constraints-more-test/an-ontology-that-declares-nothing-accepts-what-it-always-accepted",
+        "ai.obney.ontology.schema-constraints-more-test/a-functional-symmetric-property-rejects-a-second-value-in-either-direction",
+        "ai.obney.ontology.schema-constraints-more-test/a-functional-property-declared-as-an-inverse-counts-the-stored-edges-of-its-inverse",
+        "ai.obney.ontology.schema-constraints-more-test/a-symmetric-propertys-domain-is-checked-on-both-endpoints",
+        "ai.obney.ontology.schema-constraints-more-test/a-change-of-class-checks-the-views-of-the-concepts-relationships",
+        "ai.obney.ontology.schema-constraints-more-test/concurrent-writes-in-opposite-directions-of-a-symmetric-functional-property-conflict",
+        "ai.obney.ontology.schema-constraints-more-test/initial-predicate-policies-follow-the-registration-rules"
       ],
-      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once."
+      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once. Rules hold over symmetric and inverse views, initial policies follow registration rules, a merge cannot create a second functional value, keyword entity types match their class by name, and cross-ontology relationships check each endpoint in its own ontology."
     }
   }
 }
