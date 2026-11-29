@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "fdaa84010ef84ced388a57f2ae5d27063f2cde71cb86bf64202f81964ee63d86",
+  "spec_sha256": "7878c9bfe47992cebc37d3c54057eff3a21f5d230b1093fac443ff130f84cb24",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1922,6 +1922,16 @@
         "ai.obney.ontology.embed-djl-more-test/a-model-that-cannot-load-is-an-error-naming-the-model"
       ],
       "review": "The embed-djl companion has its own deps root; the core classpath resolves no DJL, PyTorch or ONNX. The companion implements the Embedder protocol only: batched prediction in chunks, one vector per text in order, texts capped before prediction. A model failure or a wrong vector count is thrown as a fault naming the model, with no per-text retry or substitute vector. A model that cannot load is a single fault naming the model, with the original as cause; a JVM Error propagates unchanged; an injected predictor never loads a model; a closed embedder no longer embeds."
+    },
+    "prose.BoundedReads": {
+      "tests": [
+        "ai.obney.ontology.bounded-reads-test/a-write-costs-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.bounded-reads-test/point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.bounded-reads-test/every-event-is-tagged-with-exactly-what-it-changed",
+        "ai.obney.ontology.bounded-reads-more-test/a-new-relationship-conflicts-with-an-existing-one-seen-through-any-view",
+        "ai.obney.ontology.bounded-reads-more-test/tracking-what-an-event-touched-never-changes-the-reducer-output"
+      ],
+      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours (an index catch-up after one change is slice 13b) each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe."
     }
   }
 }
