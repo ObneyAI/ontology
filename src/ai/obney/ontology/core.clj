@@ -232,6 +232,8 @@
          (when (some? (:scope filters))
            (errors/require! (or (keyword? (:scope filters)) (string? (:scope filters)))
                             "Scope must be a keyword or string"))
+         (when (some? (:class filters))
+           (errors/require! (nonblank? (:class filters)) "Class must be a nonblank string"))
          (when (some? (:broader-uri filters))
            (errors/require! (nonblank? (:broader-uri filters)) "Broader URI must be a nonblank string"))
          (f))))
@@ -251,8 +253,22 @@
   ([ctx] (get-concept-map ctx {}))
   ([ctx filters]
    (with-concept-filters ctx filters #(operations/get-concept-map ctx filters))))
-(defn get-relationships [ctx ontology-id]
-  (scoped ctx ontology-id #(operations/get-relationships ctx ontology-id)))
+(defn- selection! [selection]
+  (request! selection)
+  (errors/reject-unsupported! selection #{:property :concept :direction :transitive?} "relationship selection")
+  (doseq [k [:property :concept] :when (contains? selection k)]
+    (errors/require! (nonblank? (get selection k)) (str (name k) " must be a nonblank string")))
+  (when (contains? selection :direction)
+    (errors/require! (#{:outgoing :incoming :both} (:direction selection)) "Direction must be :outgoing, :incoming or :both")
+    (errors/require! (contains? selection :concept) "A direction needs a concept"))
+  (when (contains? selection :transitive?)
+    (errors/require! (boolean? (:transitive? selection)) "Transitive? must be a boolean")
+    (errors/require! (or (not (:transitive? selection)) (and (:property selection) (:concept selection)))
+                     "A transitive read needs a property and a concept")))
+(defn get-relationships
+  ([ctx ontology-id] (scoped ctx ontology-id #(operations/get-relationships ctx ontology-id)))
+  ([ctx ontology-id selection]
+   (scoped ctx ontology-id #(do (selection! selection) (operations/get-relationships ctx ontology-id selection)))))
 (defn get-contributions [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-contributions ctx ontology-id)))
 (defn get-sources [ctx ontology-id]

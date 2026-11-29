@@ -444,7 +444,7 @@
        :body {:ontology-id ontology-id :changes changes}
        :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes) [:name :scope :description :base-uri])})))
 
-(def ^:private changeable-rules [:refines :domain :range :functional? :inverse-functional?])
+(def ^:private changeable-rules [:refines :transitive? :domain :range :functional? :inverse-functional?])
 
 (defn update-predicate-change
   "Change the schema rules of a registered predicate: a named rule is replaced, a nil one removed,

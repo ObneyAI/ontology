@@ -2,6 +2,7 @@
   "Ontology operations: command dispatch, graph reads, imports, export, and search."
   (:require [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.commands :as commands]
+            [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.schemas]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
@@ -159,12 +160,15 @@
   (:revision (get-ontology ctx oid)))
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
                    ontology-id #{(state/normalize-id ontology-id)})]
      (let [s (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids))]
        (doseq [id ids] (commands/require-ontology! s id))
-       (state/concepts s {:ids ids :scope scope :broader-uri broader-uri})))))
+       (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri})
+         class (filterv #(contains? (constraints/closure (constraints/classes-of s (:ontology-id %))
+                                                          (constraints/concept-class %))
+                                    (constraints/class-name class))))))))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
         s (state/point-id-state ctx oid concept-id)]
@@ -177,10 +181,81 @@
   ([ctx] (get-concept-map ctx {}))
   ([ctx filters]
    (into {} (map (fn [c] [[(:ontology-id c) (:uri c)] c])) (get-concepts ctx filters))))
-(defn get-relationships [ctx oid]
-  (let [oid (state/normalize-id oid) s (state/relationship-state ctx oid)]
-    (commands/require-ontology! s oid)
-    (state/relationships s oid)))
+(defn- concept-views
+  "The distinct views a read shows of the relationships stored with the concept, sorted, read
+   through the concept's entry in the concept-edge index: never a scan of the graph's edges."
+  [s concept-key]
+  (->> (get-in s [:indexes :concept-edges concept-key])
+       (keep #(get-in s [:edges %]))
+       (mapcat #(state/edge-views s %))
+       (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
+       vals
+       (sort-by state/edge-key)))
+
+(defn- views-at
+  "The views whose subject (:outgoing), object (:incoming) or either (:both) is the concept."
+  [views concept-key direction]
+  (let [subject? #(= concept-key [(:source-ontology-id %) (:source-uri %)])
+        object? #(= concept-key [(:target-ontology-id %) (:target-uri %)])]
+    (filterv (case direction :outgoing subject? :incoming object? (some-fn subject? object?)) views)))
+
+(defn- reached
+  "The concepts a walk from start reaches over the views of the properties, one side at a time
+   (:outgoing or :incoming), each concept expanded once so that a cycle ends the walk. The start
+   is never among them: a concept is not related to itself, as no write may relate it so."
+  [s start properties side]
+  (let [onward (fn [key]
+                 (into [] (keep #(when (contains? properties (:predicate %))
+                                   (if (= side :outgoing)
+                                     [(:target-ontology-id %) (:target-uri %)]
+                                     [(:source-ontology-id %) (:source-uri %)])))
+                       (views-at (concept-views s key) key side)))]
+    (loop [pending [start] expanded #{} found #{}]
+      (if-let [key (peek pending)]
+        (if (expanded key)
+          (recur (pop pending) expanded found)
+          (let [next-keys (onward key)]
+            (recur (into (pop pending) next-keys) (conj expanded key) (into found next-keys))))
+        (disj found start)))))
+
+(defn- inferred
+  "The relationships of a transitive property that the walks reach but the views do not state,
+   as unstored, marked records from the start (:outgoing) or to it (:incoming)."
+  [s start property properties direction stated]
+  (->> (for [side (if (= direction :both) [:outgoing :incoming] [direction])
+             other (reached s start properties side)
+             :let [[[source-oid source-uri] [target-oid target-uri] :as ends]
+                   (if (= side :outgoing) [start other] [other start])]
+             :when (not (contains? stated ends))]
+         [[source-oid source-uri target-oid target-uri]
+          {:source-ontology-id source-oid :source-uri source-uri
+           :target-ontology-id target-oid :target-uri target-uri
+           :predicate property :inferred? true}])
+       (into (sorted-map))
+       vals vec))
+
+(defn get-relationships
+  ([ctx oid] (get-relationships ctx oid nil))
+  ([ctx oid {:keys [property concept direction transitive?] :or {direction :outgoing} :as selection}]
+   (let [oid (state/normalize-id oid)]
+     (if (empty? selection)
+       (let [s (state/relationship-state ctx oid)]
+         (commands/require-ontology! s oid)
+         (state/relationships s oid))
+       (let [s (state/read-state-for ctx #{oid})
+             _ (commands/require-ontology! s oid)
+             properties (when property (conj (constraints/refinements s oid property) property))
+             views (if concept
+                     (views-at (concept-views s [oid concept]) [oid concept] direction)
+                     (state/relationships s oid))
+             views (cond->> views property (filterv #(contains? properties (:predicate %))))]
+         (if transitive?
+           (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])
+                                (str property " is not a transitive property"))
+               (let [stated (into #{} (map (juxt (juxt :source-ontology-id :source-uri)
+                                                 (juxt :target-ontology-id :target-uri))) views)]
+                 (into views (inferred s [oid concept] property properties direction stated))))
+           views))))))
 (defn- require-history [ctx oid]
   (commands/require-ontology! (state/metadata-state ctx oid) oid)
   (state/history-state ctx oid))

@@ -236,6 +236,8 @@
     :symmetric?       Boolean.
     :cross-ontology?  Boolean.
     :hierarchical?    Boolean.
+    :transitive?      Boolean. A read may ask for the transitive closure of the property
+                      (see get-relationships). It shapes reads only and stores nothing.
     :inverse          Predicate string.
     :refines          Vector of registered predicates (the initial :predicate-policies of
                       create-ontology! follow the same rules: a refinement names a policy
@@ -258,7 +260,7 @@
     every writer, in one batch or across commands. A concept's class is its entity
     type; its declared superclasses make it an instance of those classes too.
     Unsupported policy keys are rejected. This operation cannot replace
-    existing policies; update-predicate! changes the refinements, domain, range and
+    existing policies; update-predicate! changes the refinements, transitivity, domain, range and
     functional rules of a registered one, and the rest stay as registered. A policy
     reads back exactly as registered.
 
@@ -345,6 +347,8 @@
     Any other request field is rejected by name, and so is a request that names nothing
     to change.
 
+  A change of :transitive? needs no check of the data: it only shapes what a read may ask for.
+
   The change is checked against every rule it implies, over the whole graph the write
   leaves: a class hierarchy that would cycle, a class whose instances would belong to
   two disjoint classes (also through its subclasses), and every instance of a restricted
@@ -382,7 +386,7 @@
     Any other request field is rejected by name.
 
   Changes
-    Only :refines, :domain, :range, :functional? and :inverse-functional? may change, with
+    Only :refines, :transitive?, :domain, :range, :functional? and :inverse-functional? may change, with
     the values register-predicate! takes. A key the changes name replaces that rule; a nil
     value removes the rule; a rule the changes leave out stays as it was. :symmetric?,
     :inverse, :hierarchical? and :cross-ontology? shape how reads show relationships and
@@ -602,6 +606,10 @@
     :ontology-ids  Select a collection of graphs.
     :scope         Optional keyword/string filter.
     :broader-uri   Optional direct-parent URI filter.
+    :class         Optional class name. Returns the instances of the class and of its
+                   subclasses, each concept's class and the subclasses taken from the
+                   declarations of its own ontology (see declare-class!). A class nobody
+                   declared has its own instances only.
 
     Without filters, read the whole tenant. Use only one ontology selector.
     An empty :ontology-ids collection selects nothing.
@@ -668,11 +676,31 @@
     :target-ontology-id, :target-uri
     :predicate
 
+  Selection (optional, a closed map; an empty one reads as no selection)
+    :property     A predicate name. Returns the relationships a read shows of the property and
+                  of every property that refines it, followed transitively, according to the
+                  policies of ontology-id. Each record keeps its own property.
+    :concept      A concept URI in ontology-id. Returns only the relationships the concept
+                  holds, read through the concept's own entries, never by scanning the graph.
+    :direction    With :concept only: :outgoing (the default, the concept is the subject),
+                  :incoming (the concept is the object) or :both.
+    :transitive?  Boolean, needs :property and :concept. true also returns the transitive
+                  closure of the property and its refinements from the concept, in the
+                  selection's direction, in both directions for :both. The property must be
+                  declared :transitive? (see register-predicate!). Each relationship the walk
+                  reaches that none states is returned once, marked :inferred? true, with
+                  endpoints and :predicate (the selected property) and no :relationship-id;
+                  one a relationship or view states is returned as that record only. A cycle
+                  ends the walk, and an inferred relationship is never stored.
+    Reads that name no property or concept return what they returned before.
+
   Returns a sorted vector, or [] for an existing graph with no links.
-  A missing graph returns not-found. Invalid input or context returns an anomaly."
+  A missing graph returns not-found. Invalid input or context, an unknown selection key, a
+  direction without a concept, a closure without a property and a concept, or a closure of a
+  property that is not transitive returns incorrect."
   {:malli/schema (m/deref ::schemas/get-relationships)}
-  [ctx ontology-id]
-  (core/get-relationships ctx ontology-id))
+  ([ctx ontology-id] (core/get-relationships ctx ontology-id))
+  ([ctx ontology-id selection] (core/get-relationships ctx ontology-id selection)))
 
 (defn get-contributions
   "Return recorded contributions for ontology-id.
