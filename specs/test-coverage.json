@@ -1746,9 +1746,16 @@
         "ai.obney.ontology.schema-implications-test/reading-a-class-returns-its-subclass-instances",
         "ai.obney.ontology.schema-implications-test/a-transitive-property-reads-with-its-closure-on-request",
         "ai.obney.ontology.schema-implications-test/transitivity-can-be-declared-later",
-        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged"
+        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged",
+        "ai.obney.ontology.schema-implications-more-test/a-selection-the-read-does-not-know-is-rejected",
+        "ai.obney.ontology.schema-implications-more-test/a-transitive-read-needs-a-property-and-a-concept",
+        "ai.obney.ontology.schema-implications-more-test/a-read-can-follow-both-directions-of-a-concept",
+        "ai.obney.ontology.schema-implications-more-test/a-property-read-takes-its-refinements-from-the-ontology-it-reads",
+        "ai.obney.ontology.schema-implications-more-test/a-class-read-uses-each-ontologys-own-declarations",
+        "ai.obney.ontology.schema-implications-more-test/a-concept-read-looks-at-the-concepts-relationships-only",
+        "ai.obney.ontology.schema-implications-more-test/a-closure-never-relates-a-concept-to-itself"
       ],
-      "review": "Property reads return refinements transitively and their symmetric and inverse views, each with its own property, in the requested direction; class reads return subclass instances; a transitive property reads with its closure on request, inferred relationships marked and never stored, cycles terminating; closure of a non-transitive property is rejected; transitivity may be declared later; unfiltered reads are unchanged."
+      "review": "Property reads return refinements transitively and their symmetric and inverse views, each with its own property, in the requested direction; class reads return subclass instances; a transitive property reads with its closure on request, inferred relationships marked and never stored, cycles terminating; closure of a non-transitive property is rejected; transitivity may be declared later; unfiltered reads are unchanged. Unknown selection keys and incomplete transitive selections are rejected; both directions read together; cross-ontology property reads use the queried ontology; class reads use each ontology's declarations; concept reads never scan every edge; a closure never relates a concept to itself."
     },
     "entity-fields.RelationshipSelection": {
       "tests": [
