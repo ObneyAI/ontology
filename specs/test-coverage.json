@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "7878c9bfe47992cebc37d3c54057eff3a21f5d230b1093fac443ff130f84cb24",
+  "spec_sha256": "9f83585a8a4919d4584371da7c682104b7dc76b1c048026e9ad7932df64a58c5",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1948,6 +1948,23 @@
         "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-most-of-an-index-is-rebuilt"
       ],
       "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds."
+    },
+    "prose.RerankerProtocol": {
+      "tests": [
+        "ai.obney.ontology.reranker-test/a-reranker-reorders-the-fused-top-candidates",
+        "ai.obney.ontology.reranker-test/candidates-the-reranker-leaves-out-keep-their-fused-order",
+        "ai.obney.ontology.reranker-test/a-failed-rerank-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.reranker-test/a-partial-search-reports-a-successful-rerank",
+        "ai.obney.ontology.reranker-test/a-rerank-needs-a-defined-reranker-and-a-positive-depth",
+        "ai.obney.ontology.reranker-test/no-reranker-runs-unless-the-search-names-one",
+        "ai.obney.ontology.reranker-more-test/limit-applies-after-reranking",
+        "ai.obney.ontology.reranker-more-test/a-ranked-uri-that-was-not-a-candidate-is-ignored",
+        "ai.obney.ontology.reranker-more-test/a-ranked-uri-beyond-the-depth-is-ignored",
+        "ai.obney.ontology.reranker-more-test/a-rerank-combines-with-fused-signals",
+        "ai.obney.ontology.reranker-more-test/malformed-entries-are-a-failed-rerank",
+        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on"
+      ],
+      "review": "A reranker named by :rerank (from the context's :ontology/rerankers) receives the query and the fused top :rerank-depth candidates and returns {:status :ok :ranked [{:uri :score}]}; its order leads with :rerank-score on each ranked result, unranked candidates follow in fused order, nothing is dropped. A reported failure, a thrown exception or a malformed answer fails the search with a fault naming the rerank, or with :partial keeps the fused order and reports {:rerank {:status :failed :message}}. An undefined reranker or a nonpositive depth, or a depth without a reranker, is incorrect; no reranker runs unless named."
     }
   }
 }
