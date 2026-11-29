@@ -9,6 +9,7 @@
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
             [ai.obney.ontology.core.graph :as graph]
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
+            [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.grain.command-processor-v2.interface :as cp]
             [ai.obney.grain.command-processor-v2.interface.schemas :as command-schema]
@@ -487,12 +488,12 @@
 
 (defn- signal-unservable
   "Why a signal cannot be served by the request and configuration, or nil when it can."
-  [signal {:keys [query-text seed-uris embed-query embedding-model]}]
+  [signal {:keys [query-text seed-uris embed-query embedding-model]} index-id]
   (case signal
     :lexical (when (nil? query-text) "it needs :query-text")
     :graph (when (empty? seed-uris) "it needs nonempty :seed-uris")
-    :embedding (when-not (and (some? query-text) (some? embed-query) (some? embedding-model))
-                 "it needs :query-text, :embed-query and :embedding-model")
+    :embedding (when-not (and (some? query-text) (or (some? index-id) (and (some? embed-query) (some? embedding-model))))
+                 "it needs :query-text and a vector index, or :embed-query and :embedding-model")
     :late-interaction "no late-interaction provider is configured"))
 
 (defn- signal-failure [signal e]
@@ -502,7 +503,7 @@
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
   [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights embed-query
-                           embedding-model signals on-signal-failure]
+                           embedding-model signals on-signal-failure index freshness]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail}
         :as request}]
   (when-not ontology-id (errors/fail! :cognitect.anomalies/incorrect "Search requires ontology-id"))
@@ -511,12 +512,15 @@
   (when-not (and (map? weights)
                 (every? #(and (number? %) (Double/isFinite (double %)) (not (neg? %))) (vals weights)))
     (errors/fail! :cognitect.anomalies/incorrect "Search weights must be finite and nonnegative"))
+  (let [index-id (index-layer/servable-index ctx request)]
+  (when (and index-id (or (nil? signals) (contains? signals :embedding)))
+    (index-layer/validate! ctx ontology-id index-id))
   (doseq [signal (sort signals)]
-    (when-let [why (signal-unservable signal request)]
+    (when-let [why (signal-unservable signal request index-id)]
       (errors/fail! :cognitect.anomalies/incorrect (str "Signal " (name signal) " cannot be served: " why))))
   (let [selected (if signals
                    (filter signals [:lexical :graph :embedding :late-interaction])
-                   (remove #(signal-unservable % request) [:lexical :graph :embedding]))
+                   (remove #(signal-unservable % request index-id) [:lexical :graph :embedding]))
         cs (get-concepts ctx {:ontology-id ontology-id})
         by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
@@ -535,14 +539,16 @@
                                                 :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil})
                        (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
                  :embedding
-                 #(let [query-vector (embed-query query-text)]
+                 #(if index-id
+                    (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
+                    (let [query-vector (embed-query query-text)]
                     (when query-vector
                       (->> cs
                            (keep (fn [c]
                                    (when (= embedding-model (:embedding-model c))
                                      (when-let [score (cosine-similarity query-vector (:embedding c))]
                                        {:uri (:uri c) :score score}))))
-                           (sort-by (juxt (comp - :score) :uri)))))}
+                           (sort-by (juxt (comp - :score) :uri))))))}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score]) :ontology-id oid) ((compute signal)))}
@@ -563,4 +569,4 @@
       {:results results
        :signals (into {} (map (fn [[signal {:keys [status message]}]]
                                 [signal (cond-> {:status status} message (assoc :message message))])) outcomes)}
-      results)))
+      results))))

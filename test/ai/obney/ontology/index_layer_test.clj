@@ -114,8 +114,9 @@
       (let [events (graph-event-count m1)
             calls (atom 0)
             m2 (indexed base root "m2" calls store-id)]
+        (h/ok! (o/catch-up-index! m2 graph :vectors))
+        (is (= 2 @calls) "every concept's text was embedded once for the new model")
         (is (= "urn:glue" (first (top m2 graph "glue"))) "the new model's index is built from the concepts' text")
-        (is (= 2 @calls) "every concept was embedded for the new model")
         (is (= events (graph-event-count m2)) "with no event written to any concept")
         (is (= (top m1 graph "saw") (top m1 graph "saw" :freshness :available)) "the earlier model's index is untouched")))))
 
@@ -125,10 +126,12 @@
     (h/with-context [base]
       (let [a (indexed base root "m1" (atom 0) store-id)
             b (indexed (assoc base :tenant-id (random-uuid)) root "m1" (atom 0) store-id)
-            graph-a (h/graph a)
-            graph-b (h/graph b)]
+            shared-id (random-uuid)
+            graph-a (:ontology-id (h/ok! (o/create-ontology! a {:name "Shared" :ontology-id shared-id})))
+            graph-b (:ontology-id (h/ok! (o/create-ontology! b {:name "Shared" :ontology-id shared-id})))]
         (add! a graph-a "urn:saw" "Saw" "saw")
         (add! b graph-b "urn:glue" "Glue" "glue")
+        (is (= graph-a graph-b) "both tenants chose the same ontology identifier")
         (is (= ["urn:saw"] (top a graph-a "saw glue")))
         (is (= ["urn:glue"] (top b graph-b "saw glue")))))))
 
@@ -169,3 +172,33 @@
       (let [partial (o/search ctx graph {:query-text "saw" :signals #{:lexical :embedding} :on-signal-failure :partial})]
         (is (= ["urn:saw"] (mapv :uri (:results partial))))
         (is (= :failed (get-in partial [:signals :embedding :status])))))))
+
+(deftest a-later-catch-up-embeds-only-new-or-changed-texts
+  (h/with-context [base]
+    (let [calls (atom 0)
+          ctx (indexed base (temp-root) "m1" calls)
+          graph (h/graph ctx)]
+      (add! ctx graph "urn:saw" "Saw" "A saw")
+      (add! ctx graph "urn:glue" "Glue" "Glue")
+      (h/ok! (o/catch-up-index! ctx graph :vectors))
+      (add! ctx graph "urn:nail" "Nail" "A nail")
+      (h/ok! (o/update-concept! ctx graph (:concept-id (o/get-concept-by-uri ctx graph "urn:saw")) {:changes {:label "Saw" :description "A saw"}}))
+      (h/ok! (o/catch-up-index! ctx graph :vectors))
+      (is (= 3 @calls) "two texts at first, then only the new concept's; an unchanged text is never embedded again"))))
+
+(deftest a-deleted-concept-leaves-the-index
+  (h/with-context [base]
+    (let [root (temp-root)
+          store (index-store/directory-index-store root)
+          store-id (random-uuid)
+          ctx (assoc (indexed base root "m1" (atom 0) store-id) :ontology/index-store store)
+          graph (h/graph ctx)]
+      (add! ctx graph "urn:saw" "Saw" "A saw")
+      (add! ctx graph "urn:glue" "Glue" "Glue")
+      (h/ok! (o/catch-up-index! ctx graph :vectors))
+      (h/ok! (o/delete-concept! ctx graph (:concept-id (o/get-concept-by-uri ctx graph "urn:glue")) {}))
+      (h/ok! (o/catch-up-index! ctx graph :vectors))
+      (is (= #{"urn:saw"} (into #{} (map :uri) (o/search ctx graph {:query-text "glue saw" :signals #{:embedding} :freshness :available}))))
+      (is (= 1 (count (filter #(= "urn:saw" (:uri %)) (o/search ctx graph {:query-text "saw" :signals #{:embedding} :freshness :available}))))
+          "the deleted concept takes no place in the ranking")
+      (is (= 1 (:indexed (o/index-status ctx graph :vectors))) "the index holds only the remaining concept"))))

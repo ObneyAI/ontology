@@ -477,10 +477,18 @@
     [:embedding-model {:optional true} ::api/embedding-model]
     [:ontology-id {:optional true} ::api/ontology-id]
     [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
-    [:on-signal-failure {:optional true} [:enum :fail :partial]]]})
+    [:on-signal-failure {:optional true} [:enum :fail :partial]]
+    [:index {:optional true} :keyword]
+    [:freshness {:optional true} [:enum :latest :available]]]})
 
 (defschemas records
-  {::api/concept-result
+  {::api/index-status-result
+   [:map [:checkpoint [:maybe :uuid]] [:indexed nat-int?] [:model :string]]
+
+   ::api/catch-up-result
+   [:map [:checkpoint [:maybe :uuid]] [:applied nat-int?]]
+
+   ::api/concept-result
    (mu/merge ::api/command-result [:map [:concept-id :uuid] [:uri ::api/nonblank-string]])
 
    ::api/relationship-result
@@ -639,4 +647,6 @@
                       [:=> [:cat [:vector [:map [:id ::api/document-id] [:text :string]]] :string ::api/bm25-options]
                        [:vector [:map [:id ::api/document-id] [:score number?]]]]]
    ::api/cosine-similarity [:=> [:cat [:sequential number?] [:sequential number?]] [:maybe :double]]
+   ::api/catch-up-index! (signature [::api/context ::api/ontology-id :keyword] ::api/catch-up-result)
+   ::api/index-status (signature [::api/context ::api/ontology-id :keyword] ::api/index-status-result)
    ::api/search (signature [::api/context ::api/ontology-id ::api/search-request] ::api/search-results)})

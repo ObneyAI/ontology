@@ -517,6 +517,13 @@
 (defn read-events [ctx]
   (projection/authorize! ctx)
   (into [] (es/read (:event-store ctx) {:tenant-id (:tenant-id ctx) :types events})))
+(defn read-changes-after
+  "The ontology's graph events after the given event id (all of them for nil), oldest first."
+  [ctx oid after]
+  (projection/authorize! ctx)
+  (into [] (es/read (:event-store ctx)
+                    (cond-> {:tenant-id (:tenant-id ctx) :types events :tags #{[:ontology oid]}}
+                      after (assoc :after after)))))
 (defn read-head
   "The id of the last graph event in the tenant's history, or nil for an empty history."
   [ctx]
