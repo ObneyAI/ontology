@@ -427,6 +427,15 @@ contract ScopedConceptLookup {
         -- applied once. A failed catch-up leaves the index where it was, and a
         -- later catch-up absorbs what it missed.
 
+    @invariant BoundedReads
+        -- The work a read or a write does is proportional to what it reads,
+        -- returns or changes, not to the size of the graph. A point read, a
+        -- concept's relationships, a one-hop traversal, a write of one concept
+        -- or relationship, and an index catch-up after one change each cost
+        -- about the same on a graph ten times larger. A read that returns n
+        -- items does work proportional to n. The first read of a projection in
+        -- a new process may replay its events once.
+
     @invariant OptionalCompanions
         -- Model-backed capabilities, such as a text embedder or a
         -- late-interaction index, ship as optional companions with their own

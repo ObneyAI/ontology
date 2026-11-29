@@ -237,8 +237,10 @@
                   result (assoc result :ontology-id oid)
                   body (assoc body :ontology-id oid :request-id request-id :request-hash request-hash :result result)
                   event (es/->event {:type type :tags #{} :body body})
-                  candidate (state/apply-event s event)
-                  event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event)))]
+                  tracked (state/apply-event (delta/track s) event)
+                  touched (::delta/touched tracked)
+                  candidate (dissoc tracked ::delta/touched)
+                  event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event) touched))]
               (validate-graph! candidate oid s event)
               (let [scope (constraints/scope s candidate [event])
                     schema-ontologies (when (checked-schema-events type) #{oid})
@@ -357,6 +359,17 @@
 (defn- relationship-taken? [s oid relationship-id]
   (boolean (seq (get-in s [:indexes :relationship-ids [oid relationship-id]]))))
 
+(defn- relationship-exists?
+  "Whether a stored relationship, or its symmetric or inverse view, already has this edge's key.
+   Such a view starts at the edge's source concept, so only the edges incident to that concept
+   are looked at, not the whole graph."
+  [s e]
+  (let [key (state/edge-key e)]
+    (boolean (some (fn [stored-key]
+                     (when-let [stored (get-in s [:edges stored-key])]
+                       (some #(= key (state/edge-key %)) (state/edge-views s stored))))
+                   (get-in s [:indexes :concept-edges [(:source-ontology-id e) (:source-uri e)]])))))
+
 (defn create-relationship-change [{:keys [source-ontology-id target-ontology-id] :as p}]
   (let [chosen (:relationship-id p)
         relationship-id (or chosen (random-uuid))]
@@ -372,8 +385,7 @@
                                 (boolean (some #(contains? (:retired-relationship-ids s) [% relationship-id]) connected))
                                 hash "Relationship ID already exists"))
             (do
-              (when (some #(= (state/edge-key e) (state/edge-key %))
-                          (state/relationships s source-ontology-id))
+              (when (relationship-exists? s e)
                 (fail! ::anom/conflict "Relationship already exists"))
               {:type :ontology/relationship-created
                :body (cond-> (assoc e :relationship-id relationship-id :created-at (str (java.time.Instant/now)))
