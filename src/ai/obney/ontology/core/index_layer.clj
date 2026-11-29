@@ -56,6 +56,16 @@
 
 (defn- kind-of [definition] (get kinds (:kind definition)))
 
+(defn- well-formed-field?
+  "A field is a keyword (a concept field), or a non-empty vector: a concept field keyword followed
+   by keys, each a keyword or a string."
+  [field]
+  (or (keyword? field)
+      (and (vector? field)
+           (seq field)
+           (keyword? (first field))
+           (every? #(or (keyword? %) (string? %)) (rest field)))))
+
 (defn- definition
   "The validated definition of an index in ctx. A kind, when given, is the one the caller reads."
   [ctx index-id expected-kind]
@@ -68,6 +78,10 @@
                        (if kind
                          (str "Index " (pr-str index-id) " needs :kind " (pr-str (:kind d)) ", :fields and " (:needs kind))
                          (str "Index " (pr-str index-id) " needs :kind :vector or :late-interaction, :fields and a model")))
+      (doseq [field (:fields d)]
+        (errors/require! (well-formed-field? field)
+                         (str "Index " (pr-str index-id) " has an ill-formed field " (pr-str field)
+                              ": a field is a concept field keyword, or a vector of a concept field keyword and keys (keywords or strings)")))
       (errors/require! (or (nil? expected-kind) (= expected-kind (:kind d)))
                        (str "Index " (pr-str index-id) " is a " (pr-str (:kind d)) " index, not a " (pr-str expected-kind) " one"))
       d)))
@@ -118,7 +132,7 @@
     (when (or (nil? wanted)
               (seq (filter wanted (constraints/closure classes-by-name (constraints/concept-class concept)))))
       (let [text (str/join " " (mapcat (fn [field]
-                                         (let [v (get concept field)]
+                                         (let [v (if (vector? field) (get-in concept field) (get concept field))]
                                            (cond (nil? v) []
                                                  (coll? v) (map str (sort-by str v))
                                                  :else [(str v)])))
@@ -128,6 +142,12 @@
 (def ^:private relationship-fields
   "Concept fields that are views of its relationships rather than stored on the concept."
   #{:broader :narrower :related :relations})
+
+(defn- relationship-view?
+  "Whether any field of the definition is, or is a path rooted at, a relationship view."
+  [definition]
+  (boolean (some (fn [field] (contains? relationship-fields (if (vector? field) (first field) field)))
+                 (:fields definition))))
 
 (def ^:private incremental-floor
   "A catch-up touching at most this many concepts is always incremental, so a tiny index
@@ -149,7 +169,7 @@
    or a change that names no URI, or when they touch more than a quarter of the index's
    entries (and more than the floor)."
   [definition oid held-count changes]
-  (let [views? (boolean (some relationship-fields (:fields definition)))
+  (let [views? (relationship-view? definition)
         infos (map footprint/changed changes)]
     (if (some (fn [c] (or (contains? (:whole c) oid)
                           (seq (:claimed-ontologies c))
@@ -190,7 +210,7 @@
   [ctx store key definition oid snapshot head touched]
   (let [classes (constraints/classes-of (state/schema-state ctx oid) oid)
         held (:entries snapshot {})
-        views? (boolean (some relationship-fields (:fields definition)))
+        views? (relationship-view? definition)
         concept-of (fn [[_ uri :as k]]
                      (let [s (state/point-state ctx oid uri)]
                        (if views? (state/concept-view s k) (get-in s [:concepts k]))))

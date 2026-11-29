@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "089257c67cc2755c1cc66ce0240ff1e2d6b9fc723ad260b873fed7cb650b35dd",
+  "spec_sha256": "50b13f9d500581dbb381930f319bab4f61e13ccb3cd4239c5f0b511f598a1e7a",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1875,15 +1875,24 @@
     },
     "prose.DerivedIndexes": {
       "tests": [
-        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
-        "ai.obney.ontology.index-layer-test/a-model-change-builds-a-new-index-without-touching-concepts",
-        "ai.obney.ontology.index-layer-test/tenants-have-isolated-indexes",
-        "ai.obney.ontology.index-layer-test/an-index-covers-only-the-classes-it-names",
-        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-field-paths-more-test/a-path-rooted-at-a-relationship-view-is-caught-up-when-a-relationship-changes",
+        "ai.obney.ontology.index-field-paths-more-test/a-path-to-a-collection-renders-its-elements-sorted",
+        "ai.obney.ontology.index-field-paths-more-test/the-error-names-the-ill-formed-field",
+        "ai.obney.ontology.index-field-paths-test/a-changed-value-at-a-path-is-caught-up",
+        "ai.obney.ontology.index-field-paths-test/a-concept-with-no-value-at-any-field-is-not-covered",
+        "ai.obney.ontology.index-field-paths-test/a-field-may-be-a-path-into-the-concept",
+        "ai.obney.ontology.index-field-paths-test/a-late-interaction-index-reads-a-path-too",
+        "ai.obney.ontology.index-field-paths-test/a-path-may-name-string-keys",
+        "ai.obney.ontology.index-field-paths-test/an-ill-formed-field-is-rejected",
         "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
-        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots"
+        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots",
+        "ai.obney.ontology.index-layer-test/a-model-change-builds-a-new-index-without-touching-concepts",
+        "ai.obney.ontology.index-layer-test/an-index-covers-only-the-classes-it-names",
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-layer-test/tenants-have-isolated-indexes"
       ],
-      "review": "Indexes are built from concept text by the host's embedder over defined fields and classes; building and catching up write no graph event and change no revision; a model change builds a new index with no concept events; indexes are isolated by store, tenant, definition and model."
+      "review": "Indexes are built from concept text by the host's embedder over defined fields and classes; building and catching up write no graph event and change no revision; a model change builds a new index with no concept events; indexes are isolated by store, tenant, definition and model. Field paths: a path from a concept field through keyword or string keys selects a value held in the attributes, for vector and late-interaction indexes alike; the fields' text is joined in order; a value absent or blank at a path gives no text, and a concept with none is not covered; a changed value at a path is caught up on the next search; an ill-formed field (an empty path, a root that is not a keyword, a key that is neither keyword nor string, a field that is neither keyword nor path) is rejected as incorrect by catch-up and search."
     },
     "prose.CheckpointedCatchUp": {
       "tests": [

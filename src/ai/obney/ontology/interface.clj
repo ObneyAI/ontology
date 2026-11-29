@@ -971,8 +971,12 @@
   implements ai.obney.ontology.late-interaction/LateInteractionModel.
 
   An index holds, for each concept it covers, the text of its fields joined in order and that
-  text's vector. It covers the concepts whose class, or a superclass, is named in :classes, or
-  every concept when :classes is absent. A late-interaction index holds instead the passages of
+  text's vector. A field is a keyword, one of the concept's fields such as :label, or a path:
+  a vector of a concept field followed by keys, each a keyword or a string, into that field's
+  value, for example [:attributes :notes :summary]. A value absent at a field gives no text; a
+  concept with no text at any field is not covered. An ill-formed field is incorrect. It covers
+  the concepts whose class, or a superclass, is named in :classes, or every concept when
+  :classes is absent. A late-interaction index holds instead the passages of
   token rows, each with a skip mask, that the model's encode-documents gives the text. An index
   is isolated by store, tenant, ontology, definition and the model id (the embedder's or the
   late-interaction model's), so a change of model builds a new index from the concepts' text.
