@@ -45,6 +45,14 @@ value ConceptSelection {
     ontology_identifiers: List<String>?
     scope: Any?
     broader_uri: String?
+    class_name: String?
+}
+
+value RelationshipSelection {
+    property: String?
+    concept_uri: String?
+    direction: Any?
+    transitive: Boolean?
 }
 
 value SearchRequest {
@@ -324,12 +332,23 @@ contract ScopedConceptLookup {
     get_concept_by_uri: (ontology: Ontology, uri: String) -> Concept?
     list_concepts: (tenant_id: String, selection: ConceptSelection?) -> List<Concept>
     get_concept_map: (tenant_id: String, selection: ConceptSelection?) -> Any
-    get_relationships: (ontology: Ontology) -> List<ConceptRelationship>
+    get_relationships: (ontology: Ontology, selection: RelationshipSelection?) -> List<ConceptRelationship>
     get_contributions: (ontology: Ontology) -> Any
     get_sources: (ontology: Ontology) -> List<RegisteredSource>
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
+
+    @invariant SchemaImplicationsAppliedOnRead
+        -- Reading a property's relationships returns those of the property and
+        -- of every property that refines it, each with its own property,
+        -- including the symmetric and inverse views a read shows. Reading a
+        -- class's instances returns the instances of the class and of its
+        -- subclasses. A transitive property's relationships may be read with
+        -- their transitive closure; each inferred relationship is marked as
+        -- inferred and is never stored. Asking for the closure of a property
+        -- that is not transitive is rejected. Reads that name no property or
+        -- class return what they returned before.
 
     @invariant QualifiedIdentityRequired
         -- Individual concept lookups require tenant and ontology identity, plus
@@ -521,6 +540,7 @@ entity PredicatePolicy {
     range: String?
     functional: Boolean
     inverse_functional: Boolean
+    transitive: Boolean
 }
 
 entity ClassDeclaration {
@@ -686,7 +706,7 @@ rule MergeConcepts {
 
 rule RegisterPredicate {
     when: PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
-        refines, domain, range, functional, inverse_functional)
+        refines, domain, range, functional, inverse_functional, transitive)
     requires: nonblank(predicate)
     requires: registered_policy(ontology, predicate) = null
     requires: refines.all(general => registered_policy(ontology, general) != null)
@@ -695,7 +715,7 @@ rule RegisterPredicate {
     ensures: PredicatePolicy.created(ontology: ontology, predicate: predicate,
         cross_ontology: cross_ontology, symmetric: symmetric, inverse: inverse, hierarchical: hierarchical,
         refines: refines, domain: domain, range: range, functional: functional,
-        inverse_functional: inverse_functional)
+        inverse_functional: inverse_functional, transitive: transitive)
     ensures: ontology.revision = ontology.revision + 1
 }
 
@@ -736,6 +756,7 @@ rule UpdatePredicatePolicy {
     ensures: policy.range = updated_range(policy, changes)
     ensures: policy.functional = updated_functional(policy, changes)
     ensures: policy.inverse_functional = updated_inverse_functional(policy, changes)
+    ensures: policy.transitive = updated_transitive(policy, changes)
     ensures: policy.ontology.revision = policy.ontology.revision + 1
 }
 
@@ -885,7 +906,7 @@ surface OntologyGraph {
         RelationshipMetadataUpdateRequested(relationship, metadata)
         RelationshipRetractionRequested(relationship)
         PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
-            refines, domain, range, functional, inverse_functional)
+            refines, domain, range, functional, inverse_functional, transitive)
         ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
             write_once, identity_stable)
         ClassUpdateRequested(declaration, changes)

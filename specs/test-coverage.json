@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "0c609fe29b3890fb5260661187bdfbc86e1b19a2b03e44aa23f353ff49dc9a7e",
+  "spec_sha256": "85ea4ec4ae21970f572d6e196368ab3039d09c1f5491dd5175b3d86370c1c6a8",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1738,6 +1738,30 @@
         "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change"
       ],
       "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology. A batch whose change the graph still breaks is rejected; prepared writes conflict with concurrent property and metadata changes; turning rules off frees later writes; violations carry the property and a message; replay reproduces the changed schema; ordinary writes never scan."
+    },
+    "prose.SchemaImplicationsAppliedOnRead": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reading-a-property-returns-its-refinements",
+        "ai.obney.ontology.schema-implications-test/property-reads-follow-symmetric-and-inverse-views",
+        "ai.obney.ontology.schema-implications-test/reading-a-class-returns-its-subclass-instances",
+        "ai.obney.ontology.schema-implications-test/a-transitive-property-reads-with-its-closure-on-request",
+        "ai.obney.ontology.schema-implications-test/transitivity-can-be-declared-later",
+        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged"
+      ],
+      "review": "Property reads return refinements transitively and their symmetric and inverse views, each with its own property, in the requested direction; class reads return subclass instances; a transitive property reads with its closure on request, inferred relationships marked and never stored, cycles terminating; closure of a non-transitive property is rejected; transitivity may be declared later; unfiltered reads are unchanged."
+    },
+    "entity-fields.RelationshipSelection": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reading-a-property-returns-its-refinements",
+        "ai.obney.ontology.schema-implications-test/a-transitive-property-reads-with-its-closure-on-request"
+      ],
+      "review": "A selection names a property, a concept, a direction and whether to read the transitive closure."
+    },
+    "value-equality.RelationshipSelection": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged"
+      ],
+      "review": "An empty selection reads the same as no selection."
     }
   }
 }
