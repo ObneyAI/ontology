@@ -14,12 +14,19 @@
      :hierarchy           [ontology-id uri] of every ancestor it visited while validating
                           the hierarchy
      :hierarchical        the predicates its ontologies declare hierarchical
+     :outgoing            [ontology-id uri predicate] for each outgoing relationship set a
+                          functional rule counted: the relationships from the concept whose
+                          predicate is the one, or any property refining the rule's property
+     :incoming            the same for each incoming relationship set an inverse-functional
+                          rule counted: [ontology-id uri predicate] of the object
 
    A recorded event is summarised by what it changed in the same terms (changed), plus
-   :incident, the endpoints of the relationships it changed. A footprint overlaps an event
-   when that change touches anything the footprint holds, or when the event changed a
-   relationship incident to a concept the write removes or redirects."
-  (:require [ai.obney.ontology.core.delta :as delta]
+   :incident, the endpoints of the relationships it changed, and :outgoing and :incoming, the
+   [ontology-id uri predicate] of each changed relationship's source and target. A footprint
+   overlaps an event when that change touches anything the footprint holds, or when the event
+   changed a relationship incident to a concept the write removes or redirects."
+  (:require [ai.obney.ontology.core.constraints :as constraints]
+            [ai.obney.ontology.core.delta :as delta]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.streams :as streams]
             [clojure.set :as set]))
@@ -75,7 +82,7 @@
         oid (:ontology-id e)]
     (case (:event/type e)
       :ontology/ontology-created {:claimed-ontologies #{oid}}
-      :ontology/predicate-registered {:whole #{oid}}
+      (:ontology/predicate-registered :ontology/class-declared) {:whole #{oid}}
       :ontology/concept-created
       (cond-> {:concepts #{[oid (:uri e)]}
                :concept-ids #{[oid (:concept-id e)]}
@@ -99,7 +106,9 @@
   [event]
   (let [c (changed-sets event)]
     (cond-> c
-      (seq (:edges c)) (assoc :incident (into #{} (mapcat #(endpoints (key->edge %))) (:edges c))))))
+      (seq (:edges c)) (assoc :incident (into #{} (mapcat #(endpoints (key->edge %))) (:edges c))
+                              :outgoing (into #{} (map (fn [[so su predicate]] [so su predicate])) (:edges c))
+                              :incoming (into #{} (map (fn [[_ _ predicate to tu]] [to tu predicate])) (:edges c))))))
 
 (defn- edge-sources [edges hierarchical]
   (into #{} (keep (fn [[so su predicate]] (when (hierarchical predicate) [so su]))) edges))
@@ -112,7 +121,7 @@
     (boolean
       (or (seq (set/intersection (:whole c) (:ontologies footprint)))
           (touches? :claimed-ontologies) (touches? :concepts) (touches? :concept-ids)
-          (touches? :edges) (touches? :relationship-ids)
+          (touches? :edges) (touches? :relationship-ids) (touches? :outgoing) (touches? :incoming)
           (boolean (seq (set/intersection (:incident c) (:structural footprint))))
           (seq (set/intersection (set/union (:hierarchy-sources c)
                                             (edge-sources (:edges c) (:hierarchical footprint)))
@@ -143,6 +152,31 @@
         (into (mapcat #(vector [oid (or (:subject %) (:source-uri %))] [oid (or (:object %) (:target-uri %))]))
               (:relationships input)))))
 
+(defn- counted
+  "The relationship sets the functional and inverse-functional rules of the given edges
+   counted: for every view of a changed relationship, the sets of its subject (functional
+   rules) or object (inverse-functional rules), over each rule's property and every property
+   refining it, in both stored directions so that symmetric and inverse views are covered."
+  [s edges]
+  (reduce (fn [found {:keys [source-ontology-id] :as edge}]
+            (reduce (fn [found view]
+                      (reduce (fn [found p]
+                                (let [{:keys [functional? inverse-functional?]}
+                                      (get-in s [:ontologies source-ontology-id :predicate-policies p])
+                                      refining (when (or functional? inverse-functional?)
+                                                 (constraints/refinements s source-ontology-id p))
+                                      merge-reads (fn [found reads] (merge-with into found reads))]
+                                  (cond-> found
+                                    functional?
+                                    (merge-reads (constraints/counted-reads s source-ontology-id :outgoing refining
+                                                                           [(:source-ontology-id view) (:source-uri view)]))
+                                    inverse-functional?
+                                    (merge-reads (constraints/counted-reads s source-ontology-id :incoming refining
+                                                                           [(:target-ontology-id view) (:target-uri view)])))))
+                              found (constraints/generalisations s source-ontology-id (:predicate view))))
+                    found (state/edge-views s edge)))
+          {:outgoing #{} :incoming #{}} edges))
+
 (defn of-event
   "The footprint of a prepared event: what it changed, what it read to validate that change,
    and the hierarchy it visited, against the state it was prepared from."
@@ -162,7 +196,9 @@
      :edges edges
      :relationship-ids (set (:relationship-ids c))
      :hierarchy (set visited)
-     :hierarchical (hierarchical-predicates s)}))
+     :hierarchical (hierarchical-predicates s)
+     :outgoing (:outgoing (counted s edge-maps))
+     :incoming (:incoming (counted s edge-maps))}))
 
 (defn predicate
   "A guard predicate that accepts when none of the events it is given overlaps the footprint."

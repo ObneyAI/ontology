@@ -76,7 +76,8 @@
   "Validate a batch of library operations as one change against current state, recording
    nothing. operations is a vector of [operation args]: :create-ontology, :create-concept,
    :update-concept, :delete-concept, :rename-concept, :merge-concepts, :create-relationship,
-   :update-relationship, :retract-relationship, :register-predicate and :import-contribution.
+   :update-relationship, :retract-relationship, :register-predicate, :declare-class and
+   :import-contribution.
    An :import-contribution takes the :on-existing and :on-deleted options of the single form,
    and its result carries :conflicts, :deleted and :redirected; a deletion earlier in the same
    batch is reported without :deleted-by, because no event is recorded yet.

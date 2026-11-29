@@ -11,7 +11,7 @@
 (def events
   (into streams/delta-events
         [:ontology/ontology-created :ontology/concept-created :ontology/concept-updated
-         :ontology/relationship-created :ontology/predicate-registered
+         :ontology/relationship-created :ontology/predicate-registered :ontology/class-declared
          :ontology/relationship-metadata-updated :ontology/relationship-retracted]))
 
 (def default-predicates
@@ -231,6 +231,12 @@
 (defn- advance-revision [state oid _marker]
   (update-in state [:revisions oid] (fnil inc 0)))
 
+(defn class-declaration
+  "The declaration a class-declared event records, as it reads back."
+  [e]
+  (-> (select-keys e [:class :super-classes :disjoint-with :exactly-once])
+      (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :exactly-once #(vec %))))
+
 (defn- apply-graph-event [state event]
   (trace/span :ontology.trace/apply-event
     (let [e (merge event (:body event))
@@ -249,6 +255,9 @@
             (indexes/reindex-policy
               (assoc-in state [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
               oid (:predicate e) (get-in state [:ontologies oid :predicate-policies (:predicate e)]))
+
+            :ontology/class-declared
+            (assoc-in state [:ontologies oid :classes (:class e)] (class-declaration e))
 
             :ontology/concept-created
             (-> (put-concept state oid
@@ -322,7 +331,7 @@
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
                  :definitions :retired-ids :retired-relationship-ids :pending
                  :uri-holders :identity-fates])
-(def policy-events #{:ontology/ontology-created :ontology/predicate-registered})
+(def policy-events #{:ontology/ontology-created :ontology/predicate-registered :ontology/class-declared})
 (def contribution-events #{:ontology/contribution-imported})
 (def history-events (into contribution-events streams/lifecycle-events))
 (defn event-data [e] (dissoc (merge e (:body e)) :body))
@@ -351,6 +360,7 @@
                                              (assoc (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
                                                     :predicate-policies (merge default-predicates (:predicate-policies e))))
                 :ontology/predicate-registered (assoc-in s [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
+                :ontology/class-declared (assoc-in s [:ontologies oid :classes (:class e)] (class-declaration e))
                 s)]
         (cond-> s
           (contains? events (:event/type e)) (note-pending event e affected))))))

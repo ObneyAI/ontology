@@ -41,6 +41,7 @@
           :update-relationship! (schema-keys ::api/update-relationship-request)
           :retract-relationship! (schema-keys ::api/retract-relationship-request)
           :register-predicate! (schema-keys ::api/predicate-request)
+          :declare-class! (schema-keys ::api/class-request)
           :concept-entry @entry-fields
           :relationship-entry (schema-keys ::api/local-edge)}))
 
@@ -95,6 +96,10 @@
   (ontology-id! ontology-id)
   (request! request)
   (supported! request :register-predicate! "register-predicate!"))
+(defn- check-declare-class! [{:keys [ontology-id]} request]
+  (ontology-id! ontology-id)
+  (request! request)
+  (supported! request :declare-class! "declare-class!"))
 (defn- check-import! [operation {:keys [ontology-id]} request]
   (ontology-id! ontology-id)
   (request! request)
@@ -115,6 +120,7 @@
    :retract-relationship {:positional [:ontology-id :relationship-id]
                           :check (partial check-relationship-command! :retract-relationship!)}
    :register-predicate {:positional [:ontology-id] :check check-register-predicate!}
+   :declare-class {:positional [:ontology-id] :check check-declare-class!}
    :import-contribution {:positional [:ontology-id] :check (partial check-import! :import-contribution!)}})
 
 (defn validated-command
@@ -162,6 +168,9 @@
 (defn register-predicate! [ctx ontology-id request]
   (errors/call ctx #(do (check-register-predicate! {:ontology-id ontology-id} request)
                         (operations/register-predicate! ctx ontology-id request))))
+(defn declare-class! [ctx ontology-id request]
+  (errors/call ctx #(do (check-declare-class! {:ontology-id ontology-id} request)
+                        (operations/declare-class! ctx ontology-id request))))
 (defn import-contribution! [ctx ontology-id request]
   (errors/call ctx #(do (check-import! :import-contribution! {:ontology-id ontology-id} request)
                         (operations/import-contribution! ctx ontology-id request))))

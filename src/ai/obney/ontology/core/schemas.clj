@@ -12,7 +12,12 @@
                               [:symmetric? {:optional true} :boolean]
                               [:cross-ontology? {:optional true} :boolean]
                               [:hierarchical? {:optional true} :boolean]
-                              [:inverse {:optional true} :string]])
+                              [:inverse {:optional true} :string]
+                              [:refines {:optional true} [:vector :string]]
+                              [:domain {:optional true} :string]
+                              [:range {:optional true} :string]
+                              [:functional? {:optional true} :boolean]
+                              [:inverse-functional? {:optional true} :boolean]])
 (def policies [:map-of :string policy])
 (def concept [:map [:uri :string] [:label :string] [:description :string]
               [:scope {:optional true} scope]
@@ -52,6 +57,9 @@
    :ontology/update-relationship [:map [:ontology-id :uuid] [:relationship-id :uuid] [:metadata [:maybe :map]]]
    :ontology/retract-relationship [:map [:ontology-id :uuid] [:relationship-id :uuid]]
    :ontology/register-predicate [:map [:ontology-id :uuid] [:predicate :string] [:policy policy]]
+   :ontology/declare-class [:map [:ontology-id :uuid] [:class :string]
+                            [:super-classes {:optional true} [:vector :string]]
+                            [:disjoint-with {:optional true} [:vector :string]]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
                                  [:source [:map [:source-id :uuid] [:content-hash :string]
@@ -99,6 +107,8 @@
                                      [:source-ontology-id :uuid] [:target-ontology-id :uuid]
                                      [:source-uri :string] [:target-uri :string] [:predicate :string]]
    :ontology/predicate-registered [:map [:ontology-id :uuid] [:predicate :string] [:policy :map]]
+   :ontology/class-declared [:map [:ontology-id :uuid] [:class :string] [:super-classes [:vector :string]]
+                             [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]]
    :ontology/contribution-imported [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                     [:source :map] [:changes contribution-changes]
                                     [:canonical-map :map] [:result :map] [:request-hash :string]]})
@@ -140,6 +150,10 @@
 
    ::api/policies
    policies
+
+   ::api/class-declaration
+   [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
+    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector :map]]]
 
    ::api/command-options
    [:map [:request-id {:optional true} :uuid] [:expected-revision {:optional true} :int]]})
@@ -307,6 +321,13 @@
                      [:map [:predicate ::api/nonblank-string] [:policy ::api/policy]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
+   ::api/class-request
+   (closed (mu/merge ::api/command-options
+                     [:map [:class ::api/nonblank-string]
+                      [:super-classes {:optional true} [:vector ::api/nonblank-string]]
+                      [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
+                      [:ontology-id {:optional true} ::api/ontology-id]]))
+
    ::api/import-envelope
    [:and
     ::api/import-fields
@@ -361,6 +382,9 @@
    ::api/predicate-result
    (mu/merge ::api/command-result [:map [:predicate ::api/nonblank-string] [:policy ::api/policy]])
 
+   ::api/class-result
+   (mu/merge ::api/command-result ::api/class-declaration)
+
    ::api/contribution-result
    (mu/merge ::api/command-result
              [:map [:contribution-id :uuid] [:concept-count nat-int?]
@@ -373,7 +397,8 @@
    [:map [:ontology-id :uuid] [:name ::api/nonblank-string] [:revision ::api/revision]
     [:predicate-policies ::api/policies] [:created-at :string]
     [:scope {:optional true} ::api/scope] [:description {:optional true} :string]
-    [:base-uri {:optional true} :string]]
+    [:base-uri {:optional true} :string]
+    [:classes {:optional true} [:map-of ::api/nonblank-string ::api/class-declaration]]]
 
    ::api/concept
    (mu/merge ::api/concept-definition
@@ -433,6 +458,7 @@
    ::api/update-relationship! (signature [::api/context ::api/ontology-id :uuid ::api/update-relationship-request] ::api/relationship-result)
    ::api/retract-relationship! (signature [::api/context ::api/ontology-id :uuid ::api/retract-relationship-request] ::api/relationship-result)
    ::api/register-predicate! (signature [::api/context ::api/ontology-id ::api/predicate-request] ::api/predicate-result)
+   ::api/declare-class! (signature [::api/context ::api/ontology-id ::api/class-request] ::api/class-result)
    ::api/import-contribution! (signature [::api/context ::api/ontology-id ::api/contribution-request] ::api/contribution-result)
    ::api/import-rdf! (signature [::api/context ::api/ontology-id ::api/rdf-request] ::api/contribution-result)
    ::api/get-ontology (signature [::api/context ::api/ontology-id] [:maybe ::api/ontology])

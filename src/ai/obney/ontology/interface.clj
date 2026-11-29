@@ -237,19 +237,72 @@
     :cross-ontology?  Boolean.
     :hierarchical?    Boolean.
     :inverse          Predicate string.
+    :refines          Vector of registered predicates (the initial :predicate-policies of
+                      create-ontology! follow the same rules: a refinement names a policy
+                      of the same set or a default predicate, and :domain and :range are
+                      rejected there because a new ontology declares no classes) this property refines. A
+                      property's rules cover its refinements.
+    :domain           Declared class (see declare-class!) every relationship's subject
+                      must be an instance of. Rules cover every relationship a read
+                      shows for the property, including the reverse view of a symmetric
+                      property and of a property declared as another's :inverse.
+    :range            Declared class every relationship's object must be an instance of.
+    :functional?      Boolean. A subject holds at most one distinct object over the
+                      property and every property refining it.
+    :inverse-functional?
+                      Boolean. An object has at most one distinct subject over the
+                      property and every property refining it.
 
+    A property inherits the domain and range of every property it refines, followed
+    transitively. Every relationship is checked as each write leaves the graph, for
+    every writer, in one batch or across commands. A concept's class is its entity
+    type; its declared superclasses make it an instance of those classes too.
     Unsupported policy keys are rejected. This operation cannot replace
-    existing policies.
+    existing policies. A policy reads back exactly as registered.
 
   Returns
     {:ontology-id UUID :predicate string :policy map :revision integer}
     or an anomaly.
 
   Errors
-    Duplicate predicate: conflict. Missing ontology: not-found."
+    Duplicate predicate: conflict. Missing ontology: not-found. A refined predicate that is
+    not registered, or a domain or range that is not a declared class: incorrect."
   {:malli/schema (m/deref ::schemas/register-predicate!)}
   [ctx ontology-id request]
   (core/register-predicate! ctx ontology-id request))
+
+(defn declare-class!
+  "Declare a class within ontology-id.
+
+  Request
+    {:class string}
+    Optional: :super-classes, :disjoint-with (vectors of declared class names).
+    Optional command fields: :request-id, :expected-revision.
+    Any other request field is rejected by name.
+
+  A concept's class is its entity type: when a concept has none, its scope, and
+  when it has no scope either, \"Concept\". A keyword entity type such as :domain is
+  compared by its string form, so :domain and \"domain\" are one class. A class's
+  superclasses, followed transitively, make its instances instances of those classes
+  too. An entity type nobody declared is a class with no rules and no superclasses.
+  Superclasses and disjoint classes must already be declared, so hierarchies cannot
+  cycle. A class is declared once, at any time, also in one batch with the data and
+  properties that need it. No concept may be an instance of two disjoint classes:
+  a class whose instances would be is rejected, recording nothing.
+
+  Returns
+    {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
+     :exactly-once [] :revision integer}
+    or an anomaly. get-ontology returns the declarations under :classes, keyed by
+    class name.
+
+  Errors
+    Blank class: incorrect. Class already declared: conflict. Undeclared superclass or
+    disjoint class, or a class whose instances would belong to two disjoint classes:
+    incorrect. Missing ontology: not-found."
+  {:malli/schema (m/deref ::schemas/declare-class!)}
+  [ctx ontology-id request]
+  (core/declare-class! ctx ontology-id request))
 
 (defn import-contribution!
   "Atomically import structured knowledge into ontology-id.
@@ -374,6 +427,8 @@
 
 (defn get-ontology
   "Return ontology metadata, predicate policies and current :revision.
+  Declared classes are under :classes, keyed by class name; the key is absent
+  when the ontology declares none.
 
   Returns nil if the ontology is absent in this tenant.
   Invalid input or context returns an anomaly."
