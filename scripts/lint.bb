@@ -13,14 +13,15 @@
 (load-file "scripts/lint/read_model_versions.bb")
 (load-file "scripts/lint/no_any_schemas.bb")
 
-(def roots ["src" "test" "bench" "scripts" "deps.edn"])
+(def roots ["src" "test" "bench" "scripts" "deps.edn" "companions"])
 (def clojure-extensions #{"clj" "cljc" "cljs" "bb"})
 
 (defn checks [file]
   (let [ext (fs/extension file)
         clojure? (contains? clojure-extensions ext)
-        fixtures? (or (str/starts-with? file "test/") (str/starts-with? file "scripts/tests/"))
-        production? (and clojure? (str/starts-with? file "src/"))]
+        fixtures? (or (str/starts-with? file "test/") (str/starts-with? file "scripts/tests/")
+                      (re-find #"^companions/[^/]+/test/" file))
+        production? (and clojure? (or (str/starts-with? file "src/") (re-find #"^companions/[^/]+/src/" file)))]
     (cond-> []
       (contains? lint-no-sql-delete/source-extensions ext) (conj lint-no-sql-delete/lint-source)
       clojure? (into [lint-code-comments/lint-source lint-explicit-dependencies/lint-source lint-no-declare/lint-source])

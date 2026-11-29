@@ -422,6 +422,15 @@ contract ScopedConceptLookup {
         -- the search is found; a search that asks for what is available reads
         -- the index as it stands. Index work needs a stable store identity.
 
+    @invariant OptionalCompanions
+        -- Model-backed capabilities, such as a text embedder or a
+        -- late-interaction index, ship as optional companions with their own
+        -- dependencies. A host that uses only the core library carries none of
+        -- their dependencies. A companion implements the core's protocols and
+        -- adds no behaviour the core does not specify. When a companion's model
+        -- fails, the failure surfaces as an error, never as a missing, empty or
+        -- substitute result.
+
     @invariant SignalSelection
         -- A search uses any subset of its signals, graph, lexical, embedding and
         -- late-interaction, and fuses two or more by weighted reciprocal rank

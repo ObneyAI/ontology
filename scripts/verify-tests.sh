@@ -18,5 +18,9 @@ for name in ['check', 'analyse']:
     print('Allium', name, dict(collections.Counter(d['severity'] for d in diagnostics)), '0 errors, 0 findings')
 PY
 clojure -M:test | tee evidence/rigorous-current.log
+for companion in companions/*/; do
+  name=$(basename "$companion")
+  (cd "$companion" && clojure -M:test) | tee "evidence/companion-$name.log"
+done
 ONTOLOGY_TEST_SEED=7 ONTOLOGY_TEST_TRIALS=500 clojure -M:test ai.obney.ontology.property-test | tee evidence/property-campaign.log
 clojure -Sdeps '{:paths ["src" "test"]}' -M scripts/mutation_audit.clj | tee evidence/mutation-audit.log
