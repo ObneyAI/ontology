@@ -456,7 +456,9 @@ contract ScopedConceptLookup {
         -- index by exact MaxSim: for each query row, the best dot product over a
         -- passage's rows, with positions the model marks skipped counting zero,
         -- summed over the query rows; a concept scores its best passage. Ties
-        -- break by URI. Such an index is derived data like any other: kept fresh
+        -- break by URI. Each result the signal ranks names its best passage, the
+        -- first of equal ones, by position and, when the model gives its
+        -- passages their text, by that text. Such an index is derived data like any other: kept fresh
         -- by checkpointed catch-up, reusing rows by text, isolated by store,
         -- tenant, definition and model, and stored without loss of precision.
         -- The same MaxSim is offered alone, over a query's rows and a text's
@@ -472,7 +474,8 @@ contract ScopedConceptLookup {
         -- positions of a document are skipped. A text longer than the passage
         -- size is split into overlapping passages that start and end on word
         -- boundaries; a host may instead keep each text whole, cut at the
-        -- model's document length. A query longer than its rows is cut, and the
+        -- model's document length. Each passage carries its text, verbatim from
+        -- the document. A query longer than its rows is cut, and the
         -- model reports how many tokens it discarded. The model's identity
         -- names its checkpoint and its passage settings, so a change to either
         -- builds a new index. The model's files come from a directory the host

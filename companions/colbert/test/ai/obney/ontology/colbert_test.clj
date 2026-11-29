@@ -122,10 +122,11 @@
             (let [expected (get-in parity [passages-key text-key])
                   passages (first (li/encode-documents m [text]))]
               (is (= (count expected) (count passages)) "the same passages")
-              (doseq [[e {:keys [rows skip]}] (map vector expected passages)]
+              (doseq [[e {:keys [rows skip] :as passage}] (map vector expected passages)]
                 (is (= (get e "n_rows") (count rows) (alength ^booleans skip)) "the same rows, each with its mask")
                 (is (every? #(= 96 (alength ^floats %)) rows) "rows of the checkpoint's dimension")
                 (is (= (get e "skip_positions") (skipped-positions skip)) "the same positions skipped")
+                (is (= (get e "text") (:text passage)) "each passage's text, verbatim")
                 (let [sums (row-sums rows)]
                   (is (close? (get e "sum") (sums "sum") 1e-4))
                   (is (relatively-close? (get e "sumsq") (sums "sumsq"))))))))))))
@@ -165,6 +166,22 @@
           (is (= n (:maximum-query-tokens truncation)))
           (doseq [[text-key score] (map vector text-keys scores)]
             (is (relatively-close? (get-in parity ["scores" k text-key]) score) (str k " " text-key))))))))
+
+(deftest a-search-names-the-passage-the-earlier-implementation-found-best
+  (with-store [store]
+    (let [parity (fixture "jvm_reference_parity.json")
+          texts (get parity "texts")]
+      (doseq [[query-key q] (get parity "queries")
+              n [32 464]]
+        (let [k (str query-key "@" n)
+              ctx (indexed-context store (random-uuid) (temp-dir "colbert-passages-") (random-uuid) (model {:maximum-query-tokens n}))
+              graph (contracts! ctx)]
+          (doseq [[text-key text] texts]
+            (ok! (o/create-concept! ctx graph {:uri (str "urn:" text-key) :label text-key :description text})))
+          (testing k
+            (doseq [{:keys [uri best-passage]} (o/search ctx graph {:query-text q :signals #{:late-interaction} :limit 10})]
+              (let [expected (get-in parity ["best_passage_split256" k (subs uri 4)])]
+                (is (= {:index (get expected "index") :text (get expected "text")} best-passage) uri)))))))))
 
 (deftest splitting-keeps-the-end-of-a-long-text-searchable
   (let [parity (fixture "jvm_reference_parity.json")

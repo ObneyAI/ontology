@@ -862,6 +862,164 @@
    }
   ]
  },
+ "best_passage_split256": {
+  "q-long@32": {
+   "t-long": {
+    "index": 5,
+    "text": "the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 28: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 29: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 30: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat."
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 0,
+    "text": "Step 1: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 2: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 3: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 4: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 5: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 6: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 7: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it"
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 0,
+    "text": "Sample 1 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 2 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 3 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 4 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 5 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified"
+   }
+  },
+  "q-long@464": {
+   "t-long": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 0,
+    "text": "Sample 1 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 2 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 3 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 4 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 5 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified"
+   }
+  },
+  "q-medium@32": {
+   "t-long": {
+    "index": 2,
+    "text": "edge until it is flat. Step 11: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 12: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 13: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 14: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 15: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 16: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 17: measure the oak board twice, mark the cut line with a sharp"
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 5,
+    "text": "the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 28: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 29: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 30: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Finally, the varnish must cure for seventy two hours before the cabinet is assembled."
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 0,
+    "text": "Sample 1 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 2 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 3 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 4 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 5 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified"
+   }
+  },
+  "q-medium@464": {
+   "t-long": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 5,
+    "text": "the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 28: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 29: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 30: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Finally, the varnish must cure for seventy two hours before the cabinet is assembled."
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 0,
+    "text": "Sample 1 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 2 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 3 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 4 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 5 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified"
+   }
+  },
+  "q-short@32": {
+   "t-long": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 2,
+    "text": "yielded nanostructured electrodes. Sample 8 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 9 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 10 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 11 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 12 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase"
+   }
+  },
+  "q-short@464": {
+   "t-long": {
+    "index": 5,
+    "text": "the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 28: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 29: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 30: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat."
+   },
+   "t-punct": {
+    "index": 0,
+    "text": "Hello, world! (Test) -- 'quotes' & symbols: #1; 50% off... [done] {ok} a/b c\\d ~end~"
+   },
+   "t-short": {
+    "index": 0,
+    "text": "Any dispute arising under this agreement shall be settled by binding arbitration."
+   },
+   "t-tail": {
+    "index": 4,
+    "text": "!); then plane the edge until it is flat. Step 21: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 22: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 23: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 24: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 25: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 26: measure the oak board twice, mark the cut line with a sharp pencil, and saw along it (keep the blade square!); then plane the edge until it is flat. Step 27: measure the oak board twice, mark"
+   },
+   "t-unicode": {
+    "index": 0,
+    "text": "Café naïve résumé: the chef’s crème brûlée — 東京 and São Paulo kitchens."
+   },
+   "t-wordpieces": {
+    "index": 2,
+    "text": "yielded nanostructured electrodes. Sample 8 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 9 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 10 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 11 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase amplified deoxyribonucleic fragments while photolithographic microfabrication yielded nanostructured electrodes. Sample 12 underwent immunohistochemistry, spectrophotometry and electroencephalography; the thermostable polymerase"
+   }
+  }
+ },
  "passages_whole": {
   "t-long": [
    {

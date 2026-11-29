@@ -594,7 +594,7 @@
                  #(index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)}
         outcomes (into (array-map)
                        (map (fn [signal]
-                              [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score]) :ontology-id oid) ((compute signal)))}
+                              [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))}
                                            (catch Exception e {:status :failed :message (signal-failure signal e) :cause e}))]))
                        selected)
         failed (filter (comp #(= :failed (:status %)) val) outcomes)
@@ -612,10 +612,14 @@
                                           acc items)
                                   acc))
                               {} outcomes)
+        best-passages (reduce (fn [acc {:keys [uri best-passage]}]
+                                (if (and best-passage (not (contains? acc uri))) (assoc acc uri best-passage) acc))
+                              {} (get-in outcomes [:late-interaction :items]))
         candidates (into [] (comp (keep (fn [{:keys [uri score]}]
                                           (when-let [c (by-uri uri)]
                                             (cond-> (assoc c :score score)
-                                              (seq (signal-scores uri)) (assoc :signal-scores (signal-scores uri))))))
+                                              (seq (signal-scores uri)) (assoc :signal-scores (signal-scores uri))
+                                              (best-passages uri) (assoc :best-passage (best-passages uri))))))
                                   (take (if rerank (max limit rerank-depth) limit)))
                          fused)
         reranked (when rerank (apply-rerank rerank (get-in ctx [:ontology/rerankers rerank]) query-text candidates rerank-depth))

@@ -11,7 +11,9 @@
   (encode-documents [this texts]
     "One value per text, in the order of texts: a vector of passages, the passages the model
      chooses to split that text into. A passage is {:rows [float-array ...] :skip boolean-array}
-     with :skip aligned with :rows: a true position is skipped and counts zero in a score. All
+     with :skip aligned with :rows: a true position is skipped and counts zero in a score. A
+     passage may also carry :text, a string: the passage's own text; a search then names it
+     when the passage scores best (an index built without it names the position only). All
      the rows of a model have one dimension. May throw; a catch-up that encodes through it then
      fails as a whole.")
   (encode-query [this text]
