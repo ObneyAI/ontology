@@ -1804,9 +1804,18 @@
         "ai.obney.ontology.traversal-test/spreading-activation-ranks-a-hierarchy-as-the-earlier-expansion-did",
         "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy",
         "ai.obney.ontology.traversal-test/traversal-crosses-permitted-links-with-qualified-identities",
-        "ai.obney.ontology.traversal-test/traversal-terminates-on-cycles-and-never-changes-the-graph"
+        "ai.obney.ontology.traversal-test/traversal-terminates-on-cycles-and-never-changes-the-graph",
+        "ai.obney.ontology.traversal-more-test/results-are-truncated-after-ranking",
+        "ai.obney.ontology.traversal-more-test/weights-override-the-defaults-per-predicate",
+        "ai.obney.ontology.traversal-more-test/an-unlisted-predicate-weighs-one-and-the-minimum-is-strict",
+        "ai.obney.ontology.traversal-more-test/activation-decays-with-depth",
+        "ai.obney.ontology.traversal-more-test/a-seed-keeps-its-full-activation-and-the-strongest-route-wins",
+        "ai.obney.ontology.traversal-more-test/a-hierarchical-property-includes-its-refinements-by-default",
+        "ai.obney.ontology.traversal-more-test/a-cycle-never-names-the-start-and-gives-each-concept-its-smallest-depth",
+        "ai.obney.ontology.traversal-more-test/invalid-traversal-requests-are-rejected",
+        "ai.obney.ontology.traversal-more-test/a-traversal-reads-the-concepts-edges-and-not-every-edge"
       ],
-      "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes."
+      "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
     }
   }
 }
