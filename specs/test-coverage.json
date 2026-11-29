@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "71adbc525b84426b13f00b44773e028c3475002213b4d9ce68b001706efbff20",
+  "spec_sha256": "a80a574d9374e5e106e536e2dbdfcfd7092b6460bdcc4a45e3567d20c8edcb65",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1898,6 +1898,21 @@
         "ai.obney.ontology.index-layer-test/a-deleted-concept-leaves-the-index"
       ],
       "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index."
+    },
+    "prose.OptionalCompanions": {
+      "tests": [
+        "ai.obney.ontology.embed-djl-test/the-core-library-carries-no-model-dependencies",
+        "ai.obney.ontology.embed-djl-test/a-model-failure-is-an-error-naming-the-model",
+        "ai.obney.ontology.embed-djl-test/a-wrong-number-of-vectors-is-an-error",
+        "ai.obney.ontology.embed-djl-test/a-batch-is-embedded-in-chunks-in-order",
+        "ai.obney.ontology.embed-djl-test/a-search-finds-concepts-by-meaning-through-the-companion",
+        "ai.obney.ontology.embed-djl-test/closing-releases-the-model",
+        "ai.obney.ontology.embed-djl-test/a-failed-load-names-the-model-once",
+        "ai.obney.ontology.embed-djl-more-test/a-java-error-propagates-unchanged",
+        "ai.obney.ontology.embed-djl-more-test/an-injected-predictor-never-loads-a-model",
+        "ai.obney.ontology.embed-djl-more-test/a-model-that-cannot-load-is-an-error-naming-the-model"
+      ],
+      "review": "The embed-djl companion has its own deps root; the core classpath resolves no DJL, PyTorch or ONNX. The companion implements the Embedder protocol only: batched prediction in chunks, one vector per text in order, texts capped before prediction. A model failure or a wrong vector count is thrown as a fault naming the model, with no per-text retry or substitute vector. A model that cannot load is a single fault naming the model, with the original as cause; a JVM Error propagates unchanged; an injected predictor never loads a model; a closed embedder no longer embeds."
     }
   }
 }
