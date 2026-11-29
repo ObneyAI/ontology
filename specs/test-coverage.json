@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "577cbaa1c33f39f3d038186b5b599e5afa20912328467f50ee618fadcb49bd5c",
+  "spec_sha256": "089257c67cc2755c1cc66ce0240ff1e2d6b9fc723ad260b873fed7cb650b35dd",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1927,16 +1927,19 @@
     },
     "prose.OptionalCompanions": {
       "tests": [
-        "ai.obney.ontology.embed-djl-test/the-core-library-carries-no-model-dependencies",
-        "ai.obney.ontology.embed-djl-test/a-model-failure-is-an-error-naming-the-model",
-        "ai.obney.ontology.embed-djl-test/a-wrong-number-of-vectors-is-an-error",
-        "ai.obney.ontology.embed-djl-test/a-batch-is-embedded-in-chunks-in-order",
-        "ai.obney.ontology.embed-djl-test/a-search-finds-concepts-by-meaning-through-the-companion",
-        "ai.obney.ontology.embed-djl-test/closing-releases-the-model",
-        "ai.obney.ontology.embed-djl-test/a-failed-load-names-the-model-once",
+        "ai.obney.ontology.colbert-test/a-checkpoint-that-cannot-load-is-an-error-naming-it-once",
+        "ai.obney.ontology.colbert-test/closing-the-encoder-releases-the-checkpoint",
+        "ai.obney.ontology.colbert-test/the-core-library-carries-no-onnx-runtime",
         "ai.obney.ontology.embed-djl-more-test/a-java-error-propagates-unchanged",
+        "ai.obney.ontology.embed-djl-more-test/a-model-that-cannot-load-is-an-error-naming-the-model",
         "ai.obney.ontology.embed-djl-more-test/an-injected-predictor-never-loads-a-model",
-        "ai.obney.ontology.embed-djl-more-test/a-model-that-cannot-load-is-an-error-naming-the-model"
+        "ai.obney.ontology.embed-djl-test/a-batch-is-embedded-in-chunks-in-order",
+        "ai.obney.ontology.embed-djl-test/a-failed-load-names-the-model-once",
+        "ai.obney.ontology.embed-djl-test/a-model-failure-is-an-error-naming-the-model",
+        "ai.obney.ontology.embed-djl-test/a-search-finds-concepts-by-meaning-through-the-companion",
+        "ai.obney.ontology.embed-djl-test/a-wrong-number-of-vectors-is-an-error",
+        "ai.obney.ontology.embed-djl-test/closing-releases-the-model",
+        "ai.obney.ontology.embed-djl-test/the-core-library-carries-no-model-dependencies"
       ],
       "review": "The embed-djl companion has its own deps root; the core classpath resolves no DJL, PyTorch or ONNX. The companion implements the Embedder protocol only: batched prediction in chunks, one vector per text in order, texts capped before prediction. A model failure or a wrong vector count is thrown as a fault naming the model, with no per-text retry or substitute vector. A model that cannot load is a single fault naming the model, with the original as cause; a JVM Error propagates unchanged; an injected predictor never loads a model; a closed embedder no longer embeds."
     },
@@ -1972,28 +1975,59 @@
     },
     "prose.LateInteractionIndexes": {
       "tests": [
-        "ai.obney.ontology.late-interaction-test/the-signal-ranks-by-exact-maxsim-over-the-best-passage",
-        "ai.obney.ontology.late-interaction-test/skipped-positions-count-zero-and-an-empty-passage-scores-zero",
+        "ai.obney.ontology.late-interaction-more-test/a-catch-up-after-one-change-encodes-and-writes-only-that-concept",
+        "ai.obney.ontology.late-interaction-more-test/a-vector-index-still-serves-the-embedding-signal-from-binary-storage",
+        "ai.obney.ontology.late-interaction-more-test/an-edn-era-directory-is-never-read",
+        "ai.obney.ontology.late-interaction-more-test/indexes-are-isolated-by-model",
+        "ai.obney.ontology.late-interaction-more-test/maxsim-compiles-without-reflection-or-boxing-warnings",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-mixed-width-and-a-misaligned-mask-are-faults",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-the-wrong-width-fail-the-signal-loudly",
+        "ai.obney.ontology.late-interaction-more-test/rows-survive-the-store-bit-for-bit",
+        "ai.obney.ontology.late-interaction-more-test/tenants-sharing-an-ontology-id-keep-separate-late-interaction-indexes",
+        "ai.obney.ontology.late-interaction-more-test/the-embedding-signal-does-not-read-a-late-interaction-index",
+        "ai.obney.ontology.late-interaction-more-test/two-late-interaction-indexes-need-the-signal-to-name-one",
+        "ai.obney.ontology.late-interaction-more-test/vector-entries-are-stored-in-the-binary-form-too",
+        "ai.obney.ontology.late-interaction-score-test/rows-of-another-dimension-are-a-fault",
+        "ai.obney.ontology.late-interaction-score-test/skipped-positions-offer-zero-and-no-passages-score-zero",
+        "ai.obney.ontology.late-interaction-score-test/the-maxsim-sums-each-query-rows-best-dot-over-the-best-passage",
+        "ai.obney.ontology.late-interaction-score-test/the-score-alone-equals-the-signals-own-score",
         "ai.obney.ontology.late-interaction-test/a-concept-scores-its-best-passage",
+        "ai.obney.ontology.late-interaction-test/a-late-interaction-index-needs-a-model-and-the-signal-needs-an-index",
         "ai.obney.ontology.late-interaction-test/rows-are-encoded-once-per-text",
+        "ai.obney.ontology.late-interaction-test/skipped-positions-count-zero-and-an-empty-passage-scores-zero",
         "ai.obney.ontology.late-interaction-test/stored-rows-keep-full-precision-across-processes",
         "ai.obney.ontology.late-interaction-test/the-signal-fuses-and-fails-loudly",
         "ai.obney.ontology.late-interaction-test/the-signal-fuses-with-lexical-ranking",
-        "ai.obney.ontology.late-interaction-test/a-late-interaction-index-needs-a-model-and-the-signal-needs-an-index",
-        "ai.obney.ontology.late-interaction-more-test/maxsim-compiles-without-reflection-or-boxing-warnings",
-        "ai.obney.ontology.late-interaction-more-test/rows-of-mixed-width-and-a-misaligned-mask-are-faults",
-        "ai.obney.ontology.late-interaction-more-test/rows-survive-the-store-bit-for-bit",
-        "ai.obney.ontology.late-interaction-more-test/vector-entries-are-stored-in-the-binary-form-too",
-        "ai.obney.ontology.late-interaction-more-test/an-edn-era-directory-is-never-read",
-        "ai.obney.ontology.late-interaction-more-test/a-catch-up-after-one-change-encodes-and-writes-only-that-concept",
-        "ai.obney.ontology.late-interaction-more-test/indexes-are-isolated-by-model",
-        "ai.obney.ontology.late-interaction-more-test/two-late-interaction-indexes-need-the-signal-to-name-one",
-        "ai.obney.ontology.late-interaction-more-test/the-embedding-signal-does-not-read-a-late-interaction-index",
-        "ai.obney.ontology.late-interaction-more-test/rows-of-the-wrong-width-fail-the-signal-loudly",
-        "ai.obney.ontology.late-interaction-more-test/a-vector-index-still-serves-the-embedding-signal-from-binary-storage",
-        "ai.obney.ontology.late-interaction-more-test/tenants-sharing-an-ontology-id-keep-separate-late-interaction-indexes"
+        "ai.obney.ontology.late-interaction-test/the-signal-ranks-by-exact-maxsim-over-the-best-passage"
       ],
-      "review": "A :late-interaction index holds the passages of token rows (with skip masks) a host LateInteractionModel gives each covered text. The signal ranks by exact MaxSim, matching a plainly written reference: per query row the best dot over a passage's rows, skipped positions offering 0.0, summed; a concept scores its best passage; ties by URI; an empty passage scores 0.0. Rows are encoded once per text and reused; another store instance reads identical scores (binary, lossless storage); the signal fuses with others and a model failure fails the search unless partial. A late-interaction index needs a model, and the signal needs an index."
+      "review": "A :late-interaction index holds the passages of token rows (with skip masks) a host LateInteractionModel gives each covered text. The signal ranks by exact MaxSim, matching a plainly written reference: per query row the best dot over a passage's rows, skipped positions offering 0.0, summed; a concept scores its best passage; ties by URI; an empty passage scores 0.0. Rows are encoded once per text and reused; another store instance reads identical scores (binary, lossless storage); the signal fuses with others and a model failure fails the search unless partial. A late-interaction index needs a model, and the signal needs an index. The MaxSim offered alone (late-interaction/score) is tested against the plain definition (best dot per query row, skipped positions offering 0.0, best passage, no passages 0.0, mismatched dimensions a fault) and shown equal to the signal's own score for the same model and text."
+    },
+    "prose.ColbertCompanion": {
+      "tests": [
+        "ai.obney.ontology.colbert-test/scores-reproduce-the-reference-colbert-rerank",
+        "ai.obney.ontology.colbert-test/passages-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/queries-and-their-truncation-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/scores-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/splitting-keeps-the-end-of-a-long-text-searchable",
+        "ai.obney.ontology.colbert-test/documents-are-encoded-in-order-one-value-per-text",
+        "ai.obney.ontology.colbert-test/the-late-interaction-signal-ranks-concepts-through-the-companion",
+        "ai.obney.ontology.colbert-test/each-tenant-searches-only-its-own-concepts",
+        "ai.obney.ontology.colbert-test/the-reranker-ranks-candidates-by-maxsim-against-the-query",
+        "ai.obney.ontology.colbert-test/a-candidate-without-text-is-left-out-of-the-ranking",
+        "ai.obney.ontology.colbert-test/a-search-reranks-its-fused-candidates-through-the-companion",
+        "ai.obney.ontology.colbert-test/the-model-id-names-the-checkpoint-and-passage-settings",
+        "ai.obney.ontology.colbert-test/settings-the-checkpoint-cannot-carry-are-rejected-naming-the-setting",
+        "ai.obney.ontology.colbert-test/model-files-are-downloaded-once-into-the-cache-and-verified",
+        "ai.obney.ontology.colbert-test/a-truncated-download-is-an-error-naming-the-file",
+        "ai.obney.ontology.colbert-test/a-named-directory-must-hold-every-file-and-is-never-downloaded-into",
+        "ai.obney.ontology.colbert-test/a-directory-holding-another-checkpoint-is-an-error",
+        "ai.obney.ontology.colbert-test/only-the-default-checkpoint-is-downloaded",
+        "ai.obney.ontology.colbert-test/a-checkpoint-that-cannot-load-is-an-error-naming-it-once",
+        "ai.obney.ontology.colbert-test/closing-the-encoder-releases-the-checkpoint",
+        "ai.obney.ontology.colbert-test/concurrent-encodings-agree",
+        "ai.obney.ontology.colbert-test/a-cached-file-of-the-wrong-size-is-fetched-again"
+      ],
+      "review": "The companion is held to two frozen fixtures: the reference Python ColBERT rerank of 3 queries over 6 documents (identical rankings, scores within 1e-3) and the earlier JVM implementation it replaces (passages, skipped positions, row sums, truncation reports and best-passage MaxSim for five texts, three queries, 32 and 464 query rows, split at 256 tokens and kept whole). Splitting is shown to keep a long text's ending searchable. The model id is shown to change with the passage settings and not with the query rows. Settings beyond the checkpoint's limits are rejected as incorrect, naming the setting. Download is through an injected fetch: once per file, verified by size, never into a named directory; a truncated file, a missing file and a directory of another checkpoint are faults naming them. The reranker reproduces the reference order, leaves out candidates with no text, and reorders a search's fused candidates by MaxSim. Tenant isolation and the late-interaction signal, alone and fused, run on the real model."
     }
   }
 }
