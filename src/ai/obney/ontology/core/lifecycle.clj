@@ -2,6 +2,7 @@
   "Prepare explicit concept identity changes for atomic commit and replay."
   (:require [ai.obney.ontology.core.delta :as delta]
             [ai.obney.ontology.core.errors :as errors]
+            [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.ontology.core.state :as state]
             [cognitect.anomalies :as anom]))
@@ -76,8 +77,17 @@
                     triple))]
     (into [] (keep rewrite) triples)))
 
+(defn- require-changeable!
+  "An identity-stable concept cannot be renamed, merged away or deleted, whoever writes."
+  [s oid source]
+  (when-let [holder (constraints/identity-holder (constraints/classes-of s oid) source)]
+    (errors/fail! ::anom/incorrect
+                  (str (:uri source) " is identity-stable as an instance of " holder
+                       ", so it cannot be renamed, merged into another concept or deleted"))))
+
 (defn prepare [s {:keys [ontology-id concept-id] :as request} event-type]
   (let [source (concept! s ontology-id concept-id)
+        _ (require-changeable! s ontology-id source)
         target (survivor s ontology-id source request event-type)
         uri (:uri source) new-uri (:uri target)
         source-key [ontology-id uri] target-key (when target [ontology-id new-uri])

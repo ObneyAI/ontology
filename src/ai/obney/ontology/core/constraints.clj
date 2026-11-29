@@ -227,3 +227,45 @@
         affected (filter #(get-in indexed [:concepts %]) (sort (into (set instances) concepts)))]
     (or (some #(when-let [message (restriction-violation indexed %)] {:violation message}) affected)
         {:reads (reduce #(merge-with into %1 (restriction-reads indexed %2)) {:outgoing #{} :incoming #{}} affected)})))
+
+;; =============================================================================
+;; Write-once fields
+;; =============================================================================
+(defn- bound-by
+  "The [class path] pairs of the write-once fields that bind a concept of the given class: those
+   declared by the class and by every superclass, from the declarations of its ontology."
+  [classes concept]
+  (for [class (sort (closure classes (concept-class concept)))
+        path (sort-by pr-str (:write-once (get classes class)))]
+    [class path]))
+
+(defn write-once-violation
+  "What a change makes of a concept's write-once fields, or nil. The concept as it was before
+   the change names the fields that bind it (its class before the change, not after), and
+   every field that held a value must hold the same value in the concept after the change.
+   Removing a value is a change."
+  [classes before after]
+  (some (fn [[class path]]
+          (let [held (get-in before path)]
+            (when (and (some? held) (not= held (get-in after path)))
+              (str (:uri before) " holds " (pr-str held) " for " (pr-str path) ", which its class "
+                   class " declares write-once; the change would make it " (pr-str (get-in after path))))))
+        (bound-by classes before)))
+
+;; =============================================================================
+;; Identity-stable classes
+;; =============================================================================
+(defn identity-holder
+  "The class that makes a concept identity-stable, or nil: the first, by name, among its class and
+   its superclasses that declares its instances identity-stable."
+  [classes concept]
+  (first (filter #(:identity-stable? (get classes %)) (sort (closure classes (concept-class concept))))))
+
+(defn identity-class-violation
+  "What a change of class makes of an identity-stable concept, or nil: its class cannot change
+   to one whose instances are not identity-stable."
+  [classes before after]
+  (when-let [holder (identity-holder classes before)]
+    (when-not (identity-holder classes after)
+      (str (:uri before) " is identity-stable as an instance of " holder ", so its class cannot change to "
+           (concept-class after) ", whose instances are not"))))

@@ -120,6 +120,15 @@
                     (into dependencies)
                     (into (mapcat #(get-in s [:indexes :concept-edges %])) reclassified))]
       (doseq [key concepts] (validate-concept! (get-in s [:concepts key])))
+      (doseq [key concepts
+              :let [after (get-in s [:concepts key])
+                    prior (get-in before [:concepts (first (get-in (indexes/ensure-indexed before)
+                                                                   [:indexes :concept-ids [oid (:concept-id after)]]))])]
+              :when (and after prior)]
+        (when-let [message (let [classes (constraints/classes-of before (first key))]
+                             (or (constraints/write-once-violation classes prior after)
+                                 (constraints/identity-class-violation classes prior after)))]
+          (fail! ::anom/incorrect message)))
       (doseq [key edges :let [edge (get-in s [:edges key])] :when edge]
         (validate-relationship! s edge)
         (when-let [message (constraints/violation s edge)] (fail! ::anom/incorrect message)))
@@ -400,6 +409,8 @@
           superclasses (get request :super-classes [])
           disjoint-with (get request :disjoint-with [])
           restrictions (get request :exactly-once [])
+          write-once (get request :write-once [])
+          identity-stable? (boolean (:identity-stable? request))
           declared? #(get-in s [:ontologies ontology-id :classes %])]
       (require! (nonblank? name) "Class must be nonblank")
       (when (declared? name) (fail! ::anom/conflict "Class already declared"))
@@ -412,7 +423,8 @@
                   (str "Restricted property is not registered: " property))
         (require! (#{:outgoing :incoming} direction) (str "Unknown restriction direction: " direction)))
       (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
-                         :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)}]
+                         :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)
+                         :write-once (vec write-once) :identity-stable? identity-stable?}]
         (when-let [[a b] (constraints/disjoint-pair (constraints/classes-of s ontology-id) declaration)]
           (fail! ::anom/incorrect (str "Instances of " name " would belong to the disjoint classes " a " and " b)))
         {:type :ontology/class-declared

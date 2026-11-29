@@ -277,7 +277,10 @@
   Request
     {:class string}
     Optional: :super-classes, :disjoint-with (vectors of declared class names),
-    :exactly-once (a vector of {:property p :direction :outgoing|:incoming}).
+    :exactly-once (a vector of {:property p :direction :outgoing|:incoming}),
+    :write-once (a vector of paths: [field] for a mutable concept field other than
+    :attributes, or [:attributes k] for one attribute key, k a keyword or string),
+    :identity-stable? (boolean).
     Optional command fields: :request-id, :expected-revision.
     Any other request field is rejected by name.
 
@@ -301,18 +304,29 @@
   existing instance already breaks, or a class whose superclass carries one, is
   rejected. A write that checked a restriction conflicts with a concurrent change to
   the relationships it counted.
+  A :write-once field, once an instance holds a value for it, can never change or be
+  removed, whoever writes; an instance without a value may gain one. The class the
+  concept had before a change decides which fields bind it, and a rename or a merge
+  into the concept keeps its values. An :identity-stable? class's instances cannot be
+  renamed, merged into another concept or deleted, and cannot change to a class whose
+  instances are not identity-stable; merging another concept into one is allowed.
+  Both rules bind instances of subclasses and instances that existed before the
+  declaration.
 
   Returns
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
-     :exactly-once [{:property string :direction keyword}] :revision integer}
+     :exactly-once [{:property string :direction keyword}] :write-once [...]
+     :identity-stable? boolean :revision integer}
     or an anomaly. get-ontology returns the declarations under :classes, keyed by
     class name.
 
   Errors
     Blank class: incorrect. Class already declared: conflict. Undeclared superclass or
     disjoint class, a class whose instances would belong to two disjoint classes, an
-    unregistered restricted property, an unknown direction, or a restriction an existing
-    instance breaks: incorrect. Missing ontology: not-found."
+    unregistered restricted property, an unknown direction, a restriction an existing
+    instance breaks, or an invalid write-once path: incorrect. Missing ontology:
+    not-found. A later write that changes a write-once value, or renames, merges away,
+    deletes or reclassifies an identity-stable instance: incorrect, recording nothing."
   {:malli/schema (m/deref ::schemas/declare-class!)}
   [ctx ontology-id request]
   (core/declare-class! ctx ontology-id request))

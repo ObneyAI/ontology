@@ -78,7 +78,8 @@
 (deftest exactly-once-restrictions-are-declared-and-readable
   (h/with-context [ctx]
     (let [graph (shelf ctx)]
-      (is (= {:class "Chapter" :super-classes [] :disjoint-with [] :exactly-once chapter-rule}
+      (is (= {:class "Chapter" :super-classes [] :disjoint-with [] :exactly-once chapter-rule
+              :write-once [] :identity-stable? false}
              (get-in (o/get-ontology ctx graph) [:classes "Chapter"])))
       (is (= :cognitect.anomalies/incorrect
              (category (o/declare-class! ctx graph {:class "Verse" :exactly-once [{:property "cat:inPoem" :direction :incoming}]})))
