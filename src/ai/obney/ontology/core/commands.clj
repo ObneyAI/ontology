@@ -3,6 +3,7 @@
             [ai.obney.ontology.core.streams :as streams]
             [ai.obney.ontology.core.delta :as delta]
             [ai.obney.ontology.core.footprint :as footprint]
+            [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.indexes :as indexes]
             [ai.obney.ontology.core.import-options :as import-options]
             [ai.obney.ontology.core.schemas]
@@ -112,10 +113,16 @@
                      (when delta? (keys (get-in e [:changes :concepts :upserts]))))
           removed (when delta? (get-in e [:changes :concepts :removals]))
           dependencies (mapcat #(get-in before [:indexes :concept-edges %]) removed)
-          edges (into (set (affected-relationship-keys s event)) dependencies)]
+          reclassified (filter #(not= (some-> (get-in before [:concepts %]) constraints/concept-class)
+                                      (some-> (get-in s [:concepts %]) constraints/concept-class))
+                               concepts)
+          edges (-> (set (affected-relationship-keys s event))
+                    (into dependencies)
+                    (into (mapcat #(get-in s [:indexes :concept-edges %])) reclassified))]
       (doseq [key concepts] (validate-concept! (get-in s [:concepts key])))
       (doseq [key edges :let [edge (get-in s [:edges key])] :when edge]
-        (validate-relationship! s edge))
+        (validate-relationship! s edge)
+        (when-let [message (constraints/violation s edge)] (fail! ::anom/incorrect message)))
       (validate-hierarchy! before s event))
     s))
 
@@ -145,13 +152,13 @@
       (= 1 (count ids)) (assoc :tags #{[:ontology (first ids)]}))))
 
 (defn- whole-ontology?
-  "Writes that keep the whole-ontology guard: predicate registration, schema changes,
+  "Writes that keep the whole-ontology guard: predicate registration, class declarations, schema changes,
    imports that resolve by label or similarity, and anything pinned to a revision."
   [command event]
   (let [e (state/event-data event)
         policy (:resolution-policy command)]
     (boolean (or (contains? command :expected-revision)
-                 (= :ontology/predicate-registered (:event/type e))
+                 (contains? #{:ontology/predicate-registered :ontology/class-declared} (:event/type e))
                  (:match-labels? policy) (contains? policy :similarity-threshold)
                  (some #(seq (get command %)) [:tbox :abox :rdf-triples])
                  (footprint/schema-change? e)))))
@@ -224,11 +231,29 @@
         (if (::anom/category (ex-data e)) (ex-data e)
             {::anom/category ::anom/fault ::anom/message (.getMessage e) ::exception e})))))
 
+(defn- validate-initial-policies!
+  "Initial predicate policies follow the registration rules: a refinement names a policy of the
+   same set or a default predicate, refinements do not cycle, and a new ontology has no declared
+   class to name as a domain or a range."
+  [policies]
+  (let [known (into (set (keys state/default-predicates)) (keys policies))]
+    (doseq [[predicate policy] policies]
+      (doseq [general (:refines policy)]
+        (require! (known general) (str "Refined predicate is not registered: " general)))
+      (doseq [field [:domain :range] :when (some? (get policy field))]
+        (fail! ::anom/incorrect (str "Undeclared " (clojure.core/name field) " class: " (get policy field)
+                                     " (a new ontology declares no classes)")))
+      (let [reaches? (fn reaches? [from seen]
+                       (some #(or (= predicate %) (and (not (seen %)) (reaches? % (conj seen %))))
+                             (:refines (get policies from))))]
+        (require! (not (reaches? predicate #{})) (str "Refinement cycle through: " predicate))))))
+
 (defn create-ontology-change [{:keys [name] :as p}]
   (let [chosen (:ontology-id p)
         id (or chosen (random-uuid))]
     (fn [s]
       (require! (nonblank? name) "Ontology name must be nonblank")
+      (validate-initial-policies! (:predicate-policies p))
       (let [hash (when chosen (definition-hash p))]
         (or (when chosen
               (claim-identifier s id (boolean (get-in s [:ontologies id])) false hash "Ontology ID already exists"))
@@ -344,9 +369,36 @@
     (require! (nonblank? predicate) "Predicate must be nonblank")
     (when (get-in s [:ontologies ontology-id :predicate-policies predicate])
       (fail! ::anom/conflict "Predicate policy already exists"))
+    (doseq [general (:refines policy)]
+      (require! (get-in s [:ontologies ontology-id :predicate-policies general])
+                (str "Refined predicate is not registered: " general)))
+    (doseq [[field label] [[:domain "domain"] [:range "range"]] :let [class (get policy field)] :when (some? class)]
+      (require! (get-in s [:ontologies ontology-id :classes class])
+                (str "Undeclared " label " class: " class)))
     {:type :ontology/predicate-registered
      :body {:ontology-id ontology-id :predicate predicate :policy policy}
      :result {:predicate predicate :policy policy}}))
+
+(defn declare-class-change [{:keys [ontology-id] :as request}]
+  (fn [s]
+    (require-ontology! s ontology-id)
+    (let [name (:class request)
+          superclasses (get request :super-classes [])
+          disjoint-with (get request :disjoint-with [])
+          declared? #(get-in s [:ontologies ontology-id :classes %])]
+      (require! (nonblank? name) "Class must be nonblank")
+      (when (declared? name) (fail! ::anom/conflict "Class already declared"))
+      (doseq [general superclasses]
+        (require! (declared? general) (str "Undeclared superclass: " general)))
+      (doseq [other disjoint-with]
+        (require! (declared? other) (str "Undeclared disjoint class: " other)))
+      (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
+                         :exactly-once []}]
+        (when-let [[a b] (constraints/disjoint-pair (constraints/classes-of s ontology-id) declaration)]
+          (fail! ::anom/incorrect (str "Instances of " name " would belong to the disjoint classes " a " and " b)))
+        {:type :ontology/class-declared
+         :body (assoc declaration :ontology-id ontology-id)
+         :result declaration}))))
 
 (defn merge-records [old new]
   (->> (concat old new)
@@ -552,6 +604,7 @@
       :ontology/update-relationship (scoped (:ontology-id command) (update-relationship-change command))
       :ontology/retract-relationship (scoped (:ontology-id command) (retract-relationship-change command))
       :ontology/register-predicate (scoped (:ontology-id command) (register-predicate-change command))
+      :ontology/declare-class (scoped (:ontology-id command) (declare-class-change command))
       :ontology/import-contribution {:oid (:ontology-id command) :request-id (:contribution-id command)
                                      :change #(prepare-contribution % command)})))
 
@@ -569,4 +622,5 @@
 (defcommand :ontology update-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-relationship))
 (defcommand :ontology retract-relationship {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/retract-relationship))
 (defcommand :ontology register-predicate {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/register-predicate))
+(defcommand :ontology declare-class {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/declare-class))
 (defcommand :ontology import-contribution {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/import-contribution))

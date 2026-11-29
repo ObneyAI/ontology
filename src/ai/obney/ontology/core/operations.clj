@@ -24,6 +24,7 @@
    :update-relationship :ontology/update-relationship
    :retract-relationship :ontology/retract-relationship
    :register-predicate :ontology/register-predicate
+   :declare-class :ontology/declare-class
    :import-contribution :ontology/import-contribution})
 
 (defn command-request
@@ -108,6 +109,8 @@
   (relationship-command! ctx :retract-relationship ontology-id relationship-id request))
 (defn register-predicate! [ctx ontology-id request]
   (dispatch! ctx :ontology/register-predicate (command-request :register-predicate (assoc request :ontology-id ontology-id))))
+(defn declare-class! [ctx ontology-id request]
+  (dispatch! ctx :ontology/declare-class (command-request :declare-class (assoc request :ontology-id ontology-id))))
 (defn import-contribution! [ctx ontology-id request]
   (dispatch! ctx :ontology/import-contribution (command-request :import-contribution (assoc request :ontology-id ontology-id))))
 
