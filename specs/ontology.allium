@@ -15,6 +15,10 @@ value ConceptDefinition {
     indicators: List<String>?
     provenance: Any?
     attributes: Any?
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
 }
 
 value ConceptChanges {
@@ -27,6 +31,10 @@ value ConceptChanges {
     broader_uris: List<String>?
     indicators: List<String>?
     attributes: Any?
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
 }
 
 value ConceptMutationResult {
@@ -569,9 +577,16 @@ contract ScopedConceptLookup {
         -- An export holds everything the graph holds, one RDF statement per
         -- line, in a deterministic order. A concept's description, scope,
         -- entity type, alternative labels, indicators, parents, identifier and
-        -- attributes are all written; labels carry no language tag unless one
-        -- was given. A scalar attribute is a typed literal, a keyword or a nil
-        -- a literal of a library datatype, a nested value one JSON literal
+        -- attributes are all written; the label and description carry no
+        -- language tag, and the labels and comments given in a language carry
+        -- its tag. Its see-also and is-defined-by annotations are written, and
+        -- the header's version, license, creator and prefixes. A compact name
+        -- whose prefix the ontology declares is written in the namespace that
+        -- prefix abbreviates and reads back as the same compact name. An
+        -- export that would write two names of one kind (concepts, classes or
+        -- predicates) at the same IRI is refused, naming them. A scalar
+        -- attribute is a typed literal; a keyword or a nil is a literal of a
+        -- library datatype; a nested value is one JSON literal
         -- when JSON represents it exactly and otherwise one literal of the
         -- library's EDN datatype. Each relationship is a statement on a stable
         -- IRI derived from its identifier, carrying its metadata. Declared
@@ -585,6 +600,20 @@ contract ScopedConceptLookup {
         -- literal, language and datatype; a part that is absent and a part
         -- that is empty are the same), and exporting it again yields the
         -- identical text.
+
+    @invariant TaggedTextAndPrefixesAreChecked
+        -- A language tag is a well-formed BCP 47 tag, a prefix name a
+        -- well-formed Turtle prefix and its namespace an absolute IRI. A
+        -- prefix the library already uses (rdf, rdfs, owl, skos, xsd, dcterms)
+        -- cannot be declared with another namespace. A request that breaks
+        -- any of these is refused, naming it. Changing the prefixes replaces
+        -- the whole map.
+
+    @invariant TurtleHoldsTheSameStatements
+        -- The Turtle rendering of an export declares every prefix it uses and
+        -- holds exactly the statements of the N-Triples export, one per line;
+        -- a name whose local part Turtle cannot abbreviate is written as a
+        -- full IRI.
 
     @invariant ScopedSearchAndExport
         -- Reads never cross tenant boundaries. Concept collections follow the
@@ -681,6 +710,11 @@ entity Ontology {
     scope: Any?
     description: String?
     base_uri: String?
+    version: String?
+    license: String?
+    creator: String?
+    -- prefixes maps a prefix name to the namespace IRI it abbreviates.
+    prefixes: Any?
     revision: Integer
     created_at: Timestamp
     concepts: Concept with ontology = this
@@ -701,6 +735,12 @@ entity Concept {
     broader_uris: List<String>
     indicators: List<String>?
     attributes: Any?
+    -- labels and comments map a language tag to text in that language;
+    -- label and description stay the concept's untagged text.
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
     created_at: Timestamp
     updated_at: Timestamp?
 
@@ -778,7 +818,7 @@ config {
 }
 
 rule InitializeOntology {
-    when: InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, predicate_policies)
+    when: InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, version, license, creator, prefixes, predicate_policies)
     requires: nonblank(name)
     requires: requested_ontology_id = null or not ontology_identifier_taken(consumer, requested_ontology_id)
     let ontology_id = requested_ontology_id ?? new_identifier()
@@ -790,6 +830,10 @@ rule InitializeOntology {
             scope: scope,
             description: description,
             base_uri: base_uri,
+            version: version,
+            license: license,
+            creator: creator,
+            prefixes: prefixes,
             revision: 1,
             created_at: now
         )
@@ -828,6 +872,10 @@ rule AddConcept {
         broader_uris: definition.broader_uris ?? [],
         indicators: definition.indicators,
         attributes: definition.attributes,
+        labels: definition.labels,
+        comments: definition.comments,
+        see_also: definition.see_also,
+        is_defined_by: definition.is_defined_by,
         created_at: now,
         updated_at: null
     )
@@ -861,6 +909,14 @@ rule UpdateConcept {
             concept.indicators = changes.indicators
         if changes.attributes != null:
             concept.attributes = changes.attributes
+        if changes.labels != null:
+            concept.labels = changes.labels
+        if changes.comments != null:
+            concept.comments = changes.comments
+        if changes.see_also != null:
+            concept.see_also = changes.see_also
+        if changes.is_defined_by != null:
+            concept.is_defined_by = changes.is_defined_by
         concept.updated_at = now
     ensures: ontology.revision = ontology.revision + 1
     @guidance
@@ -967,12 +1023,16 @@ rule UpdatePredicatePolicy {
 }
 
 rule UpdateOntologyMetadata {
-    when: OntologyUpdateRequested(ontology, name, description, scope, base_uri)
+    when: OntologyUpdateRequested(ontology, name, description, scope, base_uri, version, license, creator, prefixes)
     requires: name = null or nonblank(name)
     ensures: ontology.name = name ?? ontology.name
     ensures: ontology.description = description ?? ontology.description
     ensures: ontology.scope = scope ?? ontology.scope
     ensures: ontology.base_uri = base_uri ?? ontology.base_uri
+    ensures: ontology.version = version ?? ontology.version
+    ensures: ontology.license = license ?? ontology.license
+    ensures: ontology.creator = creator ?? ontology.creator
+    ensures: ontology.prefixes = prefixes ?? ontology.prefixes
     ensures: ontology.revision = ontology.revision + 1
 }
 
@@ -1102,7 +1162,7 @@ invariant SourceVersionsAreScoped {
 surface OntologyGraph {
     facing consumer: OntologyConsumer
     provides:
-        InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, predicate_policies)
+        InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, version, license, creator, prefixes, predicate_policies)
         ConceptCreationRequested(ontology, definition)
         ConceptUpdateRequested(ontology, concept, changes)
         ConceptDeletionRequested(ontology, concept)
@@ -1117,7 +1177,7 @@ surface OntologyGraph {
             write_once, identity_stable, equivalent_to, uri_stable)
         ClassUpdateRequested(declaration, changes)
         PredicateUpdateRequested(policy, changes)
-        OntologyUpdateRequested(ontology, name, description, scope, base_uri)
+        OntologyUpdateRequested(ontology, name, description, scope, base_uri, version, license, creator, prefixes)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
         GraphExportRequested(ontology, revision)

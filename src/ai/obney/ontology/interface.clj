@@ -57,9 +57,18 @@
   Request
     Required: :name (nonblank string).
     Optional: :ontology-id (UUID or nonblank string, chosen by the caller),
-              :scope (keyword/string), :description, :base-uri and
+              :scope (keyword/string), :description, :base-uri,
+              :version, :license, :creator (nonblank strings),
+              :prefixes (prefix name mapped to the namespace IRI it abbreviates) and
               :predicate-policies (predicate strings mapped to policies).
     Commands: :request-id, :expected-revision.
+
+    A prefix name is a well-formed Turtle prefix: a letter, then letters, digits,
+    underscores, dots or hyphens, not ending in a dot. A namespace is an absolute IRI.
+    The standard prefixes rdf, rdfs, owl, skos, xsd and dcterms may be declared only
+    with their own namespaces. A request that breaks a rule is refused as incorrect,
+    naming the value. A compact name `p:local` whose prefix the ontology declares is
+    written in that namespace by export-snapshot and export-turtle.
 
     See register-predicate! for policy fields. A new graph starts at revision 1;
     its pre-creation revision is 0.
@@ -83,6 +92,16 @@
       :broader          Vector of parent URIs.
       :indicators       Vector of strings.
       :attributes, :provenance, :entity-type, :alt-labels
+      :labels           Map from a language tag to the label in that language.
+                        :label stays the label without a language tag.
+      :comments         Map from a language tag to a comment in that language.
+                        :description stays the definition without a language tag.
+      :see-also         Vector of names (IRIs or compact names) of related resources.
+      :is-defined-by    One name of the resource that defines the concept.
+    A language tag is a well-formed BCP 47 tag, [A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*;
+    label and comment texts are nonblank strings; a name holds no whitespace or
+    angle brackets. A request that breaks a rule is refused as incorrect, naming the
+    value. Every concept read returns these fields as stored; search does not read them.
     A concept carries no vector: a request that names :embedding or :embedding-model is
     rejected by name. A host's vector index (see catch-up-index!) computes vectors from
     the concept's text.
@@ -110,6 +129,7 @@
       :label, :description
       :broader, :indicators, :attributes
       :scope, :alt-labels, :provenance, :entity-type
+      :labels, :comments, :see-also, :is-defined-by (see create-concept!)
     A change that names another field, a vector among them, is rejected by name.
 
     Optional command fields: :request-id, :expected-revision.
@@ -439,8 +459,9 @@
   "Change the metadata of ontology-id after it was created.
 
   Request
-    Any of :name (nonblank), :description, :scope and :base-uri. A field the request names
-    replaces the old one; a field it leaves out, or names as nil, stays as it was.
+    Any of :name (nonblank), :description, :scope, :base-uri, :version, :license,
+    :creator (nonblank strings) and :prefixes (see create-ontology! for its rules).
+    A field the request names replaces the old one, :prefixes as a whole; a field it leaves out, or names as nil, stays as it was.
     Optional command fields: :request-id, :expected-revision.
     Any other request field is rejected by name, and so is a request that names nothing
     to change.
@@ -451,7 +472,9 @@
 
   Returns
     {:ontology-id UUID :name string :scope keyword-or-string :description string
-     :base-uri string :revision integer}, the metadata after the change, or an anomaly.
+     :base-uri string :version string :license string :creator string :prefixes map
+     :revision integer}, the metadata after the change (a field the ontology does not
+    hold is absent), or an anomaly.
 
   Errors
     A blank name, or a field of the wrong type: incorrect. Missing ontology: not-found."
@@ -580,8 +603,10 @@
   Exports of this library
     Content that carries the export's format statement (see export-snapshot) is
     read back as the graph it holds: concepts with their identifiers and
-    attributes, relationships with their identifiers and metadata, and the
-    declared classes and predicate policies. Importing an export into a fresh
+    attributes, labels and comments in a language, annotations, relationships
+    with their identifiers and metadata, and the declared classes and predicate
+    policies. The target keeps the header its caller created; the export's
+    declared prefixes are used to read its names back as compact names. Importing an export into a fresh
     ontology with the same header reproduces the graph, and a second export is
     identical. The schema and the data are one command: one append, one guard
     and one revision, so a refused import changes nothing, and :expected-revision
@@ -606,7 +631,8 @@
 
 (defn get-ontology
   "Return ontology metadata, predicate policies and current :revision.
-  Declared classes are under :classes, keyed by class name; the key is absent
+  The metadata is the name, scope, description and base URI, and the version, license,
+  creator and prefixes the ontology holds. Declared classes are under :classes, keyed by class name; the key is absent
   when the ontology declares none.
 
   Returns nil if the ontology is absent in this tenant.
@@ -950,8 +976,18 @@
     and symmetric views, plus incident cross-graph links.
 
   The export is lossless: one RDF statement per line, full IRIs, sorted.
-    The header (name, description, scope) is on the base IRI. Each concept
-    writes its label (no language tag), definition (its :description),
+    The header is on the base IRI: its name, description, scope, version
+    (owl:versionInfo), license and creator (dcterms; an absolute IRI is written
+    as an IRI, other text as a plain literal) and each declared prefix, as a
+    statement under urn:ai.obney.ontology:prefix: named for the prefix, whose
+    object is its namespace. A compact name whose prefix the ontology declares
+    is written in that prefix's namespace and read back as the same compact name;
+    a name that would not read back exactly, such as one in overlapping namespaces
+    (the longest matching namespace is used), also carries its exact name. Two
+    names of one kind written at the same IRI are rejected by name. Each concept
+    writes its label (no language tag), definition (its :description), its
+    labels and comments in a language as skos:prefLabel and rdfs:comment with the
+    language tag, see-also and is-defined-by as rdfs:seeAlso and rdfs:isDefinedBy,
     alternative labels, scope, entity type, indicators, identifier and every
     attribute, one typed literal per key. A keyword or nil attribute is a
     literal of a library datatype, a nested value one JSON literal when JSON
@@ -968,6 +1004,38 @@
   {:malli/schema (m/deref ::schemas/export-snapshot)}
   ([ctx ontology-id] (core/export-snapshot ctx ontology-id))
   ([ctx ontology-id revision] (core/export-snapshot ctx ontology-id revision)))
+
+(defn export-turtle
+  "Export the current graph or a specified historical revision as Turtle.
+
+  Revision
+    Omitted/nil means current. Otherwise, supply a positive integer.
+
+  Returns
+    :ontology-id, :revision
+    :turtle-output  The text: the @prefix lines, then the statements.
+    :triple-count   The number of statements.
+
+  The statements are exactly those of export-snapshot's :ttl-output, in the same order, one
+    per line (three terms and a final dot, no ; or , grouping); rdf:type is written as `a`.
+    The @prefix lines come first: the prefixes the ontology declares and every standard prefix
+    (rdf, rdfs, owl, skos, xsd, dcterms) the statements use. An IRI is written as p:local when
+    it starts with the namespace of a declared prefix (the longest one that fits) and the rest
+    is letters, digits, underscores, dots and hyphens that does not end in a dot; otherwise it
+    is a full IRI, as are datatype IRIs by the same rule. Literals are written as in the
+    N-Triples export. import-rdf! reads N-Triples, not Turtle.
+
+  Errors
+    As export-snapshot."
+  {:malli/schema (m/deref ::schemas/export-turtle)}
+  ([ctx ontology-id] (core/export-turtle ctx ontology-id))
+  ([ctx ontology-id revision] (core/export-turtle ctx ontology-id revision)))
+
+(defn export-turtle
+  "Export the current graph or a specified historical revision as Turtle."
+  {:malli/schema (m/deref ::schemas/export-turtle)}
+  ([ctx ontology-id] (core/export-turtle ctx ontology-id))
+  ([ctx ontology-id revision] (core/export-turtle ctx ontology-id revision)))
 
 (defn search
   "Return ranked concept records within ontology-id, with :score.

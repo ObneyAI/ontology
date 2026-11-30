@@ -14,7 +14,7 @@
 
 (def ^:private mutable-fields
   #{:label :description :broader :indicators :attributes
-    :scope :alt-labels :provenance :entity-type})
+    :scope :alt-labels :provenance :entity-type :labels :comments :see-also :is-defined-by})
 
 (def write-once-path
   "A write-once field of a class's instances: a mutable concept field other than :attributes,
@@ -57,11 +57,19 @@
               [:attributes {:optional true} :map]
               [:entity-type {:optional true} :string]
               [:alt-labels {:optional true} [:vector :string]]
+              [:labels {:optional true} [:map-of :string :string]]
+              [:comments {:optional true} [:map-of :string :string]]
+              [:see-also {:optional true} [:vector :string]]
+              [:is-defined-by {:optional true} :string]
               [:provenance {:optional true} :map]])
 
 (def changes [:map
               [:scope {:optional true} scope]
               [:alt-labels {:optional true} [:vector :string]]
+              [:labels {:optional true} [:map-of :string :string]]
+              [:comments {:optional true} [:map-of :string :string]]
+              [:see-also {:optional true} [:vector :string]]
+              [:is-defined-by {:optional true} :string]
               [:provenance {:optional true} :map]
               [:entity-type {:optional true} :string]
               [:label {:optional true} :string]
@@ -77,6 +85,8 @@
 
 (defschemas commands
   {:ontology/create-ontology [:map [:name :string] [:scope {:optional true} scope]
+                              [:version {:optional true} :string] [:license {:optional true} :string]
+                              [:creator {:optional true} :string] [:prefixes {:optional true} [:map-of :string :string]]
                               [:predicate-policies {:optional true} policies]]
    :ontology/create-concept [:and concept [:map [:ontology-id :uuid]]]
    :ontology/delete-concept [:map [:ontology-id :uuid] [:concept-id :uuid]]
@@ -109,6 +119,9 @@
                               [:name {:optional true} [:maybe :string]]
                               [:description {:optional true} [:maybe :string]]
                               [:scope {:optional true} [:maybe scope]]
+                              [:version {:optional true} [:maybe :string]] [:license {:optional true} [:maybe :string]]
+                              [:creator {:optional true} [:maybe :string]]
+                              [:prefixes {:optional true} [:maybe [:map-of :string :string]]]
                               [:base-uri {:optional true} [:maybe :string]]]
    :ontology/import-contribution [:map [:ontology-id :uuid] [:contribution-id :uuid]
                                  [:expected-revision {:optional true} :int]
@@ -399,6 +412,8 @@
                [:map [:name ::api/nonblank-string] [:scope {:optional true} ::api/scope]
                 [:ontology-id {:optional true} ::api/ontology-id]
                 [:description {:optional true} :string] [:base-uri {:optional true} :string]
+                [:version {:optional true} :string] [:license {:optional true} :string]
+                [:creator {:optional true} :string] [:prefixes {:optional true} [:map-of :string :string]]
                 [:predicate-policies {:optional true} ::api/policies]]))
 
    ::api/concept-request
@@ -473,6 +488,9 @@
                       [:description {:optional true} [:maybe :string]]
                       [:scope {:optional true} [:maybe ::api/scope]]
                       [:base-uri {:optional true} [:maybe :string]]
+                      [:version {:optional true} [:maybe :string]] [:license {:optional true} [:maybe :string]]
+                      [:creator {:optional true} [:maybe :string]]
+                      [:prefixes {:optional true} [:maybe [:map-of :string :string]]]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
    ::api/import-envelope
@@ -549,7 +567,9 @@
    ::api/ontology-update-result
    (mu/merge ::api/command-result
              [:map [:name ::api/nonblank-string] [:scope {:optional true} ::api/scope]
-              [:description {:optional true} :string] [:base-uri {:optional true} :string]])
+              [:description {:optional true} :string] [:base-uri {:optional true} :string]
+              [:version {:optional true} :string] [:license {:optional true} :string]
+              [:creator {:optional true} :string] [:prefixes {:optional true} [:map-of :string :string]]])
 
    ::api/contribution-result
    (mu/merge ::api/command-result
@@ -564,6 +584,8 @@
     [:predicate-policies ::api/policies] [:created-at :string]
     [:scope {:optional true} ::api/scope] [:description {:optional true} :string]
     [:base-uri {:optional true} :string]
+    [:version {:optional true} :string] [:license {:optional true} :string]
+    [:creator {:optional true} :string] [:prefixes {:optional true} [:map-of :string :string]]
     [:classes {:optional true} [:map-of ::api/nonblank-string ::api/class-declaration]]]
 
    ::api/concept
@@ -606,6 +628,9 @@
     [:relationships [:vector ::api/relationship]] [:tbox ::api/tbox] [:abox [:vector ::api/individual]]
     [:rdf-triples [:vector ::api/rdf-triple]] [:ttl-output :string] [:triple-count nat-int?]
     [:checksum [:re #"[0-9a-f]{64}"]]]
+
+   ::api/turtle-snapshot
+   [:map [:ontology-id :uuid] [:revision ::api/revision] [:turtle-output :string] [:triple-count nat-int?]]
 
    ::api/graph-event-types
    [:set :qualified-keyword]})
@@ -703,6 +728,8 @@
    ::api/get-canonical-mappings (signature [::api/context ::api/ontology-id] ::api/canonical-map)
    ::api/export-snapshot [:function (signature [::api/context ::api/ontology-id] ::api/snapshot)
                      (signature [::api/context ::api/ontology-id [:maybe ::api/revision]] ::api/snapshot)]
+   ::api/export-turtle [:function (signature [::api/context ::api/ontology-id] ::api/turtle-snapshot)
+                       (signature [::api/context ::api/ontology-id [:maybe ::api/revision]] ::api/turtle-snapshot)]
    ::api/fuse [:function
                [:=> [:cat [:map-of ::api/list-name [:vector ::api/fusion-item]]] [:vector ::api/fused-item]]
                [:=> [:cat [:map-of ::api/list-name [:vector ::api/fusion-item]] ::api/fusion-options] [:vector ::api/fused-item]]]

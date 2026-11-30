@@ -12,6 +12,8 @@
   [:map {:closed true}
    [:ontology [:map {:closed true} [:request-id :uuid] [:name ::api/nonblank-string]
                [:description {:optional true} :string] [:base-uri {:optional true} :string]
+               [:version {:optional true} :string] [:license {:optional true} :string]
+               [:creator {:optional true} :string] [:prefixes {:optional true} [:map-of :string :string]]
                [:scope {:optional true} ::api/scope] [:predicate-policies {:optional true} ::api/policies]]]
    [:concepts [:vector ::api/concept-definition]]
    [:relationships [:vector [:map {:closed true} [:source-uri ::api/nonblank-string]

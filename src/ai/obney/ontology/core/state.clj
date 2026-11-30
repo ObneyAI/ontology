@@ -273,7 +273,8 @@
             :ontology/ontology-created
             (-> state
                 (assoc-in [:ontologies oid]
-                          (-> (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
+                          (-> (select-keys e [:ontology-id :name :scope :description :base-uri :created-at
+                                                   :version :license :creator :prefixes])
                               (assoc :predicate-policies (merge default-predicates (:predicate-policies e)))))
                 (record-definition oid e))
 
@@ -295,6 +296,7 @@
             (-> (put-concept state oid
                              (-> (select-keys e [:uri :label :description :scope :broader :indicators
                                                  :provenance :attributes :created-at :entity-type :alt-labels
+                                                 :labels :comments :see-also :is-defined-by
                                                  :parent-relationship-ids])
                                  (assoc :concept-id (:concept-id e))))
                 (record-definition [oid (:concept-id e)] e))
@@ -391,7 +393,8 @@
             (dissoc ::settled)))
       (let [s (case (:event/type e)
                 :ontology/ontology-created (assoc-in s [:ontologies oid]
-                                             (assoc (select-keys e [:ontology-id :name :scope :description :base-uri :created-at])
+                                             (assoc (select-keys e [:ontology-id :name :scope :description :base-uri :created-at
+                                                   :version :license :creator :prefixes])
                                                     :predicate-policies (merge default-predicates (:predicate-policies e))))
                 :ontology/predicate-registered (assoc-in s [:ontologies oid :predicate-policies (:predicate e)] (:policy e))
                 :ontology/class-declared (assoc-in s [:ontologies oid :classes (:class e)] (class-declaration e))

@@ -10,6 +10,7 @@
             [ai.obney.ontology.core.lifecycle :as lifecycle]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.ontology.core.lossless :as lossless]
+            [ai.obney.ontology.core.tagged :as tagged]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
             [ai.obney.ontology.core.source-registry :as source-registry]
             [ai.obney.grain.command-processor-v2.interface :refer [defcommand]]
@@ -316,12 +317,14 @@
         id (or chosen (random-uuid))]
     (fn [s]
       (require! (nonblank? name) "Ontology name must be nonblank")
+      (tagged/check-header! p)
       (validate-initial-policies! (:predicate-policies p))
       (let [hash (when chosen (definition-hash p))]
         (or (when chosen
               (claim-identifier s id (boolean (get-in s [:ontologies id])) false hash "Ontology ID already exists"))
             {:type :ontology/ontology-created
-             :body (cond-> (assoc (select-keys p [:name :scope :description :base-uri :predicate-policies])
+             :body (cond-> (assoc (select-keys p [:name :scope :description :base-uri :predicate-policies
+                                                  :version :license :creator :prefixes])
                                   :ontology-id id :created-at (str (java.time.Instant/now)))
                      hash (assoc :definition-hash hash))
              :result {:ontology-id id}})))))
@@ -338,6 +341,7 @@
         id (or chosen (random-uuid))]
     (fn [s]
       (require-ontology! s ontology-id)
+      (tagged/check-concept! p)
       (let [hash (when chosen (definition-hash p))]
         (or (when chosen
               (claim-identifier s [ontology-id id]
@@ -348,7 +352,8 @@
               (when (get-in s [:concepts [ontology-id uri]]) (fail! ::anom/conflict "Concept URI already exists"))
               {:type :ontology/concept-created
                :body (cond-> (assoc (select-keys p [:ontology-id :uri :label :description :scope :broader
-                                                    :indicators :attributes :provenance :entity-type :alt-labels])
+                                                    :indicators :attributes :provenance :entity-type :alt-labels
+                                                    :labels :comments :see-also :is-defined-by])
                                     :concept-id id :created-at (str (java.time.Instant/now)))
                        (contains? p :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader p)))
                        hash (assoc :definition-hash hash))
@@ -360,9 +365,11 @@
     (let [key (first (get-in s [:indexes :concept-ids [ontology-id concept-id]]))
           c (get-in s [:concepts key])
           changes (select-keys changes [:label :description :broader :indicators :attributes
-                                        :scope :alt-labels :provenance :entity-type])]
+                                        :scope :alt-labels :provenance :entity-type
+                                        :labels :comments :see-also :is-defined-by])]
       (when-not c (fail! ::anom/not-found "Concept not found"))
       (require! (seq changes) "No mutable fields supplied")
+      (tagged/check-concept! changes)
       {:type :ontology/concept-updated
        :body (cond-> {:ontology-id ontology-id :concept-id concept-id :uri (:uri c) :changes changes
                       :updated-at (str (java.time.Instant/now))}
@@ -461,8 +468,10 @@
   [{:keys [ontology-id] :as request}]
   (fn [s]
     (require-ontology! s ontology-id)
-    (let [changes (into {} (remove (comp nil? val)) (select-keys request [:name :description :scope :base-uri]))]
+    (let [changes (into {} (remove (comp nil? val))
+                        (select-keys request [:name :description :scope :base-uri :version :license :creator :prefixes]))]
       (require! (seq changes) "No ontology fields supplied")
+      (tagged/check-header! changes)
       (when (contains? changes :name) (require! (nonblank? (:name changes)) "Ontology name must be nonblank"))
       (doseq [field [:description :base-uri]]
         (when (contains? changes field) (require! (string? (get changes field)) (str "Ontology " (clojure.core/name field) " must be a string"))))
@@ -470,7 +479,8 @@
         (require! (or (keyword? (:scope changes)) (string? (:scope changes))) "Ontology scope must be a keyword or string"))
       {:type :ontology/ontology-updated
        :body {:ontology-id ontology-id :changes changes}
-       :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes) [:name :scope :description :base-uri])})))
+       :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes)
+                           [:name :scope :description :base-uri :version :license :creator :prefixes])})))
 
 (def ^:private changeable-rules [:symmetric? :inverse :hierarchical? :cross-ontology? :refines :equivalent-to :transitive? :domain :range :functional? :inverse-functional?])
 
@@ -684,6 +694,7 @@
     (require! (nonblank? (:content-hash source)) "Source content hash must be nonblank")
     (check-resolution-policy! resolution-policy)
     (rdf/validate-triples! (or rdf-triples []))
+    (doseq [concept (:concepts p)] (tagged/check-concept! concept))
     (doseq [individual abox :when (contains? individual :properties)]
       (require! (map? (:properties individual)) "Individual properties must be a map"))
     (let [{:keys [on-existing on-deleted]} (import-options/options! p)

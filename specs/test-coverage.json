@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "b9ebf71cbc005877097943b32bcaa387075be4b9112c58f41daf4401afd82aef",
+  "spec_sha256": "2c7876282009c710be7671a92fe8ae33c992b1d99d5bc974c1293f2282854a36",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -2125,9 +2125,87 @@
         "ai.obney.ontology.lossless-export-test/an-import-of-an-export-that-fails-applies-nothing",
         "ai.obney.ontology.lossless-export-test/statements-the-library-did-not-understand-return-as-they-were",
         "ai.obney.ontology.lossless-export-test/a-statement-stored-without-its-empty-parts-returns-as-it-was",
-        "ai.obney.ontology.lossless-export-test/a-value-an-export-cannot-write-exactly-is-refused-naming-it"
+        "ai.obney.ontology.lossless-export-test/a-value-an-export-cannot-write-exactly-is-refused-naming-it",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/a-compact-name-is-written-in-the-namespace-its-prefix-declares",
+        "ai.obney.ontology.rich-export-edges-test/names-that-do-not-read-back-from-their-iris-keep-their-exact-form",
+        "ai.obney.ontology.rich-export-edges-test/an-annotation-that-is-also-a-relationship-statement-is-kept-apart-from-it",
+        "ai.obney.ontology.rich-export-edges-test/statements-the-library-holds-without-understanding-stay-statements",
+        "ai.obney.ontology.rich-export-edges-test/header-values-read-back-as-the-same-text",
+        "ai.obney.ontology.rich-export-edges-test/two-names-written-at-one-iri-are-refused-by-name"
       ],
-      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly. An import of an export commits its schema and data in one append; absent entity types stay absent; statements the library did not understand return as the same statements."
+      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly. An import of an export commits its schema and data in one append; absent entity types stay absent; statements the library did not understand return as the same statements. Labels and comments in other languages carry their tags; see-also, is-defined-by and the header version, license, creator and prefixes return; compact names expand through declared prefixes and read back compact."
+    },
+    "prose.TaggedTextAndPrefixesAreChecked": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/malformed-tags-and-prefixes-are-refused-naming-them",
+        "ai.obney.ontology.rich-export-edges-test/every-write-path-checks-the-new-fields"
+      ],
+      "review": "Malformed language tags, prefix names, non-absolute namespaces and redeclared standard prefixes are refused by name."
+    },
+    "prose.TurtleHoldsTheSameStatements": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-turtle-rendering-holds-the-same-statements",
+        "ai.obney.ontology.rich-export-edges-test/turtle-of-a-past-revision-holds-that-revisions-statements"
+      ],
+      "review": "Expanded through its declarations, the Turtle rendering is exactly the N-Triples export, one statement per line, with full IRIs where Turtle cannot abbreviate."
+    },
+    "entity-optional.Concept.labels": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.comments": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.see_also": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.is_defined_by": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Ontology.version": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.license": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.creator": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.prefixes": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
     }
   }
 }
