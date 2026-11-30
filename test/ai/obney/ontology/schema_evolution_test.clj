@@ -57,7 +57,7 @@
     (let [graph (catalogue ctx)]
       (is (= ["Work" "Item"] (:super-classes (h/ok! (o/update-class! ctx graph {:class "Book" :super-classes ["Work" "Item"]})))))
       (is (= {:class "Book" :super-classes ["Work" "Item"] :disjoint-with [] :equivalent-to [] :exactly-once [] :write-once []
-              :identity-stable? false}
+              :identity-stable? false :uri-stable? false}
              (get-in (o/get-ontology ctx graph) [:classes "Book"]))
           "the keys a change does not name stay as they were")
       (add! ctx graph "urn:novel" "Book")
@@ -81,9 +81,8 @@
       (add! ctx graph "urn:di" "Person")
       (is (nil? (category (link ctx graph "urn:novel" "cat:editedBy" "urn:cy"))))
       (is (unchanged? ctx #(link ctx graph "urn:novel" "cat:seriesEditedBy" "urn:di")) "the changed rule binds later writes")
-      (is (= :cognitect.anomalies/incorrect
-             (category (o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:symmetric? true}})))
-          "rules that shape how reads show relationships stay as registered")
+      (is (nil? (category (o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:symmetric? true}})))
+          "a property's characteristics change like its other rules")
       (is (= :cognitect.anomalies/incorrect
              (category (o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:refines ["cat:madeBy"]}}))))
       (is (= :cognitect.anomalies/not-found

@@ -128,7 +128,8 @@
               :when (and after prior)]
         (when-let [message (let [classes (constraints/classes-of before (first key))]
                              (or (constraints/write-once-violation classes prior after)
-                                 (constraints/identity-class-violation classes prior after)))]
+                                 (constraints/identity-class-violation classes prior after)
+                                 (constraints/uri-class-violation classes prior after)))]
           (fail! ::anom/incorrect message)))
       (doseq [key edges :let [edge (get-in s [:edges key])] :when edge]
         (validate-relationship! s edge)
@@ -470,11 +471,11 @@
        :body {:ontology-id ontology-id :changes changes}
        :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes) [:name :scope :description :base-uri])})))
 
-(def ^:private changeable-rules [:refines :equivalent-to :transitive? :domain :range :functional? :inverse-functional?])
+(def ^:private changeable-rules [:symmetric? :inverse :hierarchical? :cross-ontology? :refines :equivalent-to :transitive? :domain :range :functional? :inverse-functional?])
 
 (defn update-predicate-change
   "Change the schema rules of a registered predicate: a named rule is replaced, a nil one removed,
-   the rest stay. The rules that shape relationship views and indexes cannot change. The event
+   the rest stay. That includes whether it is symmetric, hierarchical or cross-ontology and its inverse. The event
    records only what changed. Whether the graph the change leaves satisfies it is checked per append."
   [{:keys [ontology-id predicate policy]}]
   (fn [s]
@@ -494,6 +495,9 @@
       (doseq [other (:equivalent-to policy)]
         (require! (get-in s [:ontologies ontology-id :predicate-policies other])
                   (str "Equivalent predicate is not registered: " other)))
+      (when-let [inverse (:inverse policy)]
+        (require! (get-in s [:ontologies ontology-id :predicate-policies inverse])
+                  (str "Inverse predicate is not registered: " inverse)))
       (doseq [[field label] [[:domain "domain"] [:range "range"]] :let [class (get policy field)] :when (some? class)]
         (require! (get-in s [:ontologies ontology-id :classes class])
                   (str "Undeclared " label " class: " class)))
@@ -529,7 +533,8 @@
           equivalent (get request :equivalent-to [])
           restrictions (get request :exactly-once [])
           write-once (get request :write-once [])
-          identity-stable? (boolean (:identity-stable? request))]
+          identity-stable? (boolean (:identity-stable? request))
+          uri-stable? (boolean (:uri-stable? request))]
       (require! (nonblank? name) "Class must be nonblank")
       (when (get-in s [:ontologies ontology-id :classes name]) (fail! ::anom/conflict "Class already declared"))
       (check-class-references! s ontology-id {:super-classes superclasses :disjoint-with disjoint-with
@@ -537,14 +542,15 @@
       (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
                          :equivalent-to (vec equivalent)
                          :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)
-                         :write-once (vec write-once) :identity-stable? identity-stable?}]
+                         :write-once (vec write-once) :identity-stable? identity-stable?
+                         :uri-stable? uri-stable?}]
         (when-let [[a b] (constraints/disjoint-pair (constraints/classes-of s ontology-id) declaration)]
           (fail! ::anom/incorrect (str "Instances of " name " would belong to the disjoint classes " a " and " b)))
         {:type :ontology/class-declared
          :body (assoc declaration :ontology-id ontology-id)
          :result declaration}))))
 
-(def ^:private class-fields [:super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable?])
+(def ^:private class-fields [:super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable? :uri-stable?])
 
 (defn update-class-change
   "Change a declared class: the named parts replace the old ones, the rest stay. The event records
@@ -565,7 +571,8 @@
                       (contains? named :exactly-once)
                       (assoc :exactly-once (mapv #(select-keys % [:property :direction]) (:exactly-once named)))
                       (contains? named :write-once) (assoc :write-once (vec (:write-once named)))
-                      (contains? named :identity-stable?) (assoc :identity-stable? (boolean (:identity-stable? named))))]
+                      (contains? named :identity-stable?) (assoc :identity-stable? (boolean (:identity-stable? named)))
+                      (contains? named :uri-stable?) (assoc :uri-stable? (boolean (:uri-stable? named))))]
         {:type :ontology/class-updated
          :body {:ontology-id ontology-id :class name :changes changes}
          :result (state/class-declaration (merge old changes))}))))

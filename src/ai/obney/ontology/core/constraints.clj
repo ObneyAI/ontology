@@ -311,6 +311,26 @@
            (concept-class after) ", whose instances are not"))))
 
 ;; =============================================================================
+;; URI-stable classes
+;; =============================================================================
+(defn uri-holder
+  "The class that makes a concept's URI stable, or nil: the first, by name, among its class and its
+   superclasses that declares its instances URI-stable or identity-stable (an identity-stable
+   instance is never renamed either)."
+  [classes concept]
+  (first (filter #(let [d (get classes %)] (or (:uri-stable? d) (:identity-stable? d)))
+                 (sort (closure classes (concept-class concept))))))
+
+(defn uri-class-violation
+  "What a change of class makes of a URI-stable concept, or nil: its class cannot change to one
+   whose instances are not URI-stable."
+  [classes before after]
+  (when-let [holder (uri-holder classes before)]
+    (when-not (uri-holder classes after)
+      (str (:uri before) " is URI-stable as an instance of " holder ", so its class cannot change to "
+           (concept-class after) ", whose instances are not"))))
+
+;; =============================================================================
 ;; Schema changes
 ;; =============================================================================
 (defn- class-cycles [classes]
@@ -355,11 +375,43 @@
         :when break]
     break))
 
+(defn- cross-ontology-breaks
+  "Every stored relationship of a property that does not permit cross-ontology relationships but
+   connects two ontologies."
+  [s oid]
+  (for [key (sort (get-in s [:indexes :outgoing oid]))
+        :let [[so su predicate to tu] key]
+        :when (and (not= so to) (not (:cross-ontology? (policy s oid predicate))))]
+    {:rule :cross-ontology :uri su :property predicate
+     :message (str "The " predicate " relationship from " su " to " tu " in another graph breaks the property, "
+                   "which does not permit cross-ontology relationships")}))
+
+(defn- hierarchy-reaches? [adjacency from goal]
+  (loop [pending [from] seen #{}]
+    (when-let [node (peek pending)]
+      (cond (= node goal) true
+            (seen node) (recur (pop pending) seen)
+            :else (recur (into (pop pending) (keys (get adjacency node))) (conj seen node))))))
+
+(defn- hierarchy-cycles
+  "Every stored relationship of a hierarchical property of the ontology that closes a cycle in the
+   hierarchy."
+  [s oid]
+  (let [adjacency (get-in s [:indexes :hierarchy])]
+    (for [[predicate {:keys [hierarchical?]}] (sort-by key (get-in s [:ontologies oid :predicate-policies]))
+          :when hierarchical?
+          key (sort (get-in s [:indexes :predicate-edges [oid predicate]]))
+          :let [[so su _ to tu] key]
+          :when (hierarchy-reaches? adjacency [to tu] [so su])]
+      {:rule :hierarchy-cycle :uri su :property predicate
+       :message (str "The hierarchical " predicate " relationship from " su " to " tu " closes a cycle in the hierarchy")})))
+
 (defn schema-violations
   "Every rule the ontology's declarations break over the whole graph in state s, which must be
    indexed: a class hierarchy or a refinement hierarchy that cycles, a declared class whose
    closure holds two disjoint classes, a relationship, as every read shows it, that breaks a rule
-   of its property, and an instance that breaks an exactly-once restriction. Each violation is a
+   of its property (including a cross-graph relationship of a property that does not permit one,
+   and a hierarchical relationship closing a cycle), and an instance that breaks an exactly-once restriction. Each violation is a
    map with its :rule, a human :message and what it concerns (:class, or :uri and :property).
    This scans the ontology: it is meant for schema changes, not for ordinary writes."
   [s oid]
@@ -368,5 +420,7 @@
         (into (class-cycles classes))
         (into (property-cycles s oid))
         (into (disjoint-classes classes))
+        (into (cross-ontology-breaks s oid))
+        (into (hierarchy-cycles s oid))
         (into (relationship-breaks s oid))
         (into (restriction-breaks s oid)))))

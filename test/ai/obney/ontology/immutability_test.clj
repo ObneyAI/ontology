@@ -44,7 +44,7 @@
     (let [graph (archive ctx)
           classes (:classes (o/get-ontology ctx graph))]
       (is (= {:class "Accession" :super-classes [] :disjoint-with [] :equivalent-to [] :exactly-once []
-              :write-once [[:attributes :accession-number] [:entity-type]] :identity-stable? false}
+              :write-once [[:attributes :accession-number] [:entity-type]] :identity-stable? false :uri-stable? false}
              (get classes "Accession")))
       (is (true? (get-in classes ["Landmark" :identity-stable?])))
       (is (= [] (get-in classes ["Monument" :write-once])) "declarations read back with defaults")

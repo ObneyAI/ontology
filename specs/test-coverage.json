@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "2afdd8c416185d9c0f35a7895a2f2cb16baa550f073f3d5300aa55fec914dec7",
+  "spec_sha256": "0a6c5866d3a641eec7130f3f6553ff24ecd662a9b742b847539d9fdb9c3d9f5e",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1726,7 +1726,12 @@
         "ai.obney.ontology.schema-evolution-more-test/a-replayed-log-reproduces-the-changed-schema",
         "ai.obney.ontology.schema-evolution-more-test/an-ordinary-write-after-a-schema-change-does-not-scan-the-ontology",
         "ai.obney.ontology.schema-evolution-more-test/a-batch-whose-schema-change-the-graph-still-breaks-is-rejected",
-        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change"
+        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-becomes-symmetric-after-its-relationships-land",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-gains-an-inverse-and-becomes-hierarchical",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-may-become-cross-ontology",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-characteristic-change-the-graph-breaks-is-refused",
+        "ai.obney.ontology.hierarchical-change-cycle-test/a-hierarchical-change-that-closes-a-cycle-is-refused-and-records-nothing"
       ],
       "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology. A batch whose change the graph still breaks is rejected; prepared writes conflict with concurrent property and metadata changes; turning rules off frees later writes; violations carry the property and a message; replay reproduces the changed schema; ordinary writes never scan."
     },
@@ -2095,6 +2100,15 @@
         "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected"
       ],
       "review": "A new property whose rules its equivalent's relationships would break is rejected."
+    },
+    "prose.UriStableClasses": {
+      "tests": [
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-uri-stable-instance-is-never-renamed-but-may-be-merged-or-deleted",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/uri-stability-holds-for-every-writer-and-existing-instances",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/identity-stable-still-forbids-merge-and-delete",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/declarations-read-with-uri-stability-raised-the-projection-generation"
+      ],
+      "review": "A URI-stable instance is never renamed by any writer and cannot escape through a class change; it may be merged or deleted; existing and subclass instances are bound."
     }
   }
 }

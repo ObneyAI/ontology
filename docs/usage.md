@@ -85,6 +85,10 @@ All three operations accept `:request-id` and `:expected-revision` with the retr
 
 A class may be declared equivalent to other declared classes with `:equivalent-to`, and a property to other registered properties. Equivalent classes have the same instances, and equivalent properties the same relationships, for every read and every rule: a read of either includes the other's, with its subclasses or refinements, and the restrictions, write-once fields, domain, range, functional and inverse-functional rules of each bind both. An equivalence holds both ways, whichever side declares it. Declaring one that makes a class equivalent to a class it is disjoint with, or that the existing graph breaks, is rejected and records nothing.
 
+A class may declare its instances URI-stable with `:uri-stable? true`, for hosts whose URIs encode identity. A URI-stable instance is never renamed, whoever writes, and its class cannot change to one whose instances are not URI-stable; it may still be merged into another concept or deleted. (`:identity-stable? true` also forbids merge and delete.) The rule binds instances of subclasses and instances that existed before the declaration. `update-class!` sets or clears the flag.
+
+A registered property's characteristics may change with `update-predicate!`: `:symmetric?`, `:inverse` (a registered property), `:hierarchical?` and `:cross-ontology?`, with its refinements, equivalents, domain, range and functional rules. Like every schema change, it is checked against the whole graph it leaves: making a functional property symmetric when the reverse views would give a concept two values, closing a hierarchy cycle, or turning off `:cross-ontology?` while a cross-graph relationship of the property exists is rejected with every violation, and records nothing. Reads show the new views and hierarchy for relationships that landed before the change; stored data does not change.
+
 `owl:sameAs` is symmetric and transitive by default, so a read may ask for its closure with `:transitive? true`. Same-as links never merge, rename or change the concepts they link.
 
 ## Close the store
