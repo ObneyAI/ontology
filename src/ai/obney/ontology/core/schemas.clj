@@ -325,6 +325,24 @@
     [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
     [:max-depth {:optional true} nat-int?]]
 
+   ::api/paths-request
+   [:map {:closed true}
+    [:from ::api/nonblank-string]
+    [:to [:or ::api/nonblank-string
+          [:map {:closed true} [:ontology-id ::api/ontology-id] [:uri ::api/nonblank-string]]]]
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:max-depth {:optional true} pos-int?]
+    [:max-paths {:optional true} pos-int?]]
+
+   ::api/subgraph-request
+   [:map {:closed true}
+    [:seeds [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:max-depth {:optional true} nat-int?]
+    [:max-concepts {:optional true} pos-int?]]
+
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
                   #(and (Double/isFinite (double %)) (not (neg? %)))]]
@@ -573,7 +591,23 @@
     [:depth nat-int?] [:path [:vector :string]] [:source-seed :string] [:predicate [:maybe :string]]]
 
    ::api/hierarchy-concept
-   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth pos-int?]]})
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth pos-int?]]
+
+   ::api/path-step
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:predicate :string]
+    [:direction [:enum :outgoing :incoming]] [:relationship-id :uuid]]
+
+   ::api/path
+   [:map {:closed true} [:length pos-int?] [:steps [:vector ::api/path-step]]]
+
+   ::api/subgraph-concept
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth nat-int?]]
+
+   ::api/subgraph-result
+   [:map {:closed true}
+    [:concepts [:vector ::api/subgraph-concept]]
+    [:relationships [:vector ::api/relationship]]
+    [:truncated? :boolean]]})
 
 (defschemas search
   {::api/search-results
@@ -633,6 +667,8 @@
    ::api/expand (signature [::api/context ::api/ontology-id ::api/expand-request] [:vector ::api/activation])
    ::api/ancestors (signature [::api/context ::api/ontology-id ::api/hierarchy-request] [:vector ::api/hierarchy-concept])
    ::api/descendants (signature [::api/context ::api/ontology-id ::api/hierarchy-request] [:vector ::api/hierarchy-concept])
+   ::api/paths (signature [::api/context ::api/ontology-id ::api/paths-request] [:vector ::api/path])
+   ::api/subgraph (signature [::api/context ::api/ontology-id ::api/subgraph-request] ::api/subgraph-result)
    ::api/get-contributions (signature [::api/context ::api/ontology-id] [:vector ::api/contribution])
    ::api/get-sources (signature [::api/context ::api/ontology-id] [:vector ::api/source-record])
    ::api/get-canonical-mappings (signature [::api/context ::api/ontology-id] ::api/canonical-map)

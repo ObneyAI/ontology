@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "55c74f721c542dfc2d22acca38fde244175c42cfeb9cda4883373bc17065a32b",
+  "spec_sha256": "5f2d9cee837726088d7910cd9877d4f732dd70d39275ae265c86246c90e8adbf",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1805,7 +1805,18 @@
         "ai.obney.ontology.traversal-more-test/a-hierarchical-property-includes-its-refinements-by-default",
         "ai.obney.ontology.traversal-more-test/a-cycle-never-names-the-start-and-gives-each-concept-its-smallest-depth",
         "ai.obney.ontology.traversal-more-test/invalid-traversal-requests-are-rejected",
-        "ai.obney.ontology.traversal-more-test/a-traversal-reads-the-concepts-edges-and-not-every-edge"
+        "ai.obney.ontology.traversal-more-test/a-traversal-reads-the-concepts-edges-and-not-every-edge",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-list-the-simple-routes-shortest-first",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-follow-views-and-direction-as-neighbours-do",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-never-visits-a-concept-twice",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-reject-what-they-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-holds-the-concepts-near-its-seeds-and-the-relationships-among-them",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-follows-the-bounds-properties-and-direction-it-is-given",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-cut-by-its-bound-says-so",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order"
       ],
       "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
     },
@@ -2036,6 +2047,27 @@
         "ai.obney.ontology.colbert-test/the-reranker-ranks-candidates-by-maxsim-against-the-query"
       ],
       "review": "The companion is held to two frozen fixtures: the reference Python ColBERT rerank of 3 queries over 6 documents (identical rankings, scores within 1e-3) and the earlier JVM implementation it replaces (passages, skipped positions, row sums, truncation reports and best-passage MaxSim for five texts, three queries, 32 and 464 query rows, split at 256 tokens and kept whole). Splitting is shown to keep a long text's ending searchable. The model id is shown to change with the passage settings and not with the query rows. Settings beyond the checkpoint's limits are rejected as incorrect, naming the setting. Download is through an injected fetch: once per file, verified by size, never into a named directory; a truncated file, a missing file and a directory of another checkpoint are faults naming them. The reranker reproduces the reference order, leaves out candidates with no text, and reorders a search's fused candidates by MaxSim. Tenant isolation and the late-interaction signal, alone and fused, run on the real model. Each passage carries its verbatim text (held to the earlier implementation's passage texts, split and whole), and a search names the passage the earlier implementation found best for every query, text and query-row setting."
+    },
+    "contract-signature.ScopedConceptLookup.paths": {
+      "tests": [
+        "ai.obney.ontology.paths-and-subgraph-test/paths-list-the-simple-routes-shortest-first",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-follow-views-and-direction-as-neighbours-do",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-never-visits-a-concept-twice",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-reject-what-they-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order"
+      ],
+      "review": "paths list the simple routes between two concepts, shortest first, within a length and count bound."
+    },
+    "contract-signature.ScopedConceptLookup.subgraph": {
+      "tests": [
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-holds-the-concepts-near-its-seeds-and-the-relationships-among-them",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-follows-the-bounds-properties-and-direction-it-is-given",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-cut-by-its-bound-says-so",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer"
+      ],
+      "review": "a subgraph holds the concepts within a depth of its seeds, nearest first within a count bound, and the stored relationships among them."
     }
   }
 }
