@@ -4,7 +4,8 @@
             [ai.obney.grain.command-processor-v2.interface :as cp]
             [ai.obney.grain.time.interface :as time]
             [ai.obney.ontology.embedder :as embedder]
-            [ai.obney.ontology.index-store :as index-store]))
+            [ai.obney.ontology.index-store :as index-store]
+            [clojure.string :as str]))
 
 (defn anomaly? [x] (some? (:cognitect.anomalies/category x)))
 (defn ok! [x] (when (anomaly? x) (throw (ex-info "Fixture command failed" x))) x)
@@ -27,6 +28,17 @@
 (defn capture [ctx oid]
   {:snapshot (o/export-snapshot ctx oid) :sources (o/get-sources ctx oid)
    :contributions (o/get-contributions ctx oid) :events (graph-events ctx)})
+(defn stable-export
+  "An export's statements without the identifiers a graph draws at random: two graphs built the same
+   way export the same statements apart from these."
+  [snapshot]
+  (into [] (remove #(or (re-find #"urn:ai\.obney\.ontology:conceptId" %)
+                        (re-find #"urn:ai\.obney\.ontology:relationship:" %)))
+        (str/split-lines (:ttl-output snapshot))))
+(defn stable-snapshot
+  "An export's stable statements and its statement count, which random identifiers do not change."
+  [snapshot]
+  {:statements (stable-export snapshot) :triple-count (:triple-count snapshot)})
 (defn rejected? [f]
   (try (anomaly? (f)) (catch clojure.lang.ExceptionInfo _ true)))
 (defn replay!

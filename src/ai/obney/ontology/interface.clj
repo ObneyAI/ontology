@@ -577,6 +577,19 @@
     Concepts, relationships, schema, instances and raw triples are derived
     from content.
 
+  Exports of this library
+    Content that carries the export's format statement (see export-snapshot) is
+    read back as the graph it holds: concepts with their identifiers and
+    attributes, relationships with their identifiers and metadata, and the
+    declared classes and predicate policies. Importing an export into a fresh
+    ontology with the same header reproduces the graph, and a second export is
+    identical. The schema and the data are one command: one append, one guard
+    and one revision, so a refused import changes nothing, and :expected-revision
+    guards that append. A retry with the same :contribution-id and content
+    returns the first result; other content under that id is a conflict.
+    A class or policy that exists with other rules takes the export's rules.
+    Statements the reader does not understand stay as raw triples.
+
   Returns
     The same result shape and retry behavior as import-contribution!.
 
@@ -935,6 +948,19 @@
 
     Concept records use :concept-id. Relationships include logical inverse
     and symmetric views, plus incident cross-graph links.
+
+  The export is lossless: one RDF statement per line, full IRIs, sorted.
+    The header (name, description, scope) is on the base IRI. Each concept
+    writes its label (no language tag), definition (its :description),
+    alternative labels, scope, entity type, indicators, identifier and every
+    attribute, one typed literal per key. A keyword or nil attribute is a
+    literal of a library datatype, a nested value one JSON literal when JSON
+    represents it exactly and otherwise one EDN literal. Each stored
+    relationship is a statement on an IRI derived from its identifier, with
+    its metadata, beside the plain edge. Declared classes and predicate
+    policies are OWL; the rest of the library's fields are under
+    urn:ai.obney.ontology:. A value that cannot be written exactly is
+    rejected by name. See docs/usage.md, Export and import.
 
   Errors
     Missing graph or revision: not-found. Invalid revision value: incorrect.

@@ -13,6 +13,7 @@
    - detect-schema-extensions: Find new TBox elements
    - apply-canonical-mapping: Rewrite URIs in concepts/relationships"
   (:require [clojure.string :as str]
+            [ai.obney.ontology.core.lossless :as lossless]
             [ai.obney.ontology.core.source-registry :as source-registry]
             [clojure.set :as set]))
 
@@ -221,15 +222,7 @@
    "skos" "http://www.w3.org/2004/02/skos/core#"
    "xsd" "http://www.w3.org/2001/XMLSchema#"})
 
-(defn- escape-ttl-string [s]
-  (-> (str (or s ""))
-      (str/replace "\\" "\\\\")
-      (str/replace "\"" "\\\"")
-      (str/replace "\n" "\\n")
-      (str/replace "\r" "\\r")
-      (str/replace "\t" "\\t")
-      (str/replace "\b" "\\b")
-      (str/replace "\f" "\\f")))
+(def ^:private escape-ttl-string lossless/escape-literal)
 
 (defn- uri-term [base-uri value]
   (let [value (str value)
@@ -250,17 +243,10 @@
   (str (uri-term base-uri subject) " " (uri-term base-uri predicate) " " object-term " ."))
 
 (defn concept->ttl-triples
-  "Serialize a concept as one RDF statement per line."
+  "Serialize a concept as one RDF statement per line: every field the concept holds, labels without
+   a language tag, attributes as typed literals (see ai.obney.ontology.core.lossless)."
   [concept base-uri]
-  (when (and (:uri concept) (:label concept))
-    (let [uri (:uri concept)
-          literal #(triple-line base-uri uri %1 (str (literal-term %2) "@en"))]
-      (concat [(triple-line base-uri uri "rdf:type" (uri-term base-uri "skos:Concept"))
-               (literal "skos:prefLabel" (:label concept))]
-              (when (:definition concept) [(literal "skos:definition" (:definition concept))])
-              (when (:entity-type concept)
-                [(triple-line base-uri uri "entityType" (literal-term (:entity-type concept)))])
-              (map #(literal "skos:altLabel" %) (sort (:alt-labels concept)))))))
+  (lossless/concept-statements base-uri concept))
 
 (defn relationship->ttl-triple [{:keys [subject predicate object]} base-uri]
   (triple-line base-uri subject predicate (uri-term base-uri object)))
@@ -300,18 +286,36 @@
 
 (defn generate-owl-ttl-snapshot
   "Create deterministic Turtle (N-Triples subset), exact statement count and SHA-256.
-   Preserves supplied raw :rdf-triples, including typed and language literals."
-  [{:keys [tbox abox concepts relationships rdf-triples]}
+   Preserves supplied raw :rdf-triples, including typed and language literals.
+
+   The ontology's :ontology header (name, description, scope), its :concepts, its stored
+   :stored-relationships, declared :classes and predicate :policies are written losslessly (see
+   ai.obney.ontology.core.lossless); :relationships are plain statements, for the links to other
+   graphs."
+  [{:keys [ontology tbox abox concepts relationships stored-relationships classes policies rdf-triples]}
    {:keys [base-uri include-metadata?]
     :or {base-uri "http://ontology.local/" include-metadata? true}}]
-  (let [lines (->> (concat
-                   (when include-metadata?
-                     [(triple-line base-uri base-uri "rdf:type" (uri-term base-uri "owl:Ontology"))])
+  (let [edge-triples (into #{} (map (fn [{:keys [source-uri predicate target-uri]}]
+                                      [(lossless/name->iri base-uri source-uri) (lossless/name->iri base-uri predicate)
+                                       (lossless/name->iri base-uri target-uri)]))
+                           stored-relationships)
+        known {:header #{base-uri}
+               :concept (into #{} (map #(lossless/name->iri base-uri (:uri %))) (vals concepts))
+               :class (into #{} (map #(lossless/name->iri base-uri (:class %))) (vals classes))
+               :policy (into #{} (map #(lossless/name->iri base-uri %)) (keys policies))}
+        lines (->> (concat
+                   (when include-metadata? (lossless/header-statements base-uri ontology))
                    (tbox->ttl-lines tbox base-uri)
                    (abox->ttl-lines abox base-uri)
                    (mapcat #(concept->ttl-triples % base-uri) (vals concepts))
+                   (mapcat #(lossless/relationship-statements base-uri %) stored-relationships)
                    (map #(relationship->ttl-triple % base-uri) relationships)
-                   (map #(rdf-triple->line % base-uri) rdf-triples))
+                   (mapcat #(lossless/class-statements base-uri %) (vals classes))
+                   (mapcat (fn [[predicate policy]] (lossless/policy-statements base-uri predicate policy)) policies)
+                   (mapcat (fn [t] (if (lossless/consumable-raw? base-uri {:known known :edge-triples edge-triples} t)
+                                     (lossless/raw-statements t)
+                                     [(rdf-triple->line t base-uri)]))
+                           rdf-triples))
                   distinct sort vec)
         ttl-string (str/join "\n" lines)]
     {:ttl-string ttl-string

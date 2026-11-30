@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "6533fdb803263d907abfe6475aff99b392c40429c395e537eeafe4c2112fbd96",
+  "spec_sha256": "b9ebf71cbc005877097943b32bcaa387075be4b9112c58f41daf4401afd82aef",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -2120,9 +2120,14 @@
       "tests": [
         "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged",
         "ai.obney.ontology.lossless-export-test/an-export-writes-every-field",
-        "ai.obney.ontology.lossless-export-test/attribute-values-of-every-kind-return-exactly"
+        "ai.obney.ontology.lossless-export-test/attribute-values-of-every-kind-return-exactly",
+        "ai.obney.ontology.lossless-export-test/a-concept-without-an-entity-type-returns-without-one",
+        "ai.obney.ontology.lossless-export-test/an-import-of-an-export-that-fails-applies-nothing",
+        "ai.obney.ontology.lossless-export-test/statements-the-library-did-not-understand-return-as-they-were",
+        "ai.obney.ontology.lossless-export-test/a-statement-stored-without-its-empty-parts-returns-as-it-was",
+        "ai.obney.ontology.lossless-export-test/a-value-an-export-cannot-write-exactly-is-refused-naming-it"
       ],
-      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly."
+      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly. An import of an export commits its schema and data in one append; absent entity types stay absent; statements the library did not understand return as the same statements."
     }
   }
 }

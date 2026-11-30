@@ -26,13 +26,14 @@
   "A graph that uses every field and rule the library holds."
   [ctx graph]
   (doseq [[class axioms] [["Part" {}] ["Fastener" {:super-classes ["Part"] :write-once [[:attributes :code]]}]
-                          ["Tool" {:disjoint-with ["Part"]}] ["Assembly" {:identity-stable? true}]
+                          ["Tool" {:disjoint-with ["Part"]}] ["Assembly" {:identity-stable? true}] ["Station" {:uri-stable? true}]
                           ["Implement" {:equivalent-to ["Tool"]}]]]
     (h/ok! (o/declare-class! ctx graph (merge {:class class} axioms))))
   (doseq [[predicate policy] [["shop:partOf" {:hierarchical? true :inverse "shop:hasPart"}]
                               ["shop:hasPart" {:inverse "shop:partOf"}]
                               ["shop:fastenedTo" {:refines ["shop:partOf"] :domain "Fastener" :functional? true}]
-                              ["shop:compatibleWith" {:symmetric? true :transitive? true}]]]
+                              ["shop:compatibleWith" {:symmetric? true :transitive? true}]
+                              ["shop:near" {:symmetric? false}]]]
     (h/ok! (o/register-predicate! ctx graph {:predicate predicate :policy policy})))
   (h/ok! (o/create-concept! ctx graph {:uri "urn:cart" :label "Cart" :description "A wheeled assembly."
                                        :entity-type "Assembly" :scope :domain}))
@@ -60,6 +61,12 @@
             (o/get-relationships ctx graph))))
 
 (defn- schema [ctx graph] (select-keys (o/get-ontology ctx graph) [:classes :predicate-policies]))
+
+(defn- statements
+  "A snapshot's raw statements as statements: a part that is absent and a part that is empty are the
+   same statement."
+  [snapshot]
+  (set (map #(into {} (remove (comp nil? val)) %) (:rdf-triples snapshot))))
 
 (defn- import! [ctx graph ttl]
   (h/ok! (o/import-rdf! ctx graph {:content ttl :contribution-id (random-uuid)
@@ -128,3 +135,76 @@
               (is (= :gold (get-in back [:supplier :tier])) "a keyword inside a nested value stays a keyword")
               (is (contains? back "Legacy Code") "a string key stays a string key")
               (is (contains? back :vendor/sku) "a namespaced keyword key stays namespaced"))))))))
+
+(deftest a-concept-without-an-entity-type-returns-without-one
+  (h/with-context [ctx]
+    (let [a (new-graph ctx)]
+      (h/ok! (o/create-concept! ctx a {:uri "urn:plain" :label "Plain" :description "No type given."}))
+      (let [first-export (:ttl-output (o/export-snapshot ctx a))]
+        (h/with-context [fresh]
+          (let [b (new-graph fresh)]
+            (import! fresh b first-export)
+            (is (= (concepts ctx a) (concepts fresh b)) "the concept returns with no entity type")
+            (is (= first-export (:ttl-output (o/export-snapshot fresh b))) "a second export is identical")))))))
+
+(deftest an-import-of-an-export-that-fails-applies-nothing
+  (h/with-context [ctx]
+    (let [a (new-graph ctx)
+          _ (build! ctx a)
+          export (:ttl-output (o/export-snapshot ctx a))]
+      (h/with-context [fresh]
+        (let [b (new-graph fresh)
+              _ (h/ok! (o/create-concept! fresh b {:uri "urn:wheel" :label "Wheel" :description "Already here."}))
+              before {:schema (schema fresh b) :revision (o/get-revision fresh b)}
+              refused (o/import-rdf! fresh b {:content export :contribution-id (random-uuid) :on-existing :fail
+                                              :source {:source-id (random-uuid) :content-hash "export"}})]
+          (is (:cognitect.anomalies/category refused) "the import is refused")
+          (is (= before {:schema (schema fresh b) :revision (o/get-revision fresh b)})
+              "the export's schema and data commit together or not at all"))))))
+
+(deftest statements-the-library-did-not-understand-return-as-they-were
+  (h/with-context [ctx]
+    (let [a (new-graph ctx)
+          xsd "http://www.w3.org/2001/XMLSchema#"
+          foreign (str "<urn:s> <" base "p> \"x\"^^<" xsd "string> .\n"
+                       "<urn:s> <urn:ai.obney.ontology:scope> \"y\" .\n")]
+      (import! ctx a foreign)
+      (let [first-snapshot (o/export-snapshot ctx a)]
+        (is (seq (:rdf-triples first-snapshot)) "the graph holds statements it did not understand")
+        (h/with-context [fresh]
+          (let [b (new-graph fresh)
+                _ (import! fresh b (:ttl-output first-snapshot))
+                second-snapshot (o/export-snapshot fresh b)]
+            (is (= (concepts ctx a) (concepts fresh b)) "no such statement becomes a concept field")
+            (is (= (set (:rdf-triples first-snapshot)) (set (:rdf-triples second-snapshot)))
+                "every such statement returns as it was")
+            (is (= (:ttl-output first-snapshot) (:ttl-output second-snapshot)) "a second export is identical")))))))
+
+(deftest a-statement-stored-without-its-empty-parts-returns-as-it-was
+  (h/with-context [ctx]
+    (let [a (new-graph ctx)]
+      (h/ok! (o/import-contribution! ctx a {:contribution-id (random-uuid)
+                                             :source {:source-id (random-uuid) :content-hash "hand"}
+                                             :concepts [{:uri "urn:s" :label "S" :description "A subject."}]
+                                             :rdf-triples [{:subject "urn:s" :predicate (str base "p") :literal "x"}
+                                                           {:subject "urn:s" :predicate "urn:q" :object-uri "urn:o"}]}))
+      (let [first-snapshot (o/export-snapshot ctx a)]
+        (h/with-context [fresh]
+          (let [b (new-graph fresh)
+                _ (import! fresh b (:ttl-output first-snapshot))
+                second-snapshot (o/export-snapshot fresh b)]
+            (is (= (statements first-snapshot) (statements second-snapshot))
+                "every statement returns as the same statement")
+            (is (= (:ttl-output first-snapshot) (:ttl-output second-snapshot)) "a second export is identical")))))))
+
+(deftest a-value-an-export-cannot-write-exactly-is-refused-naming-it
+  (h/with-context [ctx]
+    (doseq [[label value] [["a float EDN reads back as a different double" (float 1.1)]
+                           ["a NaN inside a nested value" {"reading" ##NaN}]]]
+      (testing label
+        (let [graph (new-graph ctx)]
+          (h/ok! (o/create-concept! ctx graph {:uri "urn:gauge" :label "Gauge" :description "Reads pressure."
+                                               :attributes {:reading value}}))
+          (let [refused (o/export-snapshot ctx graph)]
+            (is (= :cognitect.anomalies/incorrect (:cognitect.anomalies/category refused)) "the export is refused")
+            (is (re-find #"exactly" (str (:cognitect.anomalies/message refused))) "saying the value cannot be written exactly")))))))

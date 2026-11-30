@@ -9,6 +9,7 @@
             [ai.obney.ontology.core.schemas :as schemas]
             [ai.obney.ontology.core.lifecycle :as lifecycle]
             [ai.obney.ontology.core.rdf :as rdf]
+            [ai.obney.ontology.core.lossless :as lossless]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
             [ai.obney.ontology.core.source-registry :as source-registry]
             [ai.obney.grain.command-processor-v2.interface :refer [defcommand]]
@@ -694,7 +695,8 @@
           conflicts (volatile! [])
           recorded-at (str (java.time.Instant/now))
           incoming (mapv #(-> % (assoc :source-id (:source-id source))
-                               (update :entity-type (fn [t] (or t (:scope %) "Concept")))
+                               (cond-> (not (:preserve-entity-types? p))
+                                 (update :entity-type (fn [t] (or t (:scope %) "Concept"))))
                                (update :uri redirect)
                                (cond-> (contains? % :broader) (update :broader (fn [xs] (mapv redirect xs)))))
                          concepts)
@@ -827,7 +829,65 @@
       :ontology/update-predicate (scoped (:ontology-id command) (update-predicate-change command))
       :ontology/update-class (scoped (:ontology-id command) (update-class-change command))
       :ontology/import-contribution {:oid (:ontology-id command) :request-id (:contribution-id command)
-                                     :change #(prepare-contribution % command semantic)}))))
+                                     :change #(prepare-contribution % command semantic)}
+      :ontology/import-export {:oid (:ontology-id command) :request-id (:contribution-id command)
+                               :change (fn [_] (fail! ::anom/incorrect "An export import is staged, not a single change"))}))))
+
+(defn- stage-change
+  "Stage one change against the batch's state: its events applied, its restriction scope and schema
+   ontologies carried forward. A failure throws, failing the whole command."
+  [batch command oid request-id change]
+  (let [result (prepare-change (:state batch) command oid request-id nil change {:defer-restrictions? true})]
+    (when (::anom/category result) (throw (ex-info (::anom/message result) result)))
+    (-> batch
+        (update :state #(reduce state/apply-event % (:command-result/events result)))
+        (update :events into (:command-result/events result))
+        (assoc :data (:command-result/data result))
+        (update :scope constraints/merge-scopes (::restriction-scope result))
+        (update :schema-ontologies into (::schema-ontologies result)))))
+
+(defn- stage-export-import
+  "The result of importing an export whose schema must change: each schema operation, then the
+   contribution, staged against the state the one before leaves, as one command result with a single
+   guard over the whole ontology."
+  [s oid request-id contribution plan semantic]
+  (let [schema-batch (reduce (fn [batch [command-name request]]
+                               (let [command (assoc request :ontology-id oid :command/id (random-uuid)
+                                                            :command/name command-name)
+                                     {:keys [request-id change]} (operation-plan command-name command)]
+                                 (stage-change batch command oid request-id change)))
+                             {:state s :events [] :scope constraints/no-scope :schema-ontologies #{}}
+                             plan)
+        {:keys [change]} (operation-plan :ontology/import-contribution contribution semantic)
+        batch (stage-change schema-batch contribution oid request-id change)]
+    (when (seq (:schema-ontologies batch)) (check-schema! (:state batch) (:schema-ontologies batch)))
+    (check-restrictions! (:state batch) (:scope batch))
+    {:command-result/events (:events batch)
+     :command-result/data (:data batch)
+     :command-result/cas (mutation-guard s oid request-id)}))
+
+(defn- run-export-import
+  "Import an export: the schema it declares applies in the same append as its data."
+  [ctx]
+  (try
+    (when-not (tenant-scoped? ctx) (fail! ::anom/forbidden "A tenant-id is required"))
+    (let [command (:command ctx)
+          oid (:ontology-id command)
+          request-id (:contribution-id command)
+          contribution (assoc command :command/name :ontology/import-contribution :preserve-entity-types? true)
+          semantic (:ontology/semantic-resolution ctx)
+          cached (state/read-request ctx oid request-id)]
+      (if cached
+        (prepare-change nil contribution oid request-id cached nil)
+        (let [s (state/read-state ctx)
+              _ (require-ontology! s oid)
+              plan (lossless/schema-plan (get-in s [:ontologies oid]) (:classes command) (:policies command))]
+          (if (empty? plan)
+            (prepare-change s contribution oid request-id nil #(prepare-contribution % contribution semantic))
+            (stage-export-import s oid request-id contribution plan semantic)))))
+    (catch Exception e
+      (if (::anom/category (ex-data e)) (ex-data e)
+          {::anom/category ::anom/fault ::anom/message (.getMessage e) ::exception e}))))
 
 (defn- run-plan [ctx command-name]
   (let [{:keys [oid request-id change]} (operation-plan command-name (:command ctx) (:ontology/semantic-resolution ctx))]
@@ -848,3 +908,4 @@
 (defcommand :ontology update-predicate {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-predicate))
 (defcommand :ontology update-class {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/update-class))
 (defcommand :ontology import-contribution {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/import-contribution))
+(defcommand :ontology import-export {:authorized? tenant-scoped?} [ctx] (run-export-import ctx))
