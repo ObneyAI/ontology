@@ -10,6 +10,7 @@
             [ai.obney.ontology.core.graph :as graph]
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
             [ai.obney.ontology.core.index-layer :as index-layer]
+            [ai.obney.ontology.core.lossless :as lossless]
             [ai.obney.ontology.core.rdf :as rdf]
             [ai.obney.ontology.reranker :as reranker]
             [ai.obney.grain.command-processor-v2.interface :as cp]
@@ -35,7 +36,8 @@
    :update-class :ontology/update-class
    :update-predicate :ontology/update-predicate
    :update-ontology :ontology/update-ontology
-   :import-contribution :ontology/import-contribution})
+   :import-contribution :ontology/import-contribution
+   :import-export :ontology/import-export})
 
 (defn command-request
   "The request map a single operation sends its command, from its request and positional
@@ -50,7 +52,7 @@
 (defn request-anomaly
   "The anomaly a request's envelope fields earn, if any."
   [command-name request]
-  (let [import? (= command-name :ontology/import-contribution)]
+  (let [import? (contains? #{:ontology/import-contribution :ontology/import-export} command-name)]
     (cond
       (and import? (contains? request :request-id))
       {:cognitect.anomalies/category :cognitect.anomalies/incorrect
@@ -99,7 +101,7 @@
    planned: nil for any other command, and for an import whose policy has no similarity threshold.
    A threshold the context has no vector index for is rejected."
   [ctx command-name request]
-  (when (= command-name :ontology/import-contribution)
+  (when (contains? #{:ontology/import-contribution :ontology/import-export} command-name)
     (let [policy (:resolution-policy request)]
       (commands/check-resolution-policy! policy)
       (index-layer/semantic-resolution ctx (:ontology-id request) policy))))
@@ -153,14 +155,6 @@
 (defn import-contribution! [ctx ontology-id request]
   (dispatch! ctx :ontology/import-contribution (command-request :import-contribution (assoc request :ontology-id ontology-id))))
 
-(defn import-rdf!
-  "Import the supported N-Triples subset without any model or workflow."
-  [ctx ontology-id {:keys [content source] :as request}]
-  (let [parsed (rdf/extract-concepts-from-rdf (:source-id source) content {})
-        concepts (mapv #(-> % (assoc :description (:definition %) :scope (:entity-type %))
-                            (dissoc :definition)) (:concepts parsed))]
-    (import-contribution! ctx ontology-id (merge (dissoc request :content) parsed {:concepts concepts}))))
-
 (def graph-event-types state/events)
 
 (defn get-ontology [ctx oid]
@@ -173,6 +167,38 @@
 (defn ontology-exists? [ctx oid] (boolean (get-ontology ctx oid)))
 (defn get-revision [ctx oid]
   (:revision (get-ontology ctx oid)))
+
+(defn- import-export!
+  "Import a library export as one command: the schema it declares and its concepts, relationships and
+   the statements the reader did not understand are one append, one guard and one revision."
+  [ctx ontology-id request {:keys [concepts relationships classes policies rdf-triples]}]
+  (dispatch! ctx :ontology/import-export
+             (command-request :import-export
+                              (cond-> (merge (dissoc request :content)
+                                             {:ontology-id ontology-id :concepts concepts
+                                              :classes classes :policies policies})
+                                (seq relationships) (assoc :relationships relationships)
+                                (seq rdf-triples) (assoc :rdf-triples rdf-triples)))))
+
+(defn- library-export
+  "The statements of content when it is an export this library wrote, else nil. Content that does
+   not mention the export's format statement is never parsed here."
+  [content]
+  (when (and (string? content) (str/includes? content (lossless/lib "format")))
+    (let [triples (rdf/parse-ntriples content)]
+      (when (lossless/export? triples) triples))))
+
+(defn import-rdf!
+  "Import the supported N-Triples subset without any model or workflow. An export this library
+   wrote is read back as the graph it holds; any other RDF imports as concepts and statements."
+  [ctx ontology-id {:keys [content source] :as request}]
+  (if-let [triples (library-export content)]
+    (import-export! ctx ontology-id request (lossless/read-export triples))
+    (let [parsed (rdf/extract-concepts-from-rdf (:source-id source) content {})
+          concepts (mapv #(-> % (assoc :description (:definition %) :scope (:entity-type %))
+                              (dissoc :definition)) (:concepts parsed))]
+      (import-contribution! ctx ontology-id (merge (dissoc request :content) parsed {:concepts concepts})))))
+
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
   ([ctx {:keys [ontology-id ontology-ids scope broader-uri class]}]
@@ -535,10 +561,17 @@
        (errors/fail! :cognitect.anomalies/not-found "Graph revision not found"))
      (let [concepts (filterv #(= oid (:ontology-id %)) (state/concepts s))
            relationships (state/relationships s oid)
+           local? #(and (= oid (:source-ontology-id %)) (= oid (:target-ontology-id %)))
+           stored (filterv local? (sort-by state/edge-key (vals (:edges s))))
            tbox (get-in s [:tbox oid] {}) abox (get-in s [:abox oid] [])
            result (graph-evolver/generate-owl-ttl-snapshot
-                    {:concepts (into {} (map (juxt :uri #(assoc % :definition (:description %)))) concepts)
-                     :relationships (mapv #(assoc % :subject (:source-uri %) :object (:target-uri %)) relationships)
+                    {:ontology (select-keys o [:name :description :scope])
+                     :concepts (into {} (map (juxt :uri identity)) concepts)
+                     :stored-relationships stored
+                     :relationships (into [] (comp (remove local?)
+                                                   (map #(assoc % :subject (:source-uri %) :object (:target-uri %))))
+                                          relationships)
+                     :classes (:classes o) :policies (:predicate-policies o)
                      :tbox tbox :abox abox :rdf-triples (get-in s [:rdf-triples oid])}
                     {:base-uri (or (:base-uri o) (str "urn:ontology:" oid)) :include-metadata? true})]
        {:ontology-id oid :revision (state/revision s oid)

@@ -117,7 +117,16 @@
                                  [:concepts [:vector concept]]
                                  [:relationships {:optional true} [:vector :map]]
                                  [:tbox {:optional true} :map]
-                                 [:abox {:optional true} [:vector :map]]]})
+                                 [:abox {:optional true} [:vector :map]]]
+   :ontology/import-export [:map [:ontology-id :uuid] [:contribution-id :uuid]
+                            [:expected-revision {:optional true} :int]
+                            [:source [:map [:source-id :uuid] [:content-hash :string]
+                                      [:producer {:optional true} :map]]]
+                            [:concepts [:vector concept]]
+                            [:classes [:vector :map]]
+                            [:policies [:vector :map]]
+                            [:relationships {:optional true} [:vector :map]]
+                            [:rdf-triples {:optional true} [:vector :map]]]})
 
 (defn record-delta [key-schema value-schema]
   [:map [:upserts [:map-of key-schema value-schema]] [:removals [:vector key-schema]]])

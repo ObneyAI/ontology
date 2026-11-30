@@ -178,7 +178,7 @@
                                     (h/with-context [ctx]
                                       (let [oid (h/graph ctx)]
                                         (doseq [c cs] (h/ok! (o/import-contribution! ctx oid (h/request ctx oid [c]))))
-                                        (select-keys (o/export-snapshot ctx oid) [:ttl-output :checksum :triple-count]))))
+                                        (h/stable-snapshot (o/export-snapshot ctx oid)))))
                                   [records (reverse records)])]
               (apply = snapshots)))))
 

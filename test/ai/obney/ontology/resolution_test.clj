@@ -39,7 +39,7 @@
                       (let [oid (h/graph ctx)]
                         (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:tree") :label "Tree")))
                         (h/ok! (o/import-contribution! ctx oid (assoc (h/request ctx oid input) :resolution-policy {:match-labels? true})))
-                        (select-keys (o/export-snapshot ctx oid) [:ttl-output :checksum :triple-count]))))]
+                        (h/stable-snapshot (o/export-snapshot ctx oid)))))]
     (is (apply = snapshots))))
 
 (deftest same-source-entities-remain-distinct-and-resolution-is-opt-in
@@ -103,7 +103,7 @@
                         (h/with-context [ctx]
                           (let [oid (h/graph ctx)]
                             (h/ok! (o/import-contribution! ctx oid (h/request ctx oid input)))
-                            (:ttl-output (o/export-snapshot ctx oid))))) [records (vec (reverse records))])]
+                            (h/stable-snapshot (o/export-snapshot ctx oid))))) [records (vec (reverse records))])]
     (is (apply = outputs))))
 
 (deftest contribution-records-retain-digest-result-and-source-time

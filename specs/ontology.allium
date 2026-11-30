@@ -565,6 +565,27 @@ contract ScopedConceptLookup {
         -- finite components and nonzero norms. Invalid vectors contribute no
         -- ranking signal; large finite vectors must not overflow comparison.
 
+    @invariant LosslessExport
+        -- An export holds everything the graph holds, one RDF statement per
+        -- line, in a deterministic order. A concept's description, scope,
+        -- entity type, alternative labels, indicators, parents, identifier and
+        -- attributes are all written; labels carry no language tag unless one
+        -- was given. A scalar attribute is a typed literal, a keyword or a nil
+        -- a literal of a library datatype, a nested value one JSON literal
+        -- when JSON represents it exactly and otherwise one literal of the
+        -- library's EDN datatype. Each relationship is a statement on a stable
+        -- IRI derived from its identifier, carrying its metadata. Declared
+        -- classes and predicate policies are written as OWL. Library fields use
+        -- one library vocabulary namespace. A statement the library holds
+        -- without understanding it is written so that it reads back as that
+        -- same statement, never as a concept field or anything else.
+        -- Importing an export into a fresh ontology with the same header
+        -- reproduces the same concepts, relationships, classes, policies and
+        -- such statements (a statement is its subject, predicate, object or
+        -- literal, language and datatype; a part that is absent and a part
+        -- that is empty are the same), and exporting it again yields the
+        -- identical text.
+
     @invariant ScopedSearchAndExport
         -- Reads never cross tenant boundaries. Concept collections follow the
         -- selected ontology scope; search returns identities in its requested graph.

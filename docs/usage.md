@@ -179,6 +179,27 @@ The guard conflicts only with concurrent changes that overlap what the batch rea
 
 The three vectors are always present and are returned again by a retry. Options are part of the request, so a retry with different options is a different payload.
 
+## Export and import
+
+`export-snapshot` writes everything the graph holds as N-Triples: one statement per line, full IRIs, sorted. Importing the text into a fresh ontology with the same header reproduces the graph, and a second export is identical.
+
+```clojure
+(def text (:ttl-output (ontology/export-snapshot ctx graph-id)))
+(ontology/import-rdf! fresh-ctx fresh-graph-id
+  {:content text :contribution-id (random-uuid)
+   :source {:source-id (random-uuid) :content-hash "sha256:export"}})
+```
+
+What is written:
+
+- **Header.** The ontology's name, description and scope on its base IRI, with the export's format statement. No identifier, revision or timestamp is written.
+- **Concepts.** `skos:prefLabel` and `skos:altLabel` as plain literals without a language tag, `skos:definition` from the description, and the scope, entity type, indicators and concept identifier under `urn:ai.obney.ontology:`. Names that would not read back exactly from their IRI also carry `urn:ai.obney.ontology:name`. A list whose order differs from its sorted order carries an order literal.
+- **Attributes.** One statement per key, on a predicate under the base IRI. A keyword is its percent-encoded name, a namespaced keyword is the encoded namespace, a slash and the encoded name, and a string is a tilde and its encoded text. A string, integer, double or boolean is an XSD-typed literal. A keyword is a literal of `urn:ai.obney.ontology:keyword`, and a nil one of `urn:ai.obney.ontology:nil`, so the key survives. A map with string keys, or a list, holding only JSON values is one `rdf:JSON` literal. Any other value is one literal of `urn:ai.obney.ontology:edn`, printed in a canonical order. A value neither form reads back to an equal value is rejected by name.
+- **Relationships.** The plain edge, and an `rdf:Statement` on `urn:ai.obney.ontology:relationship:<identifier>` with its subject, predicate, object and, when present, its metadata as one value literal (JSON when exact, else EDN). Links to other ontologies are the plain edge only.
+- **Classes and policies.** A declared class is `owl:Class` with `rdfs:subClassOf`, `owl:disjointWith` and `owl:equivalentClass`. A predicate policy is typed `urn:ai.obney.ontology:Predicate`, with `owl:SymmetricProperty`, `owl:TransitiveProperty`, `owl:FunctionalProperty`, `owl:InverseFunctionalProperty`, `owl:inverseOf`, `rdfs:subPropertyOf`, `owl:equivalentProperty`, `rdfs:domain` and `rdfs:range`. Exactly-once restrictions, write-once fields, identity-stable, URI-stable, hierarchical and cross-ontology rules are statements under `urn:ai.obney.ontology:`. A rule set to false is written as a library boolean so that it returns as false.
+
+`import-rdf!` recognises an export by its format statement and reads it back: the schema first (classes declared, predicates registered, then the rules that name other classes and predicates), then the concepts and relationships, in that one append. The schema and the data are one command: one append, one guard and one revision, so a refused import changes nothing, and `:expected-revision` guards that append. Statements the reader does not understand stay as raw triples. Any other RDF imports as before.
+
 ## Search signals
 
 `search` runs the signals you name in `:signals`: `:lexical`, `:graph`, `:embedding` and `:late-interaction`. One signal ranks by itself. Several are fused. Each result carries `:signal-scores`, the score each signal gave it.
