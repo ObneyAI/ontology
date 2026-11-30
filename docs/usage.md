@@ -91,6 +91,15 @@ A registered property's characteristics may change with `update-predicate!`: `:s
 
 `owl:sameAs` is symmetric and transitive by default, so a read may ask for its closure with `:transitive? true`. Same-as links never merge, rename or change the concepts they link.
 
+## Ontology metadata
+
+`update-ontology!` changes an ontology's header after it is created: `:name`, `:description`, `:scope`, `:base-uri`, `:version`, `:license`, `:creator` and `:prefixes`. A field left out keeps its value. `:prefixes` replaces the whole map. In a prepared batch the same change is the `:update-ontology` operation, so a header change can commit with the data that needs it.
+
+```clojure
+(ontology/update-ontology! ctx graph-id {:version "2.2" :license "https://creativecommons.org/licenses/by/4.0/"
+                                         :prefixes {"shop" "http://example.org/shop#"}})
+```
+
 ## Close the store
 
 The application owns the store. Close it when finished with the example.
@@ -217,6 +226,8 @@ By default a signal that fails fails the search. With `:on-signal-failure :parti
 ```
 
 A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A ranked entry may carry an `:annotations` map, returned on its result as `:rerank-annotations`, and the answer may carry `:excluded` URIs, which leave the results; a malformed answer is a failed rerank. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
+
+Search's ranking pieces are public pure functions, so a host can blend its own ranking the way search does: `fuse` (weighted reciprocal rank fusion over named ranked lists), `bm25-scores` (BM25 over the documents you pass) and `cosine-similarity` (nil when two vectors cannot be compared). See the Recipes.
 
 ## Indexes
 

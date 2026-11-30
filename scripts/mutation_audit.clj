@@ -16,7 +16,13 @@
          '[ai.obney.ontology.core.commands :as commands]
          '[ai.obney.ontology.core.state :as state]
          '[ai.obney.ontology.core.rdf :as rdf]
-         '[ai.obney.ontology.core.entity-resolver :as entity-resolver])
+         '[ai.obney.ontology.core.entity-resolver :as entity-resolver]
+         '[ai.obney.ontology.core.lossless :as lossless]
+         '[ai.obney.ontology.core.tagged :as tagged]
+         '[ai.obney.ontology.lossless-export-test :as lossless-tests]
+         '[ai.obney.ontology.rich-export-test :as rich-tests]
+         '[ai.obney.ontology.rich-export-edges-test :as rich-edge-tests]
+         '[clojure.string :as str])
 
 (defn run-isolated [test-var replacements]
   (binding [test/*report-counters* (ref test/*initial-report-counters*)
@@ -27,6 +33,7 @@
 (let [command-result commands/command-result
       merge-guards prepare-ns/merge-guards
       prepare lifecycle/prepare
+      name->iri lossless/name->iri
       mutants [{:name :discard-lifecycle-rdf-changes
                 :test #'lifecycle-tests/imported-identities-rdf-and-schema-survive-edits
                 :replace {#'lifecycle/prepare
@@ -56,7 +63,27 @@
                {:name :write-once-never-binds :test #'immutability-tests/a-write-once-value-is-set-once-and-never-changed
                 :replace {#'constraints/write-once-violation (fn [& _] nil)}}
                {:name :checkpoint-moves-backwards :test #'index-tests/a-checkpoint-behind-the-current-one-is-a-conflict
-                :replace {#'index-store/reject-backwards! (fn [& _] nil)}}]
+                :replace {#'index-store/reject-backwards! (fn [& _] nil)}}
+               {:name :raw-statements-written-plain
+                :test #'lossless-tests/statements-the-library-did-not-understand-return-as-they-were
+                :replace {#'lossless/consumable-raw? (fn [& _] false)}}
+               {:name :declared-prefixes-ignored
+                :test #'rich-tests/a-compact-name-is-written-in-the-namespace-its-prefix-declares
+                :replace {#'lossless/name->iri (fn [env value] (name->iri (assoc env :declared {}) value))}}
+               {:name :language-tags-unchecked
+                :test #'rich-tests/malformed-tags-and-prefixes-are-refused-naming-them
+                :replace {#'tagged/check-concept! (fn [_] nil)}}
+               {:name :names-at-one-iri-merge
+                :test #'rich-edge-tests/two-names-written-at-one-iri-are-refused-by-name
+                :replace {#'lossless/check-distinct-iris! (fn [& _] nil)}}
+               {:name :turtle-abbreviates-any-local-part
+                :test #'rich-tests/the-turtle-rendering-holds-the-same-statements
+                :replace {#'lossless/abbreviate
+                          (fn [candidates iri]
+                            (some (fn [[prefix ns]]
+                                    (when (str/starts-with? iri ns)
+                                      [prefix (str prefix ":" (subs iri (count ns)))]))
+                                  candidates))}}]
       results (mapv (fn [{:keys [name test replace]}]
                       (let [control (run-isolated test {}) mutant (run-isolated test replace)]
                         {:mutation name :control control :mutant mutant
