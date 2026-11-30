@@ -57,9 +57,9 @@
       (testing "update-predicate"
         (is (same-rejection ctx #(o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:functional? "yes"}})
                             :update-predicate {:ontology-id graph :predicate "cat:editedBy" :policy {:functional? "yes"}}))
-        (is (same-rejection ctx #(o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:symmetric? true}})
-                            :update-predicate {:ontology-id graph :predicate "cat:editedBy" :policy {:symmetric? true}})
-            "a rule that shapes views stays as registered, in a batch too"))
+        (is (same-rejection ctx #(o/update-predicate! ctx graph {:predicate "cat:editedBy" :policy {:inverse "cat:unregistered"}})
+                            :update-predicate {:ontology-id graph :predicate "cat:editedBy" :policy {:inverse "cat:unregistered"}})
+            "an inverse must be a registered property, in a batch too"))
       (testing "update-ontology"
         (is (same-rejection ctx #(o/update-ontology! ctx graph {:name 5})
                             :update-ontology {:ontology-id graph :name 5}))

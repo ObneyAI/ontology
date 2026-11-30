@@ -270,8 +270,8 @@
     every writer, in one batch or across commands. A concept's class is its entity
     type; its declared superclasses make it an instance of those classes too.
     Unsupported policy keys are rejected. This operation cannot replace
-    existing policies; update-predicate! changes the refinements, equivalents, transitivity, domain, range and
-    functional rules of a registered one, and the rest stay as registered. A policy
+    existing policies; update-predicate! changes the refinements, equivalents, transitivity, domain, range,
+    functional rules, symmetry, inverse, hierarchy and cross-ontology permission of a registered one, and the rest stay as registered. A policy
     reads back exactly as registered.
 
   Returns
@@ -294,7 +294,7 @@
     :exactly-once (a vector of {:property p :direction :outgoing|:incoming}),
     :write-once (a vector of paths: [field] for a mutable concept field other than
     :attributes, or [:attributes k] for one attribute key, k a keyword or string),
-    :identity-stable? (boolean).
+    :identity-stable? (boolean), :uri-stable? (boolean, default false).
     Optional command fields: :request-id, :expected-revision.
     Any other request field is rejected by name.
 
@@ -329,14 +329,17 @@
   into the concept keeps its values. An :identity-stable? class's instances cannot be
   renamed, merged into another concept or deleted, and cannot change to a class whose
   instances are not identity-stable; merging another concept into one is allowed.
-  Both rules bind instances of subclasses and instances that existed before the
+  A :uri-stable? class's instances (for hosts whose URIs encode identity) are never renamed,
+  whoever writes, and cannot change to a class whose instances are not URI-stable; they may
+  still be merged into another concept or deleted.
+  These rules bind instances of subclasses and instances that existed before the
   declaration. update-class! changes a declaration afterwards.
 
   Returns
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
      :equivalent-to [...]
      :exactly-once [{:property string :direction keyword}] :write-once [...]
-     :identity-stable? boolean :revision integer}
+     :identity-stable? boolean :uri-stable? boolean :revision integer}
     or an anomaly. get-ontology returns the declarations under :classes, keyed by
     class name.
 
@@ -346,7 +349,7 @@
     unregistered restricted property, an unknown direction, a restriction an existing
     instance breaks, or an invalid write-once path: incorrect. Missing ontology:
     not-found. A later write that changes a write-once value, or renames, merges away,
-    deletes or reclassifies an identity-stable instance: incorrect, recording nothing."
+    deletes or reclassifies an identity-stable instance, or renames or reclassifies a URI-stable one: incorrect, recording nothing."
   {:malli/schema (m/deref ::schemas/declare-class!)}
   [ctx ontology-id request]
   (core/declare-class! ctx ontology-id request))
@@ -357,7 +360,7 @@
   Request
     {:class string}
     plus any of :super-classes, :disjoint-with, :equivalent-to, :exactly-once, :write-once and
-    :identity-stable?, with the values declare-class! takes. A key the request names
+    :identity-stable? and :uri-stable?, with the values declare-class! takes. A key the request names
     replaces that part of the declaration; a key it leaves out stays as it was.
     Optional command fields: :request-id, :expected-revision.
     Any other request field is rejected by name, and so is a request that names nothing
@@ -373,13 +376,13 @@
   violation, and records nothing. In one batch with the data that needs the change (see
   ai.obney.ontology.grain/prepare) the graph is checked once, as the batch leaves it, so
   a batch may change the class first and fix the data after.
-  Changing :identity-stable? or :write-once binds later writes only: no data check is
+  Changing :identity-stable?, :uri-stable? or :write-once binds later writes only: no data check is
   needed. The change conflicts with every concurrent change to its ontology.
 
   Returns
     The declaration after the change:
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
-     :equivalent-to [...] :exactly-once [...] :write-once [...] :identity-stable? boolean :revision integer}
+     :equivalent-to [...] :exactly-once [...] :write-once [...] :identity-stable? boolean :uri-stable? boolean :revision integer}
     or an anomaly.
 
   Errors
@@ -402,12 +405,13 @@
     Any other request field is rejected by name.
 
   Changes
-    Only :refines, :equivalent-to, :transitive?, :domain, :range, :functional? and :inverse-functional? may change, with
+    :refines, :equivalent-to, :symmetric?, :inverse, :hierarchical?, :cross-ontology?,
+    :transitive?, :domain, :range, :functional? and :inverse-functional? may change, with
     the values register-predicate! takes. A key the changes name replaces that rule; a nil
-    value removes the rule; a rule the changes leave out stays as it was. :symmetric?,
-    :inverse, :hierarchical? and :cross-ontology? shape how reads show relationships and
-    how they are indexed, so they stay as registered: naming one is rejected as
-    incorrect, as is naming no rule at all.
+    value removes the rule; a rule the changes leave out stays as it was. An :inverse must
+    name a registered property. Naming no rule at all is rejected as incorrect. A change of
+    :symmetric?, :inverse or :hierarchical? changes what reads show of relationships that
+    already landed, not stored data.
 
   The change is checked against every rule it implies, over the whole graph the write
   leaves: a refinement hierarchy that would cycle, and every relationship, as every read

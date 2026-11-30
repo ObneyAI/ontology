@@ -78,16 +78,23 @@
     (into [] (keep rewrite) triples)))
 
 (defn- require-changeable!
-  "An identity-stable concept cannot be renamed, merged away or deleted, whoever writes."
-  [s oid source]
-  (when-let [holder (constraints/identity-holder (constraints/classes-of s oid) source)]
-    (errors/fail! ::anom/incorrect
-                  (str (:uri source) " is identity-stable as an instance of " holder
-                       ", so it cannot be renamed, merged into another concept or deleted"))))
+  "An identity-stable concept cannot be renamed, merged away or deleted, whoever writes; a URI-stable
+   concept cannot be renamed."
+  [s oid source event-type]
+  (let [classes (constraints/classes-of s oid)]
+    (when-let [holder (constraints/identity-holder classes source)]
+      (errors/fail! ::anom/incorrect
+                    (str (:uri source) " is identity-stable as an instance of " holder
+                         ", so it cannot be renamed, merged into another concept or deleted")))
+    (when (= event-type :ontology/concept-renamed)
+      (when-let [holder (constraints/uri-holder classes source)]
+        (errors/fail! ::anom/incorrect
+                      (str (:uri source) " is URI-stable as an instance of " holder
+                           ", so it cannot be renamed"))))))
 
 (defn prepare [s {:keys [ontology-id concept-id] :as request} event-type]
   (let [source (concept! s ontology-id concept-id)
-        _ (require-changeable! s ontology-id source)
+        _ (require-changeable! s ontology-id source event-type)
         target (survivor s ontology-id source request event-type)
         uri (:uri source) new-uri (:uri target)
         source-key [ontology-id uri] target-key (when target [ontology-id new-uri])

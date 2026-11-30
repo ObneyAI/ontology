@@ -235,9 +235,9 @@
 (defn class-declaration
   "The declaration a class-declared event records, as it reads back."
   [e]
-  (-> (select-keys e [:class :super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable?])
+  (-> (select-keys e [:class :super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable? :uri-stable?])
       (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :equivalent-to #(vec %)) (update :exactly-once #(vec %))
-      (update :write-once #(vec %)) (update :identity-stable? boolean)))
+      (update :write-once #(vec %)) (update :identity-stable? boolean) (update :uri-stable? boolean)))
 
 (defn apply-policy-changes
   "A property's policy after changes to its rules: a nil value removes a rule."
@@ -248,7 +248,10 @@
 (defn- update-policy
   "A predicate-updated event: its changes replace the named rules of the property's policy."
   [state oid e]
-  (update-in state [:ontologies oid :predicate-policies (:predicate e)] apply-policy-changes (:changes e)))
+  (let [previous (get-in state [:ontologies oid :predicate-policies (:predicate e)])]
+    (-> state
+        (update-in [:ontologies oid :predicate-policies (:predicate e)] apply-policy-changes (:changes e))
+        (indexes/reindex-policy oid (:predicate e) previous))))
 
 (defn- update-ontology
   "An ontology-updated event: its changes replace the named metadata fields."

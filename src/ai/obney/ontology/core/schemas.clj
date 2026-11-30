@@ -39,6 +39,10 @@
 (def rule-changes
   "The rules of a property's policy that may change after registration: a nil value removes a rule."
   [:map {:closed true}
+   [:symmetric? {:optional true} [:maybe :boolean]]
+   [:cross-ontology? {:optional true} [:maybe :boolean]]
+   [:hierarchical? {:optional true} [:maybe :boolean]]
+   [:inverse {:optional true} [:maybe :string]]
    [:refines {:optional true} [:maybe [:vector :string]]]
    [:equivalent-to {:optional true} [:maybe [:vector :string]]]
    [:transitive? {:optional true} [:maybe :boolean]]
@@ -90,14 +94,16 @@
                             [:equivalent-to {:optional true} [:vector :string]]
                             [:exactly-once {:optional true} [:vector restriction]]
                             [:write-once {:optional true} [:vector write-once-path]]
-                            [:identity-stable? {:optional true} :boolean]]
+                            [:identity-stable? {:optional true} :boolean]
+                            [:uri-stable? {:optional true} :boolean]]
    :ontology/update-class [:map [:ontology-id :uuid] [:class :string]
                            [:super-classes {:optional true} [:vector :string]]
                            [:disjoint-with {:optional true} [:vector :string]]
                            [:equivalent-to {:optional true} [:vector :string]]
                            [:exactly-once {:optional true} [:vector restriction]]
                            [:write-once {:optional true} [:vector write-once-path]]
-                           [:identity-stable? {:optional true} :boolean]]
+                           [:identity-stable? {:optional true} :boolean]
+                            [:uri-stable? {:optional true} :boolean]]
    :ontology/update-predicate [:map [:ontology-id :uuid] [:predicate :string] [:policy rule-changes]]
    :ontology/update-ontology [:map [:ontology-id :uuid]
                               [:name {:optional true} [:maybe :string]]
@@ -155,7 +161,8 @@
                              [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]
                              [:equivalent-to {:optional true} [:vector :string]]
                              [:write-once {:optional true} [:vector write-once-path]]
-                             [:identity-stable? {:optional true} :boolean]]
+                             [:identity-stable? {:optional true} :boolean]
+                            [:uri-stable? {:optional true} :boolean]]
    :ontology/class-updated [:map [:ontology-id :uuid] [:class :string] [:changes :map]]
    :ontology/predicate-updated [:map [:ontology-id :uuid] [:predicate :string] [:changes :map]]
    :ontology/ontology-updated [:map [:ontology-id :uuid] [:changes :map]]
@@ -202,7 +209,7 @@
    [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
     [:disjoint-with [:vector ::api/nonblank-string]] [:equivalent-to [:vector ::api/nonblank-string]]
     [:exactly-once [:vector restriction]]
-    [:write-once [:vector write-once-path]] [:identity-stable? :boolean]]
+    [:write-once [:vector write-once-path]] [:identity-stable? :boolean] [:uri-stable? :boolean]]
 
    ::api/command-options
    [:map [:request-id {:optional true} :uuid] [:expected-revision {:optional true} :int]]})
@@ -428,6 +435,7 @@
                       [:exactly-once {:optional true} [:vector restriction]]
                       [:write-once {:optional true} [:vector write-once-path]]
                       [:identity-stable? {:optional true} :boolean]
+                            [:uri-stable? {:optional true} :boolean]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
    ::api/update-class-request
@@ -439,6 +447,7 @@
                       [:exactly-once {:optional true} [:vector restriction]]
                       [:write-once {:optional true} [:vector write-once-path]]
                       [:identity-stable? {:optional true} :boolean]
+                            [:uri-stable? {:optional true} :boolean]
                       [:ontology-id {:optional true} ::api/ontology-id]]))
 
    ::api/update-predicate-request

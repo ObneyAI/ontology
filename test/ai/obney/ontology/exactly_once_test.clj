@@ -79,7 +79,7 @@
   (h/with-context [ctx]
     (let [graph (shelf ctx)]
       (is (= {:class "Chapter" :super-classes [] :disjoint-with [] :equivalent-to [] :exactly-once chapter-rule
-              :write-once [] :identity-stable? false}
+              :write-once [] :identity-stable? false :uri-stable? false}
              (get-in (o/get-ontology ctx graph) [:classes "Chapter"])))
       (is (= :cognitect.anomalies/incorrect
              (category (o/declare-class! ctx graph {:class "Verse" :exactly-once [{:property "cat:inPoem" :direction :incoming}]})))
