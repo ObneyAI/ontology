@@ -120,3 +120,79 @@ Pass the started cache as `:cache` and a stable `:ontology/store-id` alongside t
 Use `ai.obney.ontology.grain/prepare-vocabulary` when a host command must commit a graph change and its own events atomically. Supply an `:ontology` definition with a stable `:request-id`, a vector of `:concepts`, and a vector of `:relationships` with endpoints identified by URI.
 
 On success, append `:command-result/events` and the host events in one Grain append using the returned `:command-result/cas` as the append’s `:cas`. After a conflict, prepare again against the current state. The ontology ID is in `:command-result/data`. [Grain integration](../src/ai/obney/ontology/grain.clj) · [Tested example](../test/ai/obney/ontology/grain_test.clj)
+
+## Recipes
+
+These recipes combine the public functions for common needs. They share this setup: a tool graph, and a parts graph whose parts belong to tools through a permitted cross-graph link.
+
+```clojure
+(require '[ai.obney.grain.event-store-v3.interface :as es]
+         '[ai.obney.ontology.interface :as ontology]
+         '[clojure.string :as str])
+
+(def ctx {:event-store (es/start {:conn {:type :in-memory}}) :tenant-id (random-uuid)})
+(def tools (:ontology-id (ontology/create-ontology! ctx {:name "Tools"})))
+(def parts (:ontology-id (ontology/create-ontology! ctx {:name "Parts"})))
+
+(doseq [[graph uri label description] [[tools "urn:saw" "Saw" "Cuts timber along or across the grain."]
+                                       [tools "urn:plane" "Plane" "Smooths and flattens timber."]
+                                       [parts "urn:blade" "Blade" "The cutting edge of a saw."]
+                                       [parts "urn:handle" "Handle" "Where the hand holds a saw."]]]
+  (ontology/create-concept! ctx graph {:uri uri :label label :description description}))
+
+(ontology/register-predicate! ctx parts {:predicate "shop:partOf" :policy {:cross-ontology? true}})
+(doseq [part ["urn:blade" "urn:handle"]]
+  (ontology/create-relationship! ctx {:source-ontology-id parts :source-uri part
+                                      :target-ontology-id tools :target-uri "urn:saw"
+                                      :predicate "shop:partOf"}))
+```
+
+**Search several graphs at once.** Search each graph, then fuse the results. `fuse` identifies an item by its graph and URI, so concepts with one URI in two graphs stay apart, and each hit's `:ranks` says where each graph's search ranked it.
+
+```clojure
+(def hits
+  (ontology/fuse (into {} (for [graph [tools parts]]
+                            [graph (ontology/search ctx graph {:query-text "cutting timber"
+                                                               :signals #{:lexical}})]))))
+
+(mapv :label hits)
+;; => the saw, the plane and the blade, best first
+```
+
+**Give a model graph context.** Find the best concept for a question, take the subgraph around it, and render it as text for a prompt. A code node can write this text to its own blackboard key.
+
+```clojure
+(defn graph-context [ctx graph-id question]
+  (let [best (first (ontology/search ctx graph-id {:query-text question :signals #{:lexical} :limit 1}))
+        {:keys [concepts relationships]} (ontology/subgraph ctx graph-id {:seeds [(:uri best)]})]
+    (str/join "\n" (concat (map #(str "concept " (:uri %)) concepts)
+                           (map #(str (:source-uri %) " " (:predicate %) " " (:target-uri %)) relationships)))))
+
+(def context (graph-context ctx parts "cutting edge"))
+;; => "concept urn:blade\nconcept urn:saw\nurn:blade shop:partOf urn:saw"
+```
+
+**Blend your own ranking into a search.** Rank concepts your own way, for example by recent use, best first, and fuse that list with a search. Weights set how much each list counts. Here the search ranks the saw first, and the plane, which both lists hold, rises above it.
+
+```clojure
+(def recently-used [{:ontology-id tools :uri "urn:plane"}])
+
+(def blended
+  (ontology/fuse {:search (ontology/search ctx tools {:query-text "timber grain" :signals #{:lexical}})
+                  :recent recently-used}
+                 {:weights {:recent 0.5}}))
+
+(:uri (first blended))
+;; => "urn:plane"
+```
+
+**Explain a hit.** Each result carries `:signal-scores`, each signal's own score for it. `paths` shows how another concept reaches it.
+
+```clojure
+(def hit (first (ontology/search ctx parts {:query-text "cutting edge" :signals #{:lexical}})))
+(:signal-scores hit)
+;; => {:lexical ...}
+
+(def route (ontology/paths ctx parts {:from "urn:handle" :to {:ontology-id tools :uri "urn:saw"}}))
+;; => [{:length 1 :steps [{:ontology-id tools :uri "urn:saw" :predicate "shop:partOf" ...}]}]
+```
