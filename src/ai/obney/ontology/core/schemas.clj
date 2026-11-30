@@ -354,7 +354,10 @@
     [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
     [:direction {:optional true} [:enum :outgoing :incoming :both]]
     [:max-depth {:optional true} nat-int?]
-    [:max-concepts {:optional true} pos-int?]]
+    [:max-concepts {:optional true} pos-int?]
+    [:rank {:optional true} [:enum :activation]]
+    [:decay {:optional true} ::api/nonnegative-weight]
+    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]]
 
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
@@ -618,7 +621,7 @@
    [:map {:closed true} [:length pos-int?] [:steps [:vector ::api/path-step]]]
 
    ::api/subgraph-concept
-   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth nat-int?]]
+   [:map {:closed true} [:ontology-id :uuid] [:uri :string] [:depth nat-int?] [:score {:optional true} ::api/nonnegative-weight]]
 
    ::api/subgraph-result
    [:map {:closed true}
@@ -628,9 +631,9 @@
 
 (defschemas search
   {::api/search-results
-   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]
+   [:or [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:rerank-annotations {:optional true} map?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]
     [:map {:closed true}
-     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]]
+     [:results [:vector (mu/merge ::api/concept [:map [:score ::api/nonnegative-weight] [:rerank-score {:optional true} number?] [:rerank-annotations {:optional true} map?] [:signal-scores {:optional true} [:map-of :keyword number?]]])]]
      [:rerank {:optional true} [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]
      [:signals [:map-of ::api/search-signal
                 [:map {:closed true} [:status [:enum :ok :failed]] [:message {:optional true} :string]]]]]]

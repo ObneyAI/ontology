@@ -451,28 +451,37 @@
                      (routes-of length (- max-paths (count result)))))))))
 
 (defn subgraph
-  "The concepts within max-depth of the seeds, nearest first then by identity, at most
+  "The concepts within max-depth of the seeds, nearest first then by identity (or, with
+   :rank :activation, most activated first as expand scores them, each with its :score), at most
    max-concepts of them (truncated? says when that count cut it), with the stored
    relationships of the followed properties among them, each once. Levels are walked only
    until the count exceeds max-concepts, which settles both the kept set and truncated?."
-  [ctx oid {:keys [seeds properties direction max-depth max-concepts]
-            :or {direction :both max-depth 1 max-concepts 100}}]
+  [ctx oid {:keys [seeds properties direction max-depth max-concepts rank decay weights]
+            :or {direction :both max-depth 1 max-concepts 100 decay 0.5}}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
         _ (commands/require-ontology! s oid)
         seed-keys (into (sorted-set) (map #(vector oid %)) seeds)
         _ (run! #(require-concept! s %) seed-keys)
         properties (property-set s oid properties)
-        depths (loop [depth 0 frontier (vec seed-keys) seen (zipmap seed-keys (repeat 0))]
-                 (if (or (empty? frontier) (>= depth max-depth) (> (count seen) max-concepts))
-                   seen
-                   (let [next-keys (into (sorted-set)
-                                         (comp (mapcat #(follow s % properties direction))
-                                               (map :key) (remove seen))
-                                         frontier)]
-                     (recur (inc depth) (vec next-keys)
-                            (into seen (map #(vector % (inc depth))) next-keys)))))
-        ordered (sort-by (fn [[key depth]] [depth key]) depths)
+        by-activation? (= :activation rank)
+        activated (when by-activation?
+                    (mapv (fn [{:keys [ontology-id uri score depth]}] [[ontology-id uri] depth score])
+                          (spread ctx oid {:seeds seeds :properties properties :weights weights :direction direction
+                                           :decay decay :max-depth max-depth})))
+        depths (when-not by-activation?
+                 (loop [depth 0 frontier (vec seed-keys) seen (zipmap seed-keys (repeat 0))]
+                   (if (or (empty? frontier) (>= depth max-depth) (> (count seen) max-concepts))
+                     seen
+                     (let [next-keys (into (sorted-set)
+                                           (comp (mapcat #(follow s % properties direction))
+                                                 (map :key) (remove seen))
+                                           frontier)]
+                       (recur (inc depth) (vec next-keys)
+                              (into seen (map #(vector % (inc depth))) next-keys))))))
+        ordered (if by-activation?
+                  activated
+                  (sort-by (fn [[key depth]] [depth key]) depths))
         kept (take max-concepts ordered)
         kept-keys (into #{} (map first) kept)
         followed? (fn [e] (or (nil? properties)
@@ -485,9 +494,12 @@
                                  (kept-keys [(:target-ontology-id %) (:target-uri %)])
                                  (followed? %)))
                    (sort-by (comp #(mapv str %) state/edge-key)))]
-    {:concepts (mapv (fn [[key depth]] (assoc (qualified key) :depth depth)) kept)
+    {:concepts (mapv (fn [[key depth score]]
+                       (cond-> (assoc (qualified key) :depth depth)
+                         by-activation? (assoc :score score)))
+                     kept)
      :relationships (vec edges)
-     :truncated? (> (count depths) max-concepts)}))
+     :truncated? (> (count (if by-activation? activated depths)) max-concepts)}))
 
 (defn- require-history [ctx oid]
   (commands/require-ontology! (state/metadata-state ctx oid) oid)
@@ -603,10 +615,18 @@
   (str "Signal " (name signal) " failed: " (or (ex-message e) (str e))))
 
 (defn- well-formed-answer?
-  "True when a reranker's answer is {:status :ok :ranked [{:uri string :score number} ...]}."
+  "True when a reranker's answer is {:status :ok :ranked [{:uri string :score number
+   :annotations map} ...] :excluded [string ...]}, with annotations and exclusions optional and no
+   URI both ranked and excluded."
   [answer]
   (and (map? answer) (= :ok (:status answer)) (sequential? (:ranked answer))
-       (every? (fn [r] (and (map? r) (string? (:uri r)) (number? (:score r)))) (:ranked answer))))
+       (every? (fn [r] (and (map? r) (string? (:uri r)) (number? (:score r))
+                            (or (not (contains? r :annotations)) (map? (:annotations r)))))
+               (:ranked answer))
+       (or (not (contains? answer :excluded))
+           (let [ex (:excluded answer)]
+             (and (coll? ex) (not (map? ex)) (every? string? ex)
+                  (not-any? (set ex) (map :uri (:ranked answer))))))))
 
 (defn- apply-rerank
   "Rerank the top depth candidates through the reranker. Returns {:status :ok :candidates [...]}
@@ -623,14 +643,19 @@
       (and (map? answer) (= :failed (:status answer)))
       (fail (if (string? (:message answer)) (:message answer) "the reranker reported a failure"))
       (not (well-formed-answer? answer))
-      (fail "the reranker's answer is not {:status :ok :ranked [{:uri string :score number} ...]}")
+      (fail "the reranker's answer is not {:status :ok :ranked [{:uri string :score number :annotations map} ...] :excluded [string ...]}, or ranks and excludes the same URI")
       :else
       (let [by-uri (into {} (map (juxt :uri identity)) top)
             ranked (into [] (comp (filter (comp by-uri :uri)) (let [seen (volatile! #{})] (filter (fn [{:keys [uri]}] (when-not (@seen uri) (vswap! seen conj uri) true))))) (:ranked answer))
-            seen (set (map :uri ranked))]
+            seen (set (map :uri ranked))
+            excluded (set (:excluded answer))]
         {:status :ok
-         :candidates (into (mapv (fn [{:keys [uri score]}] (assoc (by-uri uri) :rerank-score score)) ranked)
-                           (remove (comp seen :uri)) candidates)}))))
+         :candidates (into (mapv (fn [{:keys [uri score annotations]}]
+                                   (cond-> (assoc (by-uri uri) :rerank-score score)
+                                     annotations (assoc :rerank-annotations annotations)))
+                                 ranked)
+                           (remove (comp (some-fn seen excluded) :uri))
+                           candidates)}))))
 
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal

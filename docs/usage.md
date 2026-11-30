@@ -25,7 +25,7 @@ Add the [dependency](../README.md#getting-started), then start a REPL with `cloj
 ;; => ["Plant"]
 ```
 
-Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Traversal reads the graph by `neighbours`, `expand`, `ancestors` and `descendants`; `paths` lists the simple routes between two concepts, shortest first, within a maximum length and count; `subgraph` returns the concepts within a depth of seed concepts, nearest first within a maximum count (saying when that count cut it), with the stored relationships among them. Search can combine text, graph traversal, and embeddings. A concept holds no vector: a host defines a vector index with an embedder, and the index computes vectors from the concepts' text. An import's `:similarity-threshold` compares meaning through that index. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
+Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Traversal reads the graph by `neighbours`, `expand`, `ancestors` and `descendants`; `paths` lists the simple routes between two concepts, shortest first, within a maximum length and count; `subgraph` returns the concepts within a depth of seed concepts, nearest first within a maximum count (saying when that count cut it), with the stored relationships among them; with `:rank :activation` (and optional `:decay` and `:weights`) it keeps the most strongly activated concepts as `expand` scores them, each with its `:score`. Search can combine text, graph traversal, and embeddings. A concept holds no vector: a host defines a vector index with an embedder, and the index computes vectors from the concepts' text. An import's `:similarity-threshold` compares meaning through that index. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
 
 ## Writes, errors, and retries
 
@@ -192,7 +192,7 @@ By default a signal that fails fails the search. With `:on-signal-failure :parti
 ;; => {:results [...] :signals {:lexical {:status :ok} :graph {:status :ok}}}
 ```
 
-A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
+A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A ranked entry may carry an `:annotations` map, returned on its result as `:rerank-annotations`, and the answer may carry `:excluded` URIs, which leave the results; a malformed answer is a failed rerank. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
 
 ## Indexes
 
