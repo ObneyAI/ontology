@@ -301,9 +301,21 @@ contract CustomOntologyMutation {
         -- and is allowed. The rule binds instances of the class and of its
         -- subclasses.
 
+    @invariant UriStableClasses
+        -- A class may declare its instances URI-stable, for hosts whose URIs
+        -- encode identity. Such an instance cannot be renamed, whoever writes,
+        -- and its class cannot change to one whose instances are not
+        -- URI-stable; it may still be merged into another concept or deleted.
+        -- An identity-stable instance is also never renamed. The rule binds
+        -- instances of the class and of its subclasses, including instances
+        -- that existed before the declaration.
+
     @invariant SchemaEvolutionValidated
-        -- A class declaration, a property's schema rules and an ontology's
-        -- metadata may change after they are first written, alone or in one
+        -- A class declaration, a property's schema rules (its refinements,
+        -- equivalents, domain, range, functional and transitive rules, and
+        -- whether it is symmetric, hierarchical or cross-ontology and which
+        -- property is its inverse) and an ontology's metadata may change after
+        -- they are first written, alone or in one
         -- batch with the data that needs the change. A change names only what
         -- it changes. It is checked against every rule the changed schema
         -- implies, over the whole graph the append leaves, including
@@ -384,7 +396,9 @@ contract ScopedConceptLookup {
         -- count. A subgraph is the concepts within a depth of seed concepts,
         -- nearest first within a maximum count, saying when that count cut it,
         -- with the stored relationships of the followed properties among them,
-        -- each once. Every traversal terminates on cycles and never changes the
+        -- each once. A subgraph may instead rank by spreading activation, as
+        -- expansion scores it: the count then keeps the most strongly activated
+        -- concepts, and each carries its activation. Every traversal terminates on cycles and never changes the
         -- graph.
 
     @invariant QualifiedIdentityRequired
@@ -502,9 +516,14 @@ contract ScopedConceptLookup {
         -- A host may rerank a search's fused candidates with a reranker it
         -- supplies. The reranker sees the query and the top candidates, up to a
         -- stated depth, and returns its order with a score for each, or reports
-        -- that it failed. Candidates it leaves out keep their fused order after
-        -- the ones it ranked; nothing is dropped. A failed rerank fails the
-        -- search unless partial results are chosen, in which case the fused
+        -- that it failed. Each ranked candidate may carry annotations, a map
+        -- the library returns on that result unchanged, so a reranker that
+        -- judges, such as a decision model, keeps its verdicts. A reranker may
+        -- also name candidates to exclude, and those leave the results.
+        -- Candidates it neither ranks nor excludes keep their fused order after
+        -- the ones it ranked; nothing is dropped unless the reranker excludes
+        -- it. A failed rerank, including an answer of the wrong shape, fails
+        -- the search unless partial results are chosen, in which case the fused
         -- order stands and the result says the rerank failed.
 
     @invariant SignalSelection
@@ -724,6 +743,7 @@ entity ClassDeclaration {
     write_once: List<Any>
     identity_stable: Boolean
     equivalent_to: List<String>
+    uri_stable: Boolean
 }
 
 entity RegisteredSource {
@@ -892,7 +912,7 @@ rule RegisterPredicate {
 
 rule DeclareClass {
     when: ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
-        write_once, identity_stable, equivalent_to)
+        write_once, identity_stable, equivalent_to, uri_stable)
     requires: nonblank(name)
     requires: declared_class(ontology, name) = null
     requires: superclasses.all(general => declared_class(ontology, general) != null)
@@ -904,7 +924,8 @@ rule DeclareClass {
         equivalent_to)
     ensures: ClassDeclaration.created(ontology: ontology, name: name, superclasses: superclasses,
         disjoint_with: disjoint_with, exactly_once: exactly_once, write_once: write_once,
-        identity_stable: identity_stable, equivalent_to: equivalent_to)
+        identity_stable: identity_stable, equivalent_to: equivalent_to,
+        uri_stable: uri_stable)
     ensures: ontology.revision = ontology.revision + 1
 }
 
@@ -918,6 +939,7 @@ rule UpdateClassDeclaration {
     ensures: declaration.write_once = updated_write_once(declaration, changes)
     ensures: declaration.identity_stable = updated_identity_stable(declaration, changes)
     ensures: declaration.equivalent_to = updated_equivalent_to(declaration, changes)
+    ensures: declaration.uri_stable = updated_uri_stable(declaration, changes)
     ensures: declaration.ontology.revision = declaration.ontology.revision + 1
 }
 
@@ -932,6 +954,10 @@ rule UpdatePredicatePolicy {
     ensures: policy.inverse_functional = updated_inverse_functional(policy, changes)
     ensures: policy.transitive = updated_transitive(policy, changes)
     ensures: policy.equivalent_to = updated_equivalent_to(policy, changes)
+    ensures: policy.symmetric = updated_symmetric(policy, changes)
+    ensures: policy.inverse = updated_inverse(policy, changes)
+    ensures: policy.hierarchical = updated_hierarchical(policy, changes)
+    ensures: policy.cross_ontology = updated_cross_ontology(policy, changes)
     ensures: policy.ontology.revision = policy.ontology.revision + 1
 }
 
@@ -1081,9 +1107,9 @@ surface OntologyGraph {
         RelationshipMetadataUpdateRequested(relationship, metadata)
         RelationshipRetractionRequested(relationship)
         PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
-            refines, domain, range, functional, inverse_functional, transitive)
+            refines, domain, range, functional, inverse_functional, transitive, equivalent_to)
         ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
-            write_once, identity_stable)
+            write_once, identity_stable, equivalent_to, uri_stable)
         ClassUpdateRequested(declaration, changes)
         PredicateUpdateRequested(policy, changes)
         OntologyUpdateRequested(ontology, name, description, scope, base_uri)

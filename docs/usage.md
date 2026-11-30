@@ -25,7 +25,7 @@ Add the [dependency](../README.md#getting-started), then start a REPL with `cloj
 ;; => ["Plant"]
 ```
 
-Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Traversal reads the graph by `neighbours`, `expand`, `ancestors` and `descendants`; `paths` lists the simple routes between two concepts, shortest first, within a maximum length and count; `subgraph` returns the concepts within a depth of seed concepts, nearest first within a maximum count (saying when that count cut it), with the stored relationships among them. Search can combine text, graph traversal, and embeddings. A concept holds no vector: a host defines a vector index with an embedder, and the index computes vectors from the concepts' text. An import's `:similarity-threshold` compares meaning through that index. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
+Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Traversal reads the graph by `neighbours`, `expand`, `ancestors` and `descendants`; `paths` lists the simple routes between two concepts, shortest first, within a maximum length and count; `subgraph` returns the concepts within a depth of seed concepts, nearest first within a maximum count (saying when that count cut it), with the stored relationships among them; with `:rank :activation` (and optional `:decay` and `:weights`) it keeps the most strongly activated concepts as `expand` scores them, each with its `:score`. Search can combine text, graph traversal, and embeddings. A concept holds no vector: a host defines a vector index with an embedder, and the index computes vectors from the concepts' text. An import's `:similarity-threshold` compares meaning through that index. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
 
 ## Writes, errors, and retries
 
@@ -84,6 +84,10 @@ All three operations accept `:request-id` and `:expected-revision` with the retr
 `declare-class!` and `register-predicate!` give an ontology a schema. A class's instances are the concepts whose entity type it is, and those of its subclasses. A property's relationships are its own and those of the properties that refine it. Reads and rules both apply these implications.
 
 A class may be declared equivalent to other declared classes with `:equivalent-to`, and a property to other registered properties. Equivalent classes have the same instances, and equivalent properties the same relationships, for every read and every rule: a read of either includes the other's, with its subclasses or refinements, and the restrictions, write-once fields, domain, range, functional and inverse-functional rules of each bind both. An equivalence holds both ways, whichever side declares it. Declaring one that makes a class equivalent to a class it is disjoint with, or that the existing graph breaks, is rejected and records nothing.
+
+A class may declare its instances URI-stable with `:uri-stable? true`, for hosts whose URIs encode identity. A URI-stable instance is never renamed, whoever writes, and its class cannot change to one whose instances are not URI-stable; it may still be merged into another concept or deleted. (`:identity-stable? true` also forbids merge and delete.) The rule binds instances of subclasses and instances that existed before the declaration. `update-class!` sets or clears the flag.
+
+A registered property's characteristics may change with `update-predicate!`: `:symmetric?`, `:inverse` (a registered property), `:hierarchical?` and `:cross-ontology?`, with its refinements, equivalents, domain, range and functional rules. Like every schema change, it is checked against the whole graph it leaves: making a functional property symmetric when the reverse views would give a concept two values, closing a hierarchy cycle, or turning off `:cross-ontology?` while a cross-graph relationship of the property exists is rejected with every violation, and records nothing. Reads show the new views and hierarchy for relationships that landed before the change; stored data does not change.
 
 `owl:sameAs` is symmetric and transitive by default, so a read may ask for its closure with `:transitive? true`. Same-as links never merge, rename or change the concepts they link.
 
@@ -188,7 +192,7 @@ By default a signal that fails fails the search. With `:on-signal-failure :parti
 ;; => {:results [...] :signals {:lexical {:status :ok} :graph {:status :ok}}}
 ```
 
-A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
+A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A ranked entry may carry an `:annotations` map, returned on its result as `:rerank-annotations`, and the answer may carry `:excluded` URIs, which leave the results; a malformed answer is a failed rerank. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
 
 ## Indexes
 

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "8185dd2ca35dd10f5e2cfa329b83f83c8c571f52e300f0fd363c5ba30ef5bd0e",
+  "spec_sha256": "6533fdb803263d907abfe6475aff99b392c40429c395e537eeafe4c2112fbd96",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1726,7 +1726,12 @@
         "ai.obney.ontology.schema-evolution-more-test/a-replayed-log-reproduces-the-changed-schema",
         "ai.obney.ontology.schema-evolution-more-test/an-ordinary-write-after-a-schema-change-does-not-scan-the-ontology",
         "ai.obney.ontology.schema-evolution-more-test/a-batch-whose-schema-change-the-graph-still-breaks-is-rejected",
-        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change"
+        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-becomes-symmetric-after-its-relationships-land",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-gains-an-inverse-and-becomes-hierarchical",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-may-become-cross-ontology",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-characteristic-change-the-graph-breaks-is-refused",
+        "ai.obney.ontology.hierarchical-change-cycle-test/a-hierarchical-change-that-closes-a-cycle-is-refused-and-records-nothing"
       ],
       "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology. A batch whose change the graph still breaks is rejected; prepared writes conflict with concurrent property and metadata changes; turning rules off frees later writes; violations carry the property and a message; replay reproduces the changed schema; ordinary writes never scan."
     },
@@ -1823,7 +1828,9 @@
         "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
         "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer",
         "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
-        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order"
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-subgraph-ranked-by-activation-keeps-the-most-strongly-related",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/activation-options-belong-to-activation-ranking"
       ],
       "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
     },
@@ -1988,7 +1995,11 @@
         "ai.obney.ontology.reranker-more-test/a-ranked-uri-beyond-the-depth-is-ignored",
         "ai.obney.ontology.reranker-more-test/a-rerank-combines-with-fused-signals",
         "ai.obney.ontology.reranker-more-test/malformed-entries-are-a-failed-rerank",
-        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on"
+        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-annotates-what-it-ranks",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-may-exclude-candidates",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-malformed-annotation-or-exclusion-fails-the-rerank",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-partial-search-carries-annotations-and-exclusions"
       ],
       "review": "A reranker named by :rerank (from the context's :ontology/rerankers) receives the query and the fused top :rerank-depth candidates and returns {:status :ok :ranked [{:uri :score}]}; its order leads with :rerank-score on each ranked result, unranked candidates follow in fused order, nothing is dropped. A reported failure, a thrown exception or a malformed answer fails the search with a fault naming the rerank, or with :partial keeps the fused order and reports {:rerank {:status :failed :message}}. An undefined reranker or a nonpositive depth, or a depth without a reranker, is incorrect; no reranker runs unless named."
     },
@@ -2095,6 +2106,15 @@
         "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected"
       ],
       "review": "A new property whose rules its equivalent's relationships would break is rejected."
+    },
+    "prose.UriStableClasses": {
+      "tests": [
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-uri-stable-instance-is-never-renamed-but-may-be-merged-or-deleted",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/uri-stability-holds-for-every-writer-and-existing-instances",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/identity-stable-still-forbids-merge-and-delete",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/declarations-read-with-uri-stability-raised-the-projection-generation"
+      ],
+      "review": "A URI-stable instance is never renamed by any writer and cannot escape through a class change; it may be merged or deleted; existing and subclass instances are bound."
     },
     "prose.LosslessExport": {
       "tests": [

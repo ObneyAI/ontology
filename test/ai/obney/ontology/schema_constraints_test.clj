@@ -72,7 +72,7 @@
     (let [graph (catalogue ctx)
           ontology (o/get-ontology ctx graph)]
       (is (= {:class "Book" :super-classes ["Work"] :disjoint-with [] :equivalent-to [] :exactly-once []
-              :write-once [] :identity-stable? false}
+              :write-once [] :identity-stable? false :uri-stable? false}
              (get-in ontology [:classes "Book"])))
       (is (= ["Work"] (get-in ontology [:classes "Person" :disjoint-with])))
       (is (= {:refines ["cat:createdBy"] :domain "Book" :range "Author"}
