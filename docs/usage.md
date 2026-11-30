@@ -78,6 +78,14 @@ RDF subject and object URIs follow the edit. A rename or merge also updates sche
 
 All three operations accept `:request-id` and `:expected-revision` with the retry behavior described above.
 
+## Classes, properties and equivalence
+
+`declare-class!` and `register-predicate!` give an ontology a schema. A class's instances are the concepts whose entity type it is, and those of its subclasses. A property's relationships are its own and those of the properties that refine it. Reads and rules both apply these implications.
+
+A class may be declared equivalent to other declared classes with `:equivalent-to`, and a property to other registered properties. Equivalent classes have the same instances, and equivalent properties the same relationships, for every read and every rule: a read of either includes the other's, with its subclasses or refinements, and the restrictions, write-once fields, domain, range, functional and inverse-functional rules of each bind both. An equivalence holds both ways, whichever side declares it. Declaring one that makes a class equivalent to a class it is disjoint with, or that the existing graph breaks, is rejected and records nothing.
+
+`owl:sameAs` is symmetric and transitive by default, so a read may ask for its closure with `:transitive? true`. Same-as links never merge, rename or change the concepts they link.
+
 ## Close the store
 
 The application owns the store. Close it when finished with the example.

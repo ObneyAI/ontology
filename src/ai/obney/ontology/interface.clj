@@ -242,6 +242,13 @@
     :transitive?      Boolean. A read may ask for the transitive closure of the property
                       (see get-relationships). It shapes reads only and stores nothing.
     :inverse          Predicate string.
+    :equivalent-to    Vector of registered predicates this property is equivalent to. Equivalent
+                      properties have the same relationships for every read and every rule:
+                      a read of either includes the other's relationships (and their
+                      refinements), and the domain, range, functional and inverse-functional
+                      rules of each bind both. An equivalence holds both ways, whichever
+                      property declares it. Registering one that the existing graph breaks
+                      is rejected, naming the violations, and records nothing.
     :refines          Vector of registered predicates (the initial :predicate-policies of
                       create-ontology! follow the same rules: a refinement names a policy
                       of the same set or a default predicate, and :domain and :range are
@@ -263,7 +270,7 @@
     every writer, in one batch or across commands. A concept's class is its entity
     type; its declared superclasses make it an instance of those classes too.
     Unsupported policy keys are rejected. This operation cannot replace
-    existing policies; update-predicate! changes the refinements, transitivity, domain, range and
+    existing policies; update-predicate! changes the refinements, equivalents, transitivity, domain, range and
     functional rules of a registered one, and the rest stay as registered. A policy
     reads back exactly as registered.
 
@@ -272,8 +279,8 @@
     or an anomaly.
 
   Errors
-    Duplicate predicate: conflict. Missing ontology: not-found. A refined predicate that is
-    not registered, or a domain or range that is not a declared class: incorrect."
+    Duplicate predicate: conflict. Missing ontology: not-found. A refined or equivalent predicate that is
+    not registered, an equivalence the graph breaks, or a domain or range that is not a declared class: incorrect."
   {:malli/schema (m/deref ::schemas/register-predicate!)}
   [ctx ontology-id request]
   (core/register-predicate! ctx ontology-id request))
@@ -283,7 +290,7 @@
 
   Request
     {:class string}
-    Optional: :super-classes, :disjoint-with (vectors of declared class names),
+    Optional: :super-classes, :disjoint-with, :equivalent-to (vectors of declared class names),
     :exactly-once (a vector of {:property p :direction :outgoing|:incoming}),
     :write-once (a vector of paths: [field] for a mutable concept field other than
     :attributes, or [:attributes k] for one attribute key, k a keyword or string),
@@ -296,8 +303,13 @@
   compared by its string form, so :domain and \"domain\" are one class. A class's
   superclasses, followed transitively, make its instances instances of those classes
   too. An entity type nobody declared is a class with no rules and no superclasses.
-  Superclasses and disjoint classes must already be declared, so hierarchies cannot
-  cycle. A class is declared once, at any time, also in one batch with the data and
+  Superclasses, disjoint classes and equivalent classes must already be declared, so
+  hierarchies cannot cycle. Equivalent classes have the same instances for every read and
+  every rule: a read of either includes the other's instances and its subclasses', and the
+  restrictions, write-once fields, identity-stability and domain and range of each bind both.
+  An equivalence holds both ways, whichever class declares it. One that makes a class
+  equivalent to a class it is disjoint with, or that existing data breaks, is rejected,
+  recording nothing. A class is declared once, at any time, also in one batch with the data and
   properties that need it. No concept may be an instance of two disjoint classes:
   a class whose instances would be is rejected, recording nothing.
   An :exactly-once restriction names a registered property and a direction. Every
@@ -322,14 +334,15 @@
 
   Returns
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
+     :equivalent-to [...]
      :exactly-once [{:property string :direction keyword}] :write-once [...]
      :identity-stable? boolean :revision integer}
     or an anomaly. get-ontology returns the declarations under :classes, keyed by
     class name.
 
   Errors
-    Blank class: incorrect. Class already declared: conflict. Undeclared superclass or
-    disjoint class, a class whose instances would belong to two disjoint classes, an
+    Blank class: incorrect. Class already declared: conflict. Undeclared superclass,
+    disjoint class or equivalent class, a class whose instances would belong to two disjoint classes, an
     unregistered restricted property, an unknown direction, a restriction an existing
     instance breaks, or an invalid write-once path: incorrect. Missing ontology:
     not-found. A later write that changes a write-once value, or renames, merges away,
@@ -343,7 +356,7 @@
 
   Request
     {:class string}
-    plus any of :super-classes, :disjoint-with, :exactly-once, :write-once and
+    plus any of :super-classes, :disjoint-with, :equivalent-to, :exactly-once, :write-once and
     :identity-stable?, with the values declare-class! takes. A key the request names
     replaces that part of the declaration; a key it leaves out stays as it was.
     Optional command fields: :request-id, :expected-revision.
@@ -354,7 +367,7 @@
 
   The change is checked against every rule it implies, over the whole graph the write
   leaves: a class hierarchy that would cycle, a class whose instances would belong to
-  two disjoint classes (also through its subclasses), and every instance of a restricted
+  two disjoint classes (also through its subclasses or its equivalents), and every instance of a restricted
   class that breaks an exactly-once restriction. Declarations are checked for what they
   name, as declare-class! does. A change the graph breaks is rejected, listing every
   violation, and records nothing. In one batch with the data that needs the change (see
@@ -366,12 +379,12 @@
   Returns
     The declaration after the change:
     {:ontology-id UUID :class string :super-classes [...] :disjoint-with [...]
-     :exactly-once [...] :write-once [...] :identity-stable? boolean :revision integer}
+     :equivalent-to [...] :exactly-once [...] :write-once [...] :identity-stable? boolean :revision integer}
     or an anomaly.
 
   Errors
-    Class not declared, or missing ontology: not-found. An undeclared superclass or
-    disjoint class, an unregistered restricted property, an unknown direction, an invalid
+    Class not declared, or missing ontology: not-found. An undeclared superclass,
+    disjoint class or equivalent class, an unregistered restricted property, an unknown direction, an invalid
     write-once path, or a change the graph breaks: incorrect. In the last case the anomaly
     carries :violations, a vector of maps with :rule (:cycle, :disjoint, :exactly-once,
     :domain, :range, :functional or :inverse-functional), the :uri or :class concerned,
@@ -389,7 +402,7 @@
     Any other request field is rejected by name.
 
   Changes
-    Only :refines, :transitive?, :domain, :range, :functional? and :inverse-functional? may change, with
+    Only :refines, :equivalent-to, :transitive?, :domain, :range, :functional? and :inverse-functional? may change, with
     the values register-predicate! takes. A key the changes name replaces that rule; a nil
     value removes the rule; a rule the changes leave out stays as it was. :symmetric?,
     :inverse, :hierarchical? and :cross-ontology? shape how reads show relationships and
@@ -399,7 +412,7 @@
   The change is checked against every rule it implies, over the whole graph the write
   leaves: a refinement hierarchy that would cycle, and every relationship, as every read
   shows it, that breaks a domain, range, functional or inverse-functional rule of the
-  property or of a property it refines, and every instance that breaks an exactly-once
+  property or of a property it refines or is equivalent to, and every instance that breaks an exactly-once
   restriction over it. A change the graph breaks is rejected, listing every violation,
   and records nothing. In one batch with the data that needs the change (see
   ai.obney.ontology.grain/prepare) the graph is checked once, as the batch leaves it.
@@ -410,7 +423,7 @@
     reads back after the change, or an anomaly.
 
   Errors
-    Predicate not registered, or missing ontology: not-found. A refined predicate that is
+    Predicate not registered, or missing ontology: not-found. A refined or equivalent predicate that is
     not registered, a domain or range that is not a declared class, an unsupported rule, or
     a change the graph breaks: incorrect. In the last case the anomaly carries :violations
     as update-class! describes."

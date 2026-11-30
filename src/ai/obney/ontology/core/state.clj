@@ -19,7 +19,7 @@
   {"skos:broader" {:hierarchical? true :inverse "skos:narrower"}
    "skos:narrower" {:inverse "skos:broader"}
    "skos:related" {:symmetric? true}
-   "owl:sameAs" {:symmetric? true}
+   "owl:sameAs" {:symmetric? true :transitive? true}
    "rdfs:subClassOf" {:hierarchical? true}})
 
 (defn normalize-id [id]
@@ -235,8 +235,8 @@
 (defn class-declaration
   "The declaration a class-declared event records, as it reads back."
   [e]
-  (-> (select-keys e [:class :super-classes :disjoint-with :exactly-once :write-once :identity-stable?])
-      (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :exactly-once #(vec %))
+  (-> (select-keys e [:class :super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable?])
+      (update :super-classes #(vec %)) (update :disjoint-with #(vec %)) (update :equivalent-to #(vec %)) (update :exactly-once #(vec %))
       (update :write-once #(vec %)) (update :identity-stable? boolean)))
 
 (defn apply-policy-changes

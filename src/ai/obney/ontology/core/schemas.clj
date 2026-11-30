@@ -30,6 +30,7 @@
                               [:transitive? {:optional true} :boolean]
                               [:inverse {:optional true} :string]
                               [:refines {:optional true} [:vector :string]]
+                              [:equivalent-to {:optional true} [:vector :string]]
                               [:domain {:optional true} :string]
                               [:range {:optional true} :string]
                               [:functional? {:optional true} :boolean]
@@ -39,6 +40,7 @@
   "The rules of a property's policy that may change after registration: a nil value removes a rule."
   [:map {:closed true}
    [:refines {:optional true} [:maybe [:vector :string]]]
+   [:equivalent-to {:optional true} [:maybe [:vector :string]]]
    [:transitive? {:optional true} [:maybe :boolean]]
    [:domain {:optional true} [:maybe :string]]
    [:range {:optional true} [:maybe :string]]
@@ -85,12 +87,14 @@
    :ontology/declare-class [:map [:ontology-id :uuid] [:class :string]
                             [:super-classes {:optional true} [:vector :string]]
                             [:disjoint-with {:optional true} [:vector :string]]
+                            [:equivalent-to {:optional true} [:vector :string]]
                             [:exactly-once {:optional true} [:vector restriction]]
                             [:write-once {:optional true} [:vector write-once-path]]
                             [:identity-stable? {:optional true} :boolean]]
    :ontology/update-class [:map [:ontology-id :uuid] [:class :string]
                            [:super-classes {:optional true} [:vector :string]]
                            [:disjoint-with {:optional true} [:vector :string]]
+                           [:equivalent-to {:optional true} [:vector :string]]
                            [:exactly-once {:optional true} [:vector restriction]]
                            [:write-once {:optional true} [:vector write-once-path]]
                            [:identity-stable? {:optional true} :boolean]]
@@ -149,6 +153,7 @@
    :ontology/predicate-registered [:map [:ontology-id :uuid] [:predicate :string] [:policy :map]]
    :ontology/class-declared [:map [:ontology-id :uuid] [:class :string] [:super-classes [:vector :string]]
                              [:disjoint-with [:vector :string]] [:exactly-once [:vector :map]]
+                             [:equivalent-to {:optional true} [:vector :string]]
                              [:write-once {:optional true} [:vector write-once-path]]
                              [:identity-stable? {:optional true} :boolean]]
    :ontology/class-updated [:map [:ontology-id :uuid] [:class :string] [:changes :map]]
@@ -195,7 +200,8 @@
 
    ::api/class-declaration
    [:map [:class ::api/nonblank-string] [:super-classes [:vector ::api/nonblank-string]]
-    [:disjoint-with [:vector ::api/nonblank-string]] [:exactly-once [:vector restriction]]
+    [:disjoint-with [:vector ::api/nonblank-string]] [:equivalent-to [:vector ::api/nonblank-string]]
+    [:exactly-once [:vector restriction]]
     [:write-once [:vector write-once-path]] [:identity-stable? :boolean]]
 
    ::api/command-options
@@ -418,6 +424,7 @@
                      [:map [:class ::api/nonblank-string]
                       [:super-classes {:optional true} [:vector ::api/nonblank-string]]
                       [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
+                      [:equivalent-to {:optional true} [:vector ::api/nonblank-string]]
                       [:exactly-once {:optional true} [:vector restriction]]
                       [:write-once {:optional true} [:vector write-once-path]]
                       [:identity-stable? {:optional true} :boolean]
@@ -428,6 +435,7 @@
                      [:map [:class ::api/nonblank-string]
                       [:super-classes {:optional true} [:vector ::api/nonblank-string]]
                       [:disjoint-with {:optional true} [:vector ::api/nonblank-string]]
+                      [:equivalent-to {:optional true} [:vector ::api/nonblank-string]]
                       [:exactly-once {:optional true} [:vector restriction]]
                       [:write-once {:optional true} [:vector write-once-path]]
                       [:identity-stable? {:optional true} :boolean]

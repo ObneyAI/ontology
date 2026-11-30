@@ -18,12 +18,24 @@
 
 (defn classes-of [s oid] (get-in s [:ontologies oid :classes]))
 
+(defn- equivalent-to
+  "The names equivalent to one in a set of declarations, both ways: those its own declaration
+   lists, and every declaration that lists it."
+  [declarations name]
+  (-> (vec (:equivalent-to (get declarations name)))
+      (into (keep (fn [[other declaration]] (when (some #{name} (:equivalent-to declaration)) other)))
+            declarations)))
+
 (defn closure
-  "The class and every superclass above it, following the declarations of classes."
+  "The class and every class its instances are also instances of: its superclasses, followed
+   transitively, and the classes equivalent to it or to any of them, which hold the same instances.
+   Equivalence holds both ways, whichever declaration states it."
   [classes name]
   (loop [pending [name] seen #{}]
     (if-let [c (peek pending)]
-      (recur (if (seen c) (pop pending) (into (pop pending) (:super-classes (get classes c))))
+      (recur (if (seen c)
+               (pop pending)
+               (into (pop pending) (concat (:super-classes (get classes c)) (equivalent-to classes c))))
              (conj seen c))
       seen)))
 
@@ -44,13 +56,18 @@
 (defn- policy [s oid predicate] (get-in s [:ontologies oid :predicate-policies predicate]))
 
 (defn generalisations
-  "The property and every property it refines, followed transitively."
+  "The property and every property it refines, followed transitively, with the properties
+   equivalent to it or to any of them, which hold the same relationships. Equivalence holds both
+   ways, whichever policy states it."
   [s oid predicate]
-  (loop [pending [predicate] seen #{}]
-    (if-let [p (peek pending)]
-      (recur (if (seen p) (pop pending) (into (pop pending) (:refines (policy s oid p))))
-             (conj seen p))
-      seen)))
+  (let [policies (get-in s [:ontologies oid :predicate-policies])]
+    (loop [pending [predicate] seen #{}]
+      (if-let [p (peek pending)]
+        (recur (if (seen p)
+                 (pop pending)
+                 (into (pop pending) (concat (:refines (get policies p)) (equivalent-to policies p))))
+               (conj seen p))
+        seen))))
 
 (defn refinements
   "The property and every property that refines it, followed transitively."

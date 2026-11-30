@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "5f2d9cee837726088d7910cd9877d4f732dd70d39275ae265c86246c90e8adbf",
+  "spec_sha256": "2afdd8c416185d9c0f35a7895a2f2cb16baa550f073f3d5300aa55fec914dec7",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1550,15 +1550,15 @@
     },
     "rule-failure.DeclareClass.5": {
       "tests": [
-        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties"
       ],
-      "review": "A restriction naming an unregistered property, or an unknown direction, is rejected."
+      "review": "An equivalent class that is not declared is rejected."
     },
     "rule-failure.DeclareClass.6": {
       "tests": [
-        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
       ],
-      "review": "A write-once field must be a mutable concept field or one attribute key; identity fields, bare or nested paths are rejected."
+      "review": "A restriction naming an unregistered property, or an unknown direction, is rejected."
     },
     "rule-failure.RegisterPredicate.3": {
       "tests": [
@@ -1616,10 +1616,9 @@
     },
     "rule-failure.DeclareClass.7": {
       "tests": [
-        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
-        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected"
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
       ],
-      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+      "review": "A write-once field must be a mutable concept field or one attribute key; identity fields, bare or nested paths are rejected."
     },
     "prose.WriteOnceProperties": {
       "tests": [
@@ -1745,7 +1744,15 @@
         "ai.obney.ontology.schema-implications-more-test/a-property-read-takes-its-refinements-from-the-ontology-it-reads",
         "ai.obney.ontology.schema-implications-more-test/a-class-read-uses-each-ontologys-own-declarations",
         "ai.obney.ontology.schema-implications-more-test/a-concept-read-looks-at-the-concepts-relationships-only",
-        "ai.obney.ontology.schema-implications-more-test/a-closure-never-relates-a-concept-to-itself"
+        "ai.obney.ontology.schema-implications-more-test/a-closure-never-relates-a-concept-to-itself",
+        "ai.obney.ontology.equivalence-test/equivalent-classes-have-the-same-instances",
+        "ai.obney.ontology.equivalence-test/equivalent-properties-have-the-same-relationships",
+        "ai.obney.ontology.equivalence-test/the-rules-of-either-equivalent-bind-both",
+        "ai.obney.ontology.equivalence-test/an-equivalence-the-schema-or-the-graph-contradicts-is-rejected",
+        "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties",
+        "ai.obney.ontology.equivalence-test/same-as-links-never-merge-or-change-the-concepts-they-link",
+        "ai.obney.ontology.equivalence-test/declarations-read-with-equivalence-raised-the-projection-generation"
       ],
       "review": "Property reads return refinements transitively and their symmetric and inverse views, each with its own property, in the requested direction; class reads return subclass instances; a transitive property reads with its closure on request, inferred relationships marked and never stored, cycles terminating; closure of a non-transitive property is rejected; transitivity may be declared later; unfiltered reads are unchanged. Unknown selection keys and incomplete transitive selections are rejected; both directions read together; cross-ontology property reads use the queried ontology; class reads use each ontology's declarations; concept reads never scan every edge; a closure never relates a concept to itself."
     },
@@ -2068,6 +2075,26 @@
         "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer"
       ],
       "review": "a subgraph holds the concepts within a depth of its seeds, nearest first within a count bound, and the stored relationships among them."
+    },
+    "rule-failure.DeclareClass.8": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.equivalence-test/an-equivalence-the-schema-or-the-graph-contradicts-is-rejected"
+      ],
+      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+    },
+    "rule-failure.RegisterPredicate.6": {
+      "tests": [
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties"
+      ],
+      "review": "An equivalent property that is not registered is rejected."
+    },
+    "rule-failure.RegisterPredicate.7": {
+      "tests": [
+        "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected"
+      ],
+      "review": "A new property whose rules its equivalent's relationships would break is rejected."
     }
   }
 }

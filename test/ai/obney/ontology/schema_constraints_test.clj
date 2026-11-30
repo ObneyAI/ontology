@@ -71,7 +71,7 @@
   (h/with-context [ctx]
     (let [graph (catalogue ctx)
           ontology (o/get-ontology ctx graph)]
-      (is (= {:class "Book" :super-classes ["Work"] :disjoint-with [] :exactly-once []
+      (is (= {:class "Book" :super-classes ["Work"] :disjoint-with [] :equivalent-to [] :exactly-once []
               :write-once [] :identity-stable? false}
              (get-in ontology [:classes "Book"])))
       (is (= ["Work"] (get-in ontology [:classes "Person" :disjoint-with])))
