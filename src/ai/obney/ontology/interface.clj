@@ -800,6 +800,57 @@
   [ctx ontology-id request]
   (core/descendants ctx ontology-id request))
 
+(defn paths
+  "Return the simple routes between two concepts over every property, shortest first.
+
+  Request (a closed map)
+    :from        Required concept URI in ontology-id.
+    :to          Required. A concept URI in ontology-id, or {:ontology-id UUID :uri string}
+                 for a concept in another graph reached through a permitted link.
+    :properties  Optional properties to follow, with their refinements (see neighbours).
+    :direction   :outgoing (the default), :incoming or :both, as for neighbours.
+    :max-depth   Positive integer, default 3. The most relationships a path holds.
+    :max-paths   Positive integer, default 10. The most paths returned.
+
+  Returns a vector of {:length n :steps [{:ontology-id :uri :predicate :direction
+  :relationship-id} ...]}. Each step names the concept it reaches, as neighbours does; the
+  last step reaches :to and the start is not a step. A path never visits a concept twice.
+  Paths are ordered by length, then by the sequence of each step's [ontology-id uri predicate
+  direction relationship-id]; the first :max-paths are returned. Lengths are enumerated in
+  increasing order, so the cut keeps the shortest. [] when no path is within the bound. The
+  read stores nothing. A missing graph returns not-found. Invalid input, an unknown key, a
+  missing concept, :from equal to :to, a non-positive bound or an unknown direction returns
+  incorrect."
+  {:malli/schema (m/deref ::schemas/paths)}
+  [ctx ontology-id request]
+  (core/paths ctx ontology-id request))
+
+(defn subgraph
+  "Return the concepts near seed concepts and the relationships among them.
+
+  Request (a closed map)
+    :seeds         Required nonempty collection of concept URIs in ontology-id.
+    :properties    Optional properties to follow, with their refinements (see neighbours).
+    :direction     :both (the default), :outgoing or :incoming, as for neighbours.
+    :max-depth     Nonnegative integer, default 1.
+    :max-concepts  Positive integer, default 100.
+
+  Concepts are reached breadth-first from all seeds, each at its smallest depth (seeds are at
+  depth 0), and ordered by depth then identity. When more than :max-concepts are within the
+  bound, the first :max-concepts in that order are kept and :truncated? is true. Relationships
+  are every stored relationship whose two endpoints are kept and which, or a view of which
+  (an inverse or symmetric view), has a followed property, each once as stored, with its
+  :relationship-id, sorted. Concepts in other graphs, reached through permitted links, carry
+  their graph's identifier.
+
+  Returns {:concepts [{:ontology-id :uri :depth}] :relationships [...] :truncated? boolean}.
+  The read stores nothing. A missing graph returns not-found. Invalid input, an unknown key,
+  empty seeds, a missing seed, a bound out of range or an unknown direction returns
+  incorrect."
+  {:malli/schema (m/deref ::schemas/subgraph)}
+  [ctx ontology-id request]
+  (core/subgraph ctx ontology-id request))
+
 (defn get-contributions
   "Return recorded contributions for ontology-id.
 

@@ -316,6 +316,34 @@
          (f ctx ontology-id request))))
 (defn ancestors [ctx ontology-id request] (closure-request ctx ontology-id request operations/ancestors))
 (defn descendants [ctx ontology-id request] (closure-request ctx ontology-id request operations/descendants))
+(defn- bounds! [request ks]
+  (doseq [k ks :when (contains? request k)]
+    (errors/require! (pos-int? (get request k)) (str (name k) " must be a positive integer"))))
+(defn paths [ctx ontology-id request]
+  (scoped ctx ontology-id
+    #(do (request! request)
+         (errors/reject-unsupported! request #{:from :to :properties :direction :max-depth :max-paths} "traversal")
+         (errors/require! (nonblank? (:from request)) "Paths need a :from concept")
+         (let [to (:to request)]
+           (errors/require! (or (nonblank? to)
+                                (and (map? to) (nonblank? (:uri to)) (some? (:ontology-id to))
+                                     (every? #{:ontology-id :uri} (keys to))))
+                            "Paths need a :to concept, a URI or {:ontology-id :uri}"))
+         (when (contains? request :properties)
+           (errors/require! (and (coll? (:properties request)) (not (map? (:properties request)))
+                                 (every? nonblank? (:properties request)))
+                            "Properties must be a collection of nonblank strings"))
+         (when (contains? request :direction)
+           (errors/require! (#{:outgoing :incoming :both} (:direction request))
+                            "Direction must be :outgoing, :incoming or :both"))
+         (bounds! request [:max-depth :max-paths])
+         (operations/paths ctx ontology-id request))))
+(defn subgraph [ctx ontology-id request]
+  (scoped ctx ontology-id
+    #(do (traversal! request #{:seeds :properties :direction :max-depth :max-concepts})
+         (errors/require! (contains? request :seeds) "A subgraph needs seeds")
+         (bounds! request [:max-concepts])
+         (operations/subgraph ctx ontology-id request))))
 (defn get-contributions [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-contributions ctx ontology-id)))
 (defn get-sources [ctx ontology-id]

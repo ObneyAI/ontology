@@ -400,6 +400,94 @@
 (defn ancestors [ctx oid request] (closure ctx oid request :outgoing))
 (defn descendants [ctx oid request] (closure ctx oid request :incoming))
 
+(defn- require-concept!
+  "Reject a concept the state does not hold."
+  [s [oid uri :as concept-key]]
+  (errors/require! (get-in s [:concepts concept-key]) (str "Concept not found: " uri " in " oid)))
+
+(defn paths
+  "The simple routes from one concept to another over the properties, never visiting a concept
+   twice, shortest first and in step order within a length, at most max-depth steps and
+   max-paths routes. Lengths are enumerated in increasing order, so the cut keeps the shortest
+   and stops enumerating once it is full."
+  [ctx oid {:keys [from to properties direction max-depth max-paths]
+            :or {direction :outgoing max-depth 3 max-paths 10}}]
+  (let [oid (state/normalize-id oid)
+        to-key (if (map? to)
+                 [(state/normalize-id (:ontology-id to)) (:uri to)]
+                 [oid to])
+        s (state/read-state-for ctx (hash-set oid (first to-key)))
+        _ (commands/require-ontology! s oid)
+        _ (errors/require! (get-in s [:ontologies (first to-key)]) "Target ontology not found")
+        start [oid from]
+        _ (require-concept! s start)
+        _ (require-concept! s to-key)
+        _ (errors/require! (not= start to-key) "A path needs two different concepts")
+        properties (property-set s oid properties)
+        routes-of (fn [length limit]
+                    (let [found (volatile! [])]
+                      ((fn walk [at visited steps]
+                         (when (< (count @found) limit)
+                           (doseq [step (follow s at properties direction)
+                                   :while (< (count @found) limit)
+                                   :let [key (:key step)]
+                                   :when (not (visited key))]
+                             (let [steps (conj steps step)]
+                               (cond
+                                 (= key to-key) (when (= length (count steps)) (vswap! found conj steps))
+                                 (< (count steps) length) (walk key (conj visited key) steps))))))
+                       start #{start} [])
+                      @found))]
+    (loop [length 1 result []]
+      (if (or (> length max-depth) (>= (count result) max-paths))
+        result
+        (recur (inc length)
+               (into result
+                     (map (fn [steps] {:length length
+                                       :steps (mapv #(merge (qualified (:key %))
+                                                            (select-keys % [:predicate :direction :relationship-id]))
+                                                    steps)}))
+                     (routes-of length (- max-paths (count result)))))))))
+
+(defn subgraph
+  "The concepts within max-depth of the seeds, nearest first then by identity, at most
+   max-concepts of them (truncated? says when that count cut it), with the stored
+   relationships of the followed properties among them, each once. Levels are walked only
+   until the count exceeds max-concepts, which settles both the kept set and truncated?."
+  [ctx oid {:keys [seeds properties direction max-depth max-concepts]
+            :or {direction :both max-depth 1 max-concepts 100}}]
+  (let [oid (state/normalize-id oid)
+        s (state/read-state-for ctx #{oid})
+        _ (commands/require-ontology! s oid)
+        seed-keys (into (sorted-set) (map #(vector oid %)) seeds)
+        _ (run! #(require-concept! s %) seed-keys)
+        properties (property-set s oid properties)
+        depths (loop [depth 0 frontier (vec seed-keys) seen (zipmap seed-keys (repeat 0))]
+                 (if (or (empty? frontier) (>= depth max-depth) (> (count seen) max-concepts))
+                   seen
+                   (let [next-keys (into (sorted-set)
+                                         (comp (mapcat #(follow s % properties direction))
+                                               (map :key) (remove seen))
+                                         frontier)]
+                     (recur (inc depth) (vec next-keys)
+                            (into seen (map #(vector % (inc depth))) next-keys)))))
+        ordered (sort-by (fn [[key depth]] [depth key]) depths)
+        kept (take max-concepts ordered)
+        kept-keys (into #{} (map first) kept)
+        followed? (fn [e] (or (nil? properties)
+                              (some #(contains? properties (:predicate %)) (state/edge-views s e))))
+        edges (->> kept-keys
+                   (mapcat #(get-in s [:indexes :concept-edges %]))
+                   distinct
+                   (keep #(get-in s [:edges %]))
+                   (filter #(and (kept-keys [(:source-ontology-id %) (:source-uri %)])
+                                 (kept-keys [(:target-ontology-id %) (:target-uri %)])
+                                 (followed? %)))
+                   (sort-by (comp #(mapv str %) state/edge-key)))]
+    {:concepts (mapv (fn [[key depth]] (assoc (qualified key) :depth depth)) kept)
+     :relationships (vec edges)
+     :truncated? (> (count depths) max-concepts)}))
+
 (defn- require-history [ctx oid]
   (commands/require-ontology! (state/metadata-state ctx oid) oid)
   (state/history-state ctx oid))
