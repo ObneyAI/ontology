@@ -13,7 +13,7 @@
   [:map {:closed true} [:property :string] [:direction [:enum :outgoing :incoming]]])
 
 (def ^:private mutable-fields
-  #{:label :description :broader :indicators :attributes :embedding :embedding-model
+  #{:label :description :broader :indicators :attributes
     :scope :alt-labels :provenance :entity-type})
 
 (def write-once-path
@@ -159,9 +159,7 @@
                                     [:canonical-map :map] [:result :map] [:request-hash :string]]})
 
 (defschemas common
-  {::api/embedding [:maybe sequential?]
-   ::api/embedding-model [:maybe [:or :string :keyword]]
-   ::api/relationship-metadata [:maybe :map]
+  {::api/relationship-metadata [:maybe :map]
 
    ::api/nonblank-string
    [:and :string [:fn {:error/message "must not be blank"} #(not (str/blank? %))]]
@@ -206,8 +204,7 @@
 (defschemas fields
   {::api/concept-definition
    (mu/merge concept
-             [:map [:uri ::api/nonblank-string] [:label ::api/nonblank-string] [:description ::api/nonblank-string]
-              [:embedding {:optional true} ::api/embedding] [:embedding-model {:optional true} ::api/embedding-model]])
+             [:map [:uri ::api/nonblank-string] [:label ::api/nonblank-string] [:description ::api/nonblank-string]])
 
    ::api/import-fields
    [:map [:contribution-id :uuid] [:source ::api/source]
@@ -234,10 +231,10 @@
 
    ::api/changes
    [:and
-    (mu/merge changes
-              [:map [:label {:optional true} ::api/nonblank-string]
-               [:description {:optional true} ::api/nonblank-string]
-               [:embedding {:optional true} ::api/embedding] [:embedding-model {:optional true} ::api/embedding-model]])
+    (closed
+      (mu/merge changes
+                [:map [:label {:optional true} ::api/nonblank-string]
+                 [:description {:optional true} ::api/nonblank-string]]))
     [:fn {:error/message "must supply at least one mutable field"}
      #(some (partial contains? %) mutable-fields)]]
 
@@ -251,6 +248,7 @@
 
    ::api/resolution-policy
    [:map [:match-labels? {:optional true} :boolean]
+    [:index {:optional true} :keyword]
     [:similarity-threshold {:optional true}
      [:and number? [:fn {:error/message "must be finite and between 0 and 1"}
                     #(and (Double/isFinite (double %)) (<= 0 % 1))]]]]
@@ -473,8 +471,6 @@
     [:seed-uris {:optional true} [:maybe [:and coll? [:seqable ::api/nonblank-string]]]]
     [:limit {:optional true} pos-int?] [:max-depth {:optional true} nat-int?]
     [:weights {:optional true} [:map-of :keyword ::api/nonnegative-weight]]
-    [:embed-query {:optional true} [:maybe ifn?]]
-    [:embedding-model {:optional true} ::api/embedding-model]
     [:ontology-id {:optional true} ::api/ontology-id]
     [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
     [:on-signal-failure {:optional true} [:enum :fail :partial]]

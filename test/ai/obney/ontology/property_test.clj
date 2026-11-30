@@ -168,14 +168,20 @@
 (deftest generated-resolution-scores-are-bounded
   (check! "resolution-scores"
     (prop/for-all [angle (gen/choose 0 1000) scale (gen/elements [1.0e-200 1.0 1.0e200])]
-      (let [theta (* Math/PI (/ angle 2000.0))
-            original {:uri "urn:original" :label "Original" :source-id "a" :entity-type "T" :embedding-model "m" :embedding [scale 0.0]}
-            incoming {:uri "urn:new" :label "New" :source-id "b" :entity-type "T" :embedding-model "m"
-                      :embedding [(* scale (Math/cos theta)) (* scale (Math/sin theta))]}
-            result (entity-resolver/resolve-incremental [incoming] [original] #{"urn:original"} {:similarity-threshold 0.0})]
-        (and (seq (:matches result))
-             (every? #(and (Double/isFinite (double (:similarity-score %))) (<= 0 (:similarity-score %) 1)) (:matches result))
-             (= "urn:original" (get (:canonical-map result) "urn:new")))))))
+      (h/with-context [base]
+        (let [theta (* Math/PI (/ angle 2000.0))
+              ctx (h/with-vector-index base {"Original" [scale 0.0]
+                                             "New" [(* scale (Math/cos theta)) (* scale (Math/sin theta))]}
+                                       :fallback [])
+              oid (h/graph ctx)
+              _ (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:original") :label "Original")))
+              result (h/ok! (o/import-contribution! ctx oid
+                              (assoc (h/request ctx oid [(assoc (h/concept "urn:new") :label "New")])
+                                     :resolution-policy {:match-labels? true :similarity-threshold 0.0})))
+              matches (mapcat #(get-in % [:resolution :matches]) (o/get-contributions ctx oid))]
+          (and (seq matches)
+               (every? #(and (Double/isFinite (double (:similarity-score %))) (<= 0 (:similarity-score %) 1)) matches)
+               (= "urn:original" (get (:canonical-map result) "urn:new"))))))))
 
 (defn reachable-within [edges seeds depth]
   (loop [seen (set seeds) frontier (set seeds) remaining depth]

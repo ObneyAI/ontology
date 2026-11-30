@@ -291,7 +291,7 @@
             :ontology/concept-created
             (-> (put-concept state oid
                              (-> (select-keys e [:uri :label :description :scope :broader :indicators
-                                                 :provenance :attributes :embedding :embedding-model :created-at :entity-type :alt-labels
+                                                 :provenance :attributes :created-at :entity-type :alt-labels
                                                  :parent-relationship-ids])
                                  (assoc :concept-id (:concept-id e))))
                 (record-definition [oid (:concept-id e)] e))
@@ -300,7 +300,7 @@
             (if-let [uri (or (:uri e)
                             (some (fn [[[_ uri] c]] (when (and (= oid (:ontology-id c)) (= (:concept-id e) (:concept-id c))) uri))
                                   (:concepts state)))]
-              (put-concept state oid (assoc (:changes e) :uri uri :updated-at (:updated-at e)
+              (put-concept state oid (assoc (delta/without-vectors (:changes e)) :uri uri :updated-at (:updated-at e)
                                             :parent-relationship-ids (:parent-relationship-ids e)))
               state)
 
@@ -342,7 +342,8 @@
                   (assoc-in [:contributions [oid (:contribution-id e)]]
                             (-> (select-keys e [:contribution-id :ontology-id :source :input :canonical-map
                                                 :resolution :result :request-hash :recorded-at])
-                                (update :result with-report)))))
+                                (update :result with-report)
+                                (cond-> (seq (get-in e [:input :concepts])) (update-in [:input :concepts] (partial mapv delta/without-vectors)))))))
             state)
           affected (affected-ontologies e)]
       (if (contains? events (:event/type event))

@@ -25,7 +25,7 @@ It returns the events, the results and a guard. It accepts an earlier prepared b
 
 **These writes keep the whole-ontology guard:**
 - schema and policy writes
-- imports that resolve by label or embedding
+- imports that resolve by label or by meaning
 - writes pinned with an expected revision
 
 **The merge helper** combines guards into Grain's single check:

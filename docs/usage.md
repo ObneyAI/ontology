@@ -24,7 +24,7 @@ Add the [dependency](../README.md#getting-started), then start a REPL with `cloj
 ;; => ["Plant"]
 ```
 
-Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Search can combine text, graph traversal, and embeddings supplied by the application. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
+Create parents before referring to them by URI. Use `get-concept-by-uri` for an exact lookup. Search can combine text, graph traversal, and embeddings. A concept holds no vector: a host defines a vector index with an embedder, and the index computes vectors from the concepts' text. An import's `:similarity-threshold` compares meaning through that index. The public API documents the options and Malli schemas for search, imports, entity resolution, and snapshots. [API reference](../src/ai/obney/ontology/interface.clj)
 
 ## Writes, errors, and retries
 

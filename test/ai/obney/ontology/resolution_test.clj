@@ -9,14 +9,18 @@
           [[{:label "  Priority_Queue "} {:label "priority-queue"} 0.9 true]
            [{:label "Tree"} {:label "Forest" :alt-labels ["Tree"]} 0.9 true]
            [{:label "Tree" :entity-type "Animal"} {:label "Tree" :entity-type "Plant"} 0.9 false]
-           [{:label "Tree" :embedding [1.0 0.0]} {:label "Forest" :embedding [0.8 0.6]} 0.79 true]
-           [{:label "Tree" :embedding [1.0 0.0]} {:label "Forest" :embedding [0.8 0.6]} 0.81 false]
-           [{:label "Tree" :embedding [1.0e300 1.0e300]} {:label "Forest" :embedding [1.0e300 1.0e300]} 0.99 true]
-           [{:label "Tree" :embedding [1.0e-300 1.0e-300]} {:label "Forest" :embedding [1.0e-300 1.0e-300]} 0.99 true]]]
-    (h/with-context [ctx]
-      (let [oid (h/graph ctx)
-            original (h/ok! (o/create-concept! ctx oid (merge (h/concept "urn:original") {:scope :plant :embedding-model "model"} old)))
-            candidate (merge (h/concept "urn:candidate") {:scope :plant :embedding-model "model"} incoming)
+           [{:label "Tree" :entity-type "Animal" :vector [1.0 0.0]} {:label "Forest" :entity-type "Plant" :vector [1.0 0.0]} 0.9 false]
+           [{:label "Tree" :entity-type "Plant" :vector [1.0 0.0]} {:label "Forest" :entity-type "Plant" :vector [1.0 0.0]} 0.9 true]
+           [{:label "Tree" :vector [1.0 0.0]} {:label "Forest" :vector [0.8 0.6]} 0.79 true]
+           [{:label "Tree" :vector [1.0 0.0]} {:label "Forest" :vector [0.8 0.6]} 0.81 false]
+           [{:label "Tree" :vector [1.0e300 1.0e300]} {:label "Forest" :vector [1.0e300 1.0e300]} 0.99 true]
+           [{:label "Tree" :vector [1.0e-300 1.0e-300]} {:label "Forest" :vector [1.0e-300 1.0e-300]} 0.99 true]]]
+    (h/with-context [base]
+      (let [vectors (into {} (keep (fn [{:keys [label vector]}] (when vector [label vector]))) [old incoming])
+            ctx (h/with-vector-index base vectors :fallback [])
+            oid (h/graph ctx)
+            original (h/ok! (o/create-concept! ctx oid (merge (h/concept "urn:original") {:scope :plant} (dissoc old :vector))))
+            candidate (merge (h/concept "urn:candidate") {:scope :plant} (dissoc incoming :vector))
             result (h/ok! (o/import-contribution! ctx oid (assoc (h/request ctx oid [candidate]) :resolution-policy {:match-labels? true :similarity-threshold threshold})))
             records (o/get-contributions ctx oid)]
         (is (= (if expected 1 2) (count (o/get-concepts ctx {:ontology-id oid}))) (pr-str [old incoming threshold]))

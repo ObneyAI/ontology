@@ -15,8 +15,6 @@ value ConceptDefinition {
     indicators: List<String>?
     provenance: Any?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
 }
 
 value ConceptChanges {
@@ -29,8 +27,6 @@ value ConceptChanges {
     broader_uris: List<String>?
     indicators: List<String>?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
 }
 
 value ConceptMutationResult {
@@ -62,8 +58,6 @@ value SearchRequest {
     limit: Integer?
     max_depth: Integer?
     weights: Any?
-    embed_query: Any?
-    embedding_model: Any?
     signals: Any?
     on_signal_failure: Any?
     freshness: Any?
@@ -211,7 +205,7 @@ contract CustomOntologyMutation {
         -- visited. Concurrent writes with disjoint footprints in one ontology
         -- both commit.
         -- Predicate registration, schema changes, imports that resolve by label
-        -- or embedding, and any write pinned to an expected revision conflict
+        -- or by meaning, and any write pinned to an expected revision conflict
         -- with every concurrent change to their ontologies. Every footprint also
         -- conflicts with a concurrent predicate registration or schema change.
 
@@ -412,7 +406,10 @@ contract ScopedConceptLookup {
         -- or rebuilding an index never writes a graph event and never changes a
         -- revision or a guard. A change of embedding model builds a new index
         -- from the concepts' text, with no event written to any concept.
-        -- Indexes are isolated by store, tenant, definition and model.
+        -- Indexes are isolated by store, tenant, definition and model. A
+        -- concept carries no vector: a request that names one is rejected by
+        -- name, and history recorded when concepts carried vectors reads
+        -- without them.
 
     @invariant CheckpointedCatchUp
         -- Each index records the last graph change it absorbed, stored with
@@ -526,7 +523,7 @@ contract ScopedConceptLookup {
         -- removes otherwise reachable concepts. Unknown or foreign seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
         -- override the default weight independently for lexical, graph and embedding.
-        -- Optional query embedding providers are called only with supplied query text.
+        -- A vector index's embedder is called only with supplied query text.
         -- Ranking combines signal ranks, not probabilities. Unknown request options
         -- are rejected by name.
         -- Vector comparison requires matching named models, equal dimensions,
@@ -585,8 +582,12 @@ contract GraphContributions {
     @invariant DeterministicResolutionAndMerge
         -- Explicit resolution policy combines exact identity, normalized labels
         -- and type-compatible matching. Both normalized-label and semantic matching
-        -- require the same entity type; semantic comparisons require comparable
-        -- supplied embeddings. Existing manual identities remain canonical.
+        -- require the same entity type. Semantic matching embeds each incoming
+        -- concept's text with a vector index the host defines and compares it
+        -- with that index, caught up to the import; with several vector indexes
+        -- the policy names one, and a similarity threshold with no vector index
+        -- is rejected, while label matching works as before. Existing manual
+        -- identities remain canonical.
         -- A supplied similarity threshold must be finite and between zero and one.
         -- Rewrite all edges to canonical identities, upsert changed concepts,
         -- retain mappings and bounded match scores, and validate the merged
@@ -644,8 +645,6 @@ entity Concept {
     broader_uris: List<String>
     indicators: List<String>?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
     created_at: Timestamp
     updated_at: Timestamp?
 
@@ -769,8 +768,6 @@ rule AddConcept {
         broader_uris: definition.broader_uris ?? [],
         indicators: definition.indicators,
         attributes: definition.attributes,
-        embedding: definition.embedding,
-        embedding_model: definition.embedding_model,
         created_at: now,
         updated_at: null
     )
@@ -804,10 +801,6 @@ rule UpdateConcept {
             concept.indicators = changes.indicators
         if changes.attributes != null:
             concept.attributes = changes.attributes
-        if embedding_change_supplied(changes):
-            concept.embedding = changes.embedding
-        if embedding_model_change_supplied(changes):
-            concept.embedding_model = changes.embedding_model
         concept.updated_at = now
     ensures: ontology.revision = ontology.revision + 1
     @guidance

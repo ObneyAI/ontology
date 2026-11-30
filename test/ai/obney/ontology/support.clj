@@ -2,7 +2,9 @@
   (:require [ai.obney.ontology.interface :as o]
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.grain.command-processor-v2.interface :as cp]
-            [ai.obney.grain.time.interface :as time]))
+            [ai.obney.grain.time.interface :as time]
+            [ai.obney.ontology.embedder :as embedder]
+            [ai.obney.ontology.index-store :as index-store]))
 
 (defn anomaly? [x] (some? (:cognitect.anomalies/category x)))
 (defn ok! [x] (when (anomaly? x) (throw (ex-info "Fixture command failed" x))) x)
@@ -42,3 +44,39 @@
                                  :events (mapv #(dissoc % :event/id :event/timestamp) pending)})))
               (recur [] (rest remaining)))
           (recur (conj pending event) (rest remaining)))))))
+
+(defn text-embedder
+  "An embedder that gives each text of `vectors` its vector, and any other text `fallback`."
+  [model vectors fallback]
+  (reify embedder/Embedder
+    (model-id [_] model)
+    (embed-texts [_ texts] (mapv #(get vectors % fallback) texts))))
+
+(defn failing-embedder
+  "An embedder whose every call throws `failure`."
+  [failure]
+  (reify embedder/Embedder
+    (model-id [_] "fixture-failing")
+    (embed-texts [_ _] (throw failure))))
+
+(defn counting-embedder
+  "An embedder that counts the texts it is asked to embed in `calls`, giving each `vector`."
+  [calls vector]
+  (reify embedder/Embedder
+    (model-id [_] "fixture-counting")
+    (embed-texts [_ texts] (swap! calls + (count texts)) (mapv (constantly vector) texts))))
+
+(defn with-vector-index
+  "ctx with a stable store identity, a directory index store and one vector index (`:meaning`
+   unless :index says otherwise) over :fields (`[:label]`), whose embedder gives each text of
+   `vectors` its vector and any other text :fallback (`[0.0 0.0 1.0]`). :embedder replaces that
+   embedder."
+  [ctx vectors & {:keys [index fields model fallback embedder]
+                  :or {index :meaning fields [:label] model "fixture-text-vectors" fallback [0.0 0.0 1.0]}}]
+  (-> ctx
+      (assoc :ontology/store-id (random-uuid)
+             :ontology/index-store (index-store/directory-index-store
+                                    (.toFile (java.nio.file.Files/createTempDirectory
+                                              "ontology-fixture-" (make-array java.nio.file.attribute.FileAttribute 0)))))
+      (assoc-in [:ontology/indexes index]
+                {:kind :vector :fields fields :embedder (or embedder (text-embedder model vectors fallback))})))

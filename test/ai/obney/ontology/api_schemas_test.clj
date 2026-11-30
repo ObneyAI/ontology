@@ -28,7 +28,7 @@
   (h/with-context [ctx]
     (let [oid (:ontology-id (h/ok! (checked 'create-ontology! ctx {:name "Schema fixture"})))
           parent (h/ok! (checked 'create-concept! ctx oid
-                         (assoc (h/concept "urn:parent") :embedding [1.0 0.0] :embedding-model "fixture")))
+                         (h/concept "urn:parent")))
           child (h/ok! (checked 'create-concept! ctx oid (h/concept "urn:child")))
           request {:changes {:broader ["urn:parent"] :scope :updated
                              :alt-labels ["Alias"] :provenance {:source "manual"}
@@ -60,8 +60,7 @@
       (is (map? (h/ok! (checked 'export-snapshot ctx oid))))
       (is (= 1 (:revision (h/ok! (checked 'export-snapshot ctx oid 1)))))
       (is (= (checked 'export-snapshot ctx oid) (checked 'export-snapshot ctx oid nil)))
-      (is (seq (checked 'search ctx oid {:query-text "parent" :embedding-model "fixture"
-                                        :embed-query (constantly [1.0 0.0])}))))))
+      (is (seq (checked 'search ctx oid {:query-text "parent" :limit 5}))))))
 
 (deftest public-schemas-cover-empty-missing-and-anomaly-results
   (h/with-context [ctx]
@@ -105,10 +104,11 @@
       (is (not (m/validate ::schemas/contribution-request (assoc request :request-id (random-uuid)))))
       (is (m/validate ::schemas/context ctx))
       (is (m/validate ::schemas/ontology-id (str oid)))
-      (is (m/validate ::schemas/update-request {:changes {:embedding nil :embedding-model nil}}))
-      (doseq [invalid [{:embedding 42} {:embedding-model {:wrong "shape"}}]]
-        (is (not (m/validate ::schemas/concept-request (merge (h/concept "urn:bad") invalid)))))
+      (doseq [named [{:embedding nil :embedding-model nil} {:embedding [1.0 0.0]} {:embedding-model "fixture"}]]
+        (is (not (m/validate ::schemas/update-request {:changes named})) (pr-str named))
+        (is (not (m/validate ::schemas/concept-request (merge (h/concept "urn:bad") named))) (pr-str named))
+        (is (not (m/validate ::schemas/search-request (merge {:query-text "x"} named)))))
+      (is (not (m/validate ::schemas/search-request {:query-text "x" :embed-query (constantly [1.0])})))
       (is (not (m/validate ::schemas/local-edge {:subject "a" :predicate "p" :object "b" :metadata 12})))
-      (is (m/validate ::schemas/concept-request (assoc (h/concept "urn:opaque") :embedding [##NaN "bad"])))
       (is (= :cognitect.anomalies/incorrect
              (:cognitect.anomalies/category (o/search ctx oid {:limit 0})))))))
