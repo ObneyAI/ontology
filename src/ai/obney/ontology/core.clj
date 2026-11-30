@@ -340,8 +340,13 @@
          (operations/paths ctx ontology-id request))))
 (defn subgraph [ctx ontology-id request]
   (scoped ctx ontology-id
-    #(do (traversal! request #{:seeds :properties :direction :max-depth :max-concepts})
+    #(do (traversal! request #{:seeds :properties :direction :max-depth :max-concepts :rank :decay :weights})
          (errors/require! (contains? request :seeds) "A subgraph needs seeds")
+         (when (contains? request :rank)
+           (errors/require! (= :activation (:rank request)) "Rank must be :activation"))
+         (errors/require! (or (= :activation (:rank request))
+                              (not-any? (partial contains? request) [:decay :weights]))
+                          "Decay and weights are valid only with :rank :activation")
          (bounds! request [:max-concepts])
          (operations/subgraph ctx ontology-id request))))
 (defn get-contributions [ctx ontology-id]

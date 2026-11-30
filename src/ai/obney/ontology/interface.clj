@@ -851,8 +851,17 @@
     :direction     :both (the default), :outgoing or :incoming, as for neighbours.
     :max-depth     Nonnegative integer, default 1.
     :max-concepts  Positive integer, default 100.
+    :rank          Optional :activation: rank by spreading activation instead of depth.
+    :decay         With :rank :activation only: as for expand (default 0.5).
+    :weights       With :rank :activation only: as for expand.
 
-  Concepts are reached breadth-first from all seeds, each at its smallest depth (seeds are at
+  With :rank :activation the concepts within :max-depth are scored by spreading activation from
+  the seeds exactly as expand scores them (no minimum activation, no result cap), ordered by
+  activation (highest first) then identity, and the first :max-concepts are kept. Each concept
+  carries :score (its activation) and :depth (that of its strongest route). A :rank other than
+  :activation, or :decay or :weights without it, returns incorrect.
+
+  Otherwise concepts are reached breadth-first from all seeds, each at its smallest depth (seeds are at
   depth 0), and ordered by depth then identity. When more than :max-concepts are within the
   bound, the first :max-concepts in that order are kept and :truncated? is true. Relationships
   are every stored relationship whose two endpoints are kept and which, or a view of which
@@ -1007,9 +1016,14 @@
     that signal's own score (lexical term score, graph activation, embedding cosine similarity
     with negatives kept, late-interaction MaxSim). A signal that did not rank it is absent. A
     reranked record keeps :signal-scores.
+    A ranked entry may carry :annotations, a map; its record gains :rerank-annotations, unchanged.
+    The answer may carry :excluded, a collection of URIs; those candidates leave the results (an
+    excluded URI that was not a candidate is ignored). Annotations that are not a map, an
+    :excluded that is not a collection of strings, or a URI both ranked and excluded is a
+    failed rerank.
     The ranked records lead, in the reranker's order, each gaining :rerank-score and keeping
     its fused :score. Candidates it left out, including those beyond the depth, follow in
-    fused order; nothing is dropped, and a ranked URI that was not a candidate is ignored.
+    fused order; nothing is dropped unless the reranker excludes it, and a ranked URI that was not a candidate is ignored.
     :limit applies after reranking.
     An undefined reranker, a nonpositive depth, or a depth without :rerank returns incorrect.
     A reported failure, a throw, or an answer that is not {:status :ok :ranked [...]} with a

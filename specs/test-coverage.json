@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "0a6c5866d3a641eec7130f3f6553ff24ecd662a9b742b847539d9fdb9c3d9f5e",
+  "spec_sha256": "bb4dce14ee3c1517aae606ca7644f2a278a946d6c8181d1809dfed57e647b99e",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1828,7 +1828,9 @@
         "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
         "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer",
         "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
-        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order"
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-subgraph-ranked-by-activation-keeps-the-most-strongly-related",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/activation-options-belong-to-activation-ranking"
       ],
       "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
     },
@@ -1993,7 +1995,11 @@
         "ai.obney.ontology.reranker-more-test/a-ranked-uri-beyond-the-depth-is-ignored",
         "ai.obney.ontology.reranker-more-test/a-rerank-combines-with-fused-signals",
         "ai.obney.ontology.reranker-more-test/malformed-entries-are-a-failed-rerank",
-        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on"
+        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-annotates-what-it-ranks",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-may-exclude-candidates",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-malformed-annotation-or-exclusion-fails-the-rerank",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-partial-search-carries-annotations-and-exclusions"
       ],
       "review": "A reranker named by :rerank (from the context's :ontology/rerankers) receives the query and the fused top :rerank-depth candidates and returns {:status :ok :ranked [{:uri :score}]}; its order leads with :rerank-score on each ranked result, unranked candidates follow in fused order, nothing is dropped. A reported failure, a thrown exception or a malformed answer fails the search with a fault naming the rerank, or with :partial keeps the fused order and reports {:rerank {:status :failed :message}}. An undefined reranker or a nonpositive depth, or a depth without a reranker, is incorrect; no reranker runs unless named."
     },

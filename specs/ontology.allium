@@ -396,7 +396,9 @@ contract ScopedConceptLookup {
         -- count. A subgraph is the concepts within a depth of seed concepts,
         -- nearest first within a maximum count, saying when that count cut it,
         -- with the stored relationships of the followed properties among them,
-        -- each once. Every traversal terminates on cycles and never changes the
+        -- each once. A subgraph may instead rank by spreading activation, as
+        -- expansion scores it: the count then keeps the most strongly activated
+        -- concepts, and each carries its activation. Every traversal terminates on cycles and never changes the
         -- graph.
 
     @invariant QualifiedIdentityRequired
@@ -514,9 +516,14 @@ contract ScopedConceptLookup {
         -- A host may rerank a search's fused candidates with a reranker it
         -- supplies. The reranker sees the query and the top candidates, up to a
         -- stated depth, and returns its order with a score for each, or reports
-        -- that it failed. Candidates it leaves out keep their fused order after
-        -- the ones it ranked; nothing is dropped. A failed rerank fails the
-        -- search unless partial results are chosen, in which case the fused
+        -- that it failed. Each ranked candidate may carry annotations, a map
+        -- the library returns on that result unchanged, so a reranker that
+        -- judges, such as a decision model, keeps its verdicts. A reranker may
+        -- also name candidates to exclude, and those leave the results.
+        -- Candidates it neither ranks nor excludes keep their fused order after
+        -- the ones it ranked; nothing is dropped unless the reranker excludes
+        -- it. A failed rerank, including an answer of the wrong shape, fails
+        -- the search unless partial results are chosen, in which case the fused
         -- order stands and the result says the rerank failed.
 
     @invariant SignalSelection
