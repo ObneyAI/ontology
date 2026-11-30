@@ -117,6 +117,7 @@
         (is (incorrect? (o/neighbours ctx graph {})) "no concept")
         (is (incorrect? (o/neighbours ctx graph {:concept "urn:hub" :bogus 1})) "an unknown key")
         (is (incorrect? (o/neighbours ctx graph {:concept ""})) "a blank concept")
+        (is (incorrect? (o/neighbours ctx graph {:concept "urn:nowhere"})) "a concept the graph does not hold, as documented")
         (is (incorrect? (o/neighbours ctx graph {:concept "urn:hub" :direction :sideways})))
         (is (incorrect? (o/neighbours ctx graph {:concept "urn:hub" :properties "lab:feeds"})) "properties are a collection")
         (is (incorrect? (o/neighbours ctx graph nil)) "a request is a map"))

@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory(prefix='ontology-coverage-audit-') as directory
     checker.ROOT = Path(directory)
     for path in ['specs', 'test']:
         shutil.copytree(root / path, checker.ROOT / path)
+    for tests in root.glob('companions/*/test/ai/obney/ontology'):
+        shutil.copytree(tests, checker.ROOT / tests.relative_to(root))
     checker.SPEC = checker.ROOT / 'specs/ontology.allium'
     ledger_path = checker.ROOT / 'specs/test-coverage.json'
     baseline = json.loads(ledger_path.read_text())
