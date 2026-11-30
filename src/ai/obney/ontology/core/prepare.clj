@@ -71,7 +71,8 @@
   [ctx batch {:keys [command-name request]}]
   (let [_ (some->  (operations/request-anomaly command-name request) anomaly!)
         command (operations/->command command-name request)
-        {:keys [oid request-id change]} (commands/operation-plan command-name command)
+        {:keys [oid request-id change]} (commands/operation-plan command-name command
+                                                                 (operations/semantic-resolution ctx command-name request))
         explicit? (or (contains? request :request-id) (some? (:contribution-id request)))
         cached (when explicit? (state/read-request ctx oid request-id))
         result (commands/prepare-change (:state batch) command oid request-id cached change {:defer-restrictions? true})]

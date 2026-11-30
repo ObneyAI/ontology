@@ -83,7 +83,9 @@
       :broader          Vector of parent URIs.
       :indicators       Vector of strings.
       :attributes, :provenance, :entity-type, :alt-labels
-      :embedding, :embedding-model
+    A concept carries no vector: a request that names :embedding or :embedding-model is
+    rejected by name. A host's vector index (see catch-up-index!) computes vectors from
+    the concept's text.
     Commands: :request-id, :expected-revision.
 
     Parents must exist in this graph. The hierarchy must be valid.
@@ -108,7 +110,7 @@
       :label, :description
       :broader, :indicators, :attributes
       :scope, :alt-labels, :provenance, :entity-type
-      :embedding, :embedding-model
+    A change that names another field, a vector among them, is rejected by name.
 
     Optional command fields: :request-id, :expected-revision.
     Positional identities take precedence over request-map identity fields.
@@ -499,9 +501,20 @@
     entry are rejected by name; opaque data belongs in :attributes.
 
   Resolution
-    :resolution-policy {:match-labels? true :similarity-threshold 0.85}
-    enables label and compatible embedding matching.
-    The threshold must be between 0 and 1.
+    :resolution-policy {:match-labels? true}
+    resolves an entry to an existing concept of the same entity type whose normalized label
+    or alternative label equals one of its own.
+    :resolution-policy {:match-labels? true :similarity-threshold 0.85 :index :meaning}
+    also resolves by meaning: each entry's covered text (the index definition's :fields
+    applied to the entry) is embedded with the vector index's embedder and compared by
+    cosine similarity with the index's entries for concepts of the same ontology and entity
+    type, the index first caught up to the graph's current head. The index is the policy's
+    :index (an index id), or the only vector index the context defines. A threshold with no
+    vector index, or with several and none named by :index, is incorrect, naming :index.
+    The vectors are held in memory for the comparison; nothing stores them. In a prepared
+    batch, the index reads the recorded graph: a concept an earlier operation of the same
+    unappended batch creates is not yet in it.
+    The threshold must be a finite number between 0 and 1.
 
   Revisions and retries
     Omit :expected-revision to validate against current state.
@@ -865,8 +878,6 @@
     :max-depth          Nonnegative integer; default 2.
     :weights            Map of :lexical/:graph/:embedding to finite nonnegative
                         numbers. Omitted weights default to 1.0.
-    :embed-query        Optional function: query text -> vector.
-    :embedding-model    Must match stored vector models for embedding comparisons.
     :signals            Nonempty set of :graph, :lexical, :embedding and :late-interaction:
                         the only signals the search runs.
     :on-signal-failure  :fail (the default) or :partial.
@@ -888,13 +899,14 @@
     :lexical needs :query-text. :graph needs nonempty :seed-uris and follows every property
     (both directions, the default property weights, no minimum activation and no result cap)
     to :max-depth, so concepts reached only through custom properties are candidates.
-    :embedding needs :query-text and either :embed-query with :embedding-model (compared with
-    the vectors stored on concepts), or a vector index. When the context defines a vector
-    index (see catch-up-index!) and the request has no :embed-query, the signal embeds the
-    query with the index's embedder and ranks the index's entries by cosine similarity, ties
-    by URI. With several vector indexes and none named by :index the signal cannot be served.
-    A failure of the index's embedder is a failure of the signal. Without an index, the
-    provider is called only when the embedding signal runs.
+    :embedding needs :query-text and a vector index (see catch-up-index!): the named :index,
+    or the only vector index the context defines. The signal embeds the query with the
+    index's embedder and ranks the index's entries by cosine similarity, ties by URI. With
+    several vector indexes and none named by :index, or with none, the signal cannot be
+    served. A failure of the index's embedder is a failure of the signal. The embedder is
+    called only with supplied query text, and only when the embedding signal runs. A concept
+    carries no vector, so no request names one: :embed-query and :embedding-model are
+    rejected by name.
     :late-interaction needs :query-text and a late-interaction index (see catch-up-index!):
     the named :late-interaction-index, or the only one the context defines. The signal encodes
     the query with the index's model and ranks the index's concepts by exact MaxSim: for each

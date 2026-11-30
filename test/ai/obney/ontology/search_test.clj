@@ -26,11 +26,13 @@
       (is (empty? (o/search ctx oid {:query-text "  "}))))))
 
 (deftest weighted-fusion-controls-ranking
-  (h/with-context [ctx]
-    (let [oid (h/graph ctx)]
-      (doseq [[uri label vector] [["urn:lexical" "needle" [0.0 1.0]] ["urn:vector" "haystack" [1.0 0.0]]]]
-        (h/ok! (o/create-concept! ctx oid (assoc (h/concept uri) :label label :embedding vector :embedding-model "fixture"))))
-      (let [opts {:query-text "needle" :embedding-model "fixture" :embed-query (constantly [1.0 0.0])}]
+  (h/with-context [base]
+    (let [ctx (h/with-vector-index base {"Description urn:lexical" [0.0 1.0] "Description urn:vector" [1.0 0.0] "needle" [1.0 0.0]}
+                                   :fields [:description])
+          oid (h/graph ctx)]
+      (doseq [[uri label] [["urn:lexical" "needle"] ["urn:vector" "haystack"]]]
+        (h/ok! (o/create-concept! ctx oid (assoc (h/concept uri) :label label))))
+      (let [opts {:query-text "needle"}]
         (is (= "urn:lexical" (:uri (first (o/search ctx oid (assoc opts :weights {:lexical 2.0 :embedding 0.1}))))))
         (is (= "urn:vector" (:uri (first (o/search ctx oid (assoc opts :weights {:lexical 0.0 :embedding 1.0}))))))
         (is (= (o/search ctx oid opts)
@@ -46,22 +48,30 @@
         (is (h/rejected? #(o/search ctx oid (merge {:query-text "x"} bad))) (pr-str bad))))))
 
 (deftest unusable-vectors-do-not-participate-in-ranking
-  (h/with-context [ctx]
-    (let [oid (h/graph ctx)]
-      (doseq [[i vector] (map-indexed vector [[] [0.0 0.0] [1.0] [##NaN 0.0] [##Inf 0.0] ["bad" 0]])]
-        (h/ok! (o/create-concept! ctx oid (assoc (h/concept (str "urn:bad:" i)) :embedding vector :embedding-model "fixture"))))
-      (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:good") :embedding [1.0 0.0] :embedding-model "fixture")))
-      (let [opts {:query-text "unmatched" :embedding-model "fixture" :embed-query (constantly [1.0 0.0])}]
-        (is (= ["urn:good"] (mapv :uri (o/search ctx oid opts))))
-        (doseq [vector [[] [0.0 0.0] [##NaN 1.0] [##Inf 1.0]]]
-          (is (empty? (o/search ctx oid (assoc opts :embed-query (constantly vector)))) (pr-str vector)))
-        (is (= ["urn:bad:2"] (mapv :uri (o/search ctx oid (assoc opts :embed-query (constantly [1.0]))))))))))
+  (h/with-context [base]
+    (let [held (into {"urn:good" [1.0 0.0]}
+                     (map-indexed (fn [i vector] [(str "urn:bad:" i) vector]))
+                     [[] [0.0 0.0] [1.0] [##NaN 0.0] [##Inf 0.0] ["bad" 0]])
+          graph-with (fn [ctx]
+                       (let [oid (h/graph ctx)]
+                         (doseq [text (keys held)]
+                           (h/ok! (o/create-concept! ctx oid (assoc (h/concept text) :description text))))
+                         oid))
+          search (fn [query-vector]
+                   (let [ctx (h/with-vector-index base (assoc held "unmatched" query-vector) :fields [:description])
+                         oid (graph-with ctx)]
+                     (mapv :uri (o/search ctx oid {:query-text "unmatched"}))))]
+      (is (= ["urn:good"] (search [1.0 0.0])))
+      (doseq [vector [[] [0.0 0.0] [##NaN 1.0] [##Inf 1.0]]]
+        (is (empty? (search vector)) (pr-str vector)))
+      (is (= ["urn:bad:2"] (search [1.0]))))))
 
 (deftest finite-large-vectors-cannot-produce-nan-scores
-  (h/with-context [ctx]
-    (let [oid (h/graph ctx)]
-      (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:large") :embedding [1.0e300 1.0e300] :embedding-model "fixture")))
-      (let [result (o/search ctx oid {:query-text "unmatched" :embedding-model "fixture" :embed-query (constantly [1.0e300 1.0e300])})]
+  (h/with-context [base]
+    (let [ctx (h/with-vector-index base {"urn:large" [1.0e300 1.0e300] "unmatched" [1.0e300 1.0e300]} :fields [:description])
+          oid (h/graph ctx)]
+      (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:large") :description "urn:large")))
+      (let [result (o/search ctx oid {:query-text "unmatched"})]
         (is (= ["urn:large"] (mapv :uri result)))
         (is (every? #(Double/isFinite (:score %)) result))))))
 

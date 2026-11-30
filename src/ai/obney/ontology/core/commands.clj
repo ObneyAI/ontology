@@ -335,7 +335,7 @@
               (when (get-in s [:concepts [ontology-id uri]]) (fail! ::anom/conflict "Concept URI already exists"))
               {:type :ontology/concept-created
                :body (cond-> (assoc (select-keys p [:ontology-id :uri :label :description :scope :broader
-                                                    :indicators :attributes :embedding :embedding-model :provenance :entity-type :alt-labels])
+                                                    :indicators :attributes :provenance :entity-type :alt-labels])
                                     :concept-id id :created-at (str (java.time.Instant/now)))
                        (contains? p :broader) (assoc :parent-relationship-ids (parent-identifiers (:broader p)))
                        hash (assoc :definition-hash hash))
@@ -346,7 +346,7 @@
     (require-ontology! s ontology-id)
     (let [key (first (get-in s [:indexes :concept-ids [ontology-id concept-id]]))
           c (get-in s [:concepts key])
-          changes (select-keys changes [:label :description :broader :indicators :attributes :embedding :embedding-model
+          changes (select-keys changes [:label :description :broader :indicators :attributes
                                         :scope :alt-labels :provenance :entity-type])]
       (when-not c (fail! ::anom/not-found "Concept not found"))
       (require! (seq changes) "No mutable fields supplied")
@@ -611,15 +611,48 @@
   (let [message (import-options/conflict-message conflicts)]
     (throw (ex-info message (merge {::anom/category ::anom/conflict ::anom/message message} report)))))
 
-(defn prepare-contribution [s {:keys [ontology-id contribution-id source relationships
-                                    tbox abox resolution-policy rdf-triples] :as p}]
+(defn check-resolution-policy!
+  "Reject a resolution policy whose similarity threshold is not a finite number between zero and one."
+  [resolution-policy]
+  (when (contains? resolution-policy :similarity-threshold)
+    (let [threshold (:similarity-threshold resolution-policy)]
+      (require! (and (number? threshold) (Double/isFinite (double threshold)) (<= 0 threshold 1))
+                "Resolution threshold must be finite and between zero and one"))))
+
+(defn- with-resolution-vectors
+  "The incoming concepts and the existing candidates, each carrying the vector the host's vector
+   index gives it, for the resolver's comparison alone. Incoming concepts are embedded from the
+   index's covered text; existing candidates take the vectors the caught-up index holds, and
+   concepts of an incoming entity type that the index holds are candidates too. Nothing returned
+   here is stored."
+  [s ontology-id incoming candidates {:keys [model entries text-of embed]}]
+  (let [classes (constraints/classes-of s ontology-id)
+        texts (mapv #(text-of classes %) incoming)
+        vectors (embed (into (sorted-set) (remove nil?) texts))
+        types (into #{} (map :entity-type) incoming)
+        held (into {} (keep (fn [[key {:keys [vector]}]]
+                              (when-let [c (get-in s [:concepts key])]
+                                (when (contains? types (indexes/entity-type c))
+                                  [key (assoc c :entity-type (indexes/entity-type c)
+                                              :embedding vector :embedding-model model)]))))
+                   entries)]
+    {:incoming (mapv (fn [c text] (if-let [v (get vectors text)]
+                                    (assoc c :embedding v :embedding-model model) c))
+                     incoming texts)
+     :candidates (->> (concat (map #(get held [ontology-id (:uri %)] %) candidates) (vals held))
+                      (reduce (fn [found c] (if (contains? found (:uri c)) found (assoc found (:uri c) c))) (sorted-map))
+                      vals
+                      vec)}))
+
+(defn prepare-contribution
+  "The change an import makes. semantic is what the policy's similarity matching reads (see
+   index-layer/semantic-resolution), or nil."
+  [s {:keys [ontology-id contribution-id source relationships
+             tbox abox resolution-policy rdf-triples] :as p} semantic]
   (trace/span :ontology.trace/prepare-contribution
     (require-ontology! s ontology-id)
     (require! (nonblank? (:content-hash source)) "Source content hash must be nonblank")
-    (when (contains? resolution-policy :similarity-threshold)
-      (let [threshold (:similarity-threshold resolution-policy)]
-        (require! (and (number? threshold) (Double/isFinite (double threshold)) (<= 0 threshold 1))
-                  "Resolution threshold must be finite and between zero and one")))
+    (check-resolution-policy! resolution-policy)
     (rdf/validate-triples! (or rdf-triples []))
     (doseq [individual abox :when (contains? individual :properties)]
       (require! (map? (:properties individual)) "Individual properties must be a map"))
@@ -638,8 +671,13 @@
                          concepts)
           existing-uris (get-in s [:indexes :concept-uris ontology-id] #{})
           resolution (if (:match-labels? resolution-policy)
-                       (entity-resolver/resolve-incremental incoming (indexes/resolution-candidates s ontology-id incoming) existing-uris
-                                                       {:similarity-threshold (or (:similarity-threshold resolution-policy) 0.85)})
+                       (let [candidates (indexes/resolution-candidates s ontology-id incoming)
+                             {compared :incoming candidates :candidates}
+                             (if semantic
+                               (with-resolution-vectors s ontology-id incoming candidates semantic)
+                               {:incoming incoming :candidates candidates})]
+                         (entity-resolver/resolve-incremental compared candidates existing-uris
+                                                              {:similarity-threshold (or (:similarity-threshold resolution-policy) 0.85)}))
                        {:canonical-map {} :exact-matches 0 :semantic-matches 0})
           canonical (:canonical-map resolution)
           _ (when (some (fn [[uri target]] (and (existing-uris uri) (not= uri target))) canonical)
@@ -737,8 +775,11 @@
 (defn operation-plan
   "How one command mutates the graph: the ontology it is scoped to (nil for ontology
    creation), the key that makes it idempotent, and the change constructor. Every path
-   that validates a mutation (single commands, prepared batches, vocabularies) uses it."
-  [command-name {:keys [command/id] :as command}]
+   that validates a mutation (single commands, prepared batches, vocabularies) uses it.
+   An import's similarity matching reads semantic, prepared from the context (see
+   index-layer/semantic-resolution); no other command uses it."
+  ([command-name command] (operation-plan command-name command nil))
+  ([command-name {:keys [command/id] :as command} semantic]
   (let [scoped (fn [oid change] {:oid oid :request-id id :change change})
         lifecycle (fn [event-type] (scoped (:ontology-id command) #(lifecycle/prepare % command event-type)))]
     (case command-name
@@ -757,10 +798,10 @@
       :ontology/update-predicate (scoped (:ontology-id command) (update-predicate-change command))
       :ontology/update-class (scoped (:ontology-id command) (update-class-change command))
       :ontology/import-contribution {:oid (:ontology-id command) :request-id (:contribution-id command)
-                                     :change #(prepare-contribution % command)})))
+                                     :change #(prepare-contribution % command semantic)}))))
 
 (defn- run-plan [ctx command-name]
-  (let [{:keys [oid request-id change]} (operation-plan command-name (:command ctx))]
+  (let [{:keys [oid request-id change]} (operation-plan command-name (:command ctx) (:ontology/semantic-resolution ctx))]
     (command-result ctx oid request-id change)))
 
 (defcommand :ontology create-ontology {:authorized? tenant-scoped?} [ctx] (run-plan ctx :ontology/create-ontology))

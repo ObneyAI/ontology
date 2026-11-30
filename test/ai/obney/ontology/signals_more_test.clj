@@ -63,21 +63,24 @@
     (is (= ["y" "z"] (mapv :uri (remove #(zero? (:score %)) fused))))
     (is (= 0.0 (:score (first (filter #(= "x" (:uri %)) fused)))) "an item only in the silenced list scores nothing")))
 
-(deftest the-embedding-provider-is-not-called-when-no-model-is-given
-  (h/with-context [ctx]
-    (let [graph (orchard ctx)
-          calls (atom 0)
-          embed (fn [_] (swap! calls inc) [1.0 0.0])]
-      (is (vector? (o/search ctx graph {:query-text "apple" :embed-query embed})))
-      (is (zero? @calls) "without a model the embedding signal is not served, so the provider is not called")
+(deftest a-vector-indexs-embedder-is-called-only-for-a-served-embedding-signal
+  (h/with-context [base]
+    (let [calls (atom 0)
+          ctx (h/with-vector-index base {} :embedder (h/counting-embedder calls [1.0 0.0]) :fields [:label])
+          graph (orchard ctx)]
+      (is (vector? (o/search ctx graph {:query-text "apple" :signals #{:lexical}})))
+      (is (zero? @calls) "a search that does not select the embedding signal never calls the embedder")
+      (is (vector? (o/search ctx graph {:seed-uris ["urn:apple"]})))
+      (is (zero? @calls) "without query text the embedding signal is not served, so the embedder is not called")
       (is (= :cognitect.anomalies/incorrect
-             (category (o/search ctx graph {:query-text "apple" :embed-query embed :signals #{:embedding}}))))
+             (category (o/search ctx graph {:seed-uris ["urn:apple"] :signals #{:embedding}}))))
       (is (zero? @calls)))))
 
 (deftest a-throwing-embedding-provider-fails-the-search-naming-signal-and-cause
-  (h/with-context [ctx]
-    (let [graph (orchard ctx)
-          request {:query-text "apple" :embedding-model "m" :embed-query (fn [_] (throw (ex-info "provider offline" {})))}
+  (h/with-context [base]
+    (let [ctx (h/with-vector-index base {} :embedder (h/failing-embedder (ex-info "provider offline" {})))
+          graph (orchard ctx)
+          request {:query-text "apple"}
           failed (o/search ctx graph request)
           partial (o/search ctx graph (assoc request :on-signal-failure :partial))]
       (is (= :cognitect.anomalies/fault (category failed)))

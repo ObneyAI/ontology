@@ -114,10 +114,8 @@
   "The index id a search should read, or nil when it uses none. A named index must be defined;
    with none named, exactly one defined vector index is used, and several make the signal
    unservable."
-  [ctx {:keys [index embed-query]}]
-  (cond (some? index) index
-        (some? embed-query) nil
-        :else (sole-index-of-kind ctx :vector)))
+  [ctx {:keys [index]}]
+  (if (some? index) index (sole-index-of-kind ctx :vector)))
 
 (defn servable-late-interaction-index
   "The index id the late-interaction signal should read, or nil when it has none: the named
@@ -297,6 +295,42 @@
           query (max-sim/pack-rows (:rows encoded))
           snapshot (store/read-snapshot store key)]
       (when snapshot (ranked-by-max-sim snapshot query)))))
+
+(defn- resolution-index
+  "The vector index an import's similarity matching reads: the policy's :index, else the only
+   vector index the context defines. Several with none named, or none at all, are incorrect."
+  [ctx policy]
+  (let [named (:index policy)
+        vector-ids (sort-by str (keep (fn [[id d]] (when (= :vector (:kind d)) id)) (:ontology/indexes ctx)))]
+    (cond
+      (some? named) named
+      (= 1 (count vector-ids)) (first vector-ids)
+      (empty? vector-ids)
+      (errors/fail! :cognitect.anomalies/incorrect
+                    "A resolution :similarity-threshold compares meaning through a vector index, and the context defines none; define one in :ontology/indexes, or drop the threshold to match labels alone")
+      :else
+      (errors/fail! :cognitect.anomalies/incorrect
+                    (str "A resolution :similarity-threshold compares meaning through one vector index; name it with the policy's :index, one of "
+                         (str/join ", " (map pr-str vector-ids)))))))
+
+(defn semantic-resolution
+  "What an import's similarity matching needs, or nil when the policy asks for none (no
+   :similarity-threshold). A threshold needs a vector index, so a missing or ambiguous one is
+   rejected here, before anything is read. When the policy matches (:match-labels?), the index
+   is caught up to the graph's current head first. The result holds the held entries, the index's
+   model and two functions: :text-of, the text the index would hold for a concept, and :embed, a
+   map from texts to the vectors the index's embedder gives them. Vectors it makes are for the
+   comparison only; nothing here is stored."
+  [ctx ontology-id policy]
+  (when (contains? policy :similarity-threshold)
+    (let [index-id (resolution-index ctx policy)
+          {:keys [definition store key]} (resolve-index ctx ontology-id index-id :vector)]
+      (when (:match-labels? policy)
+        (catch-up! ctx ontology-id index-id)
+        {:model (:model key)
+         :entries (:entries (store/read-snapshot store key) {})
+         :text-of (fn [classes concept] (covered-text definition classes concept))
+         :embed (fn [texts] (batch-vectors (:embedder definition) texts))}))))
 
 (defn validate!
   "Reject an index request the context cannot serve, naming why. A kind names the kind of index

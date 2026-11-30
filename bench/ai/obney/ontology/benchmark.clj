@@ -3,6 +3,8 @@
   (:require [ai.obney.ontology.interface :as o]
             [ai.obney.ontology.core.source-registry :as source-registry]
             [ai.obney.ontology.core.state :as state]
+            [ai.obney.ontology.embedder :as embedder]
+            [ai.obney.ontology.index-store :as index-store]
             [ai.obney.grain.event-store-v3.interface :as es]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -46,11 +48,31 @@
   result)
 (defn id [s] (java.util.UUID/nameUUIDFromBytes (.getBytes (str s) "UTF-8")))
 (defn uri [i] (format "urn:bench:concept:%08d" (long i)))
-(defn concept [i dimensions]
+(defn concept [i]
   {:uri (uri i) :label (str "Concept " i) :description (str "Benchmark knowledge item category " (mod i 17))
-   :scope :benchmark :broader (if (zero? i) [] [(uri (quot (dec i) 2))])
-   :embedding-model "benchmark-synthetic"
-   :embedding (mapv (fn [d] (Math/sin (double (+ (* 31 i) d 1)))) (range dimensions))})
+   :scope :benchmark :broader (if (zero? i) [] [(uri (quot (dec i) 2))])})
+(defn synthetic-vector [i dimensions]
+  (mapv (fn [d] (Math/sin (double (+ (* 31 i) d 1)))) (range dimensions)))
+(defn synthetic-embedder
+  "An embedder that gives the label of concept i its synthetic vector, and any other text (the
+   benchmark's query) the vector of concept `target`."
+  [dimensions target]
+  (reify embedder/Embedder
+    (model-id [_] "benchmark-synthetic")
+    (embed-texts [_ texts]
+      (mapv (fn [text]
+              (synthetic-vector (if-let [[_ i] (re-matches #"Concept (\d+)" text)] (Long/parseLong i) target)
+                                dimensions))
+            texts))))
+(defn vector-context
+  "ctx with one vector index over concept labels, held in a temporary directory removed at exit."
+  [ctx dimensions target]
+  (let [dir (Files/createTempDirectory "ontology-benchmark-index-" (make-array java.nio.file.attribute.FileAttribute 0))]
+    (.addShutdownHook (Runtime/getRuntime)
+                      (Thread. #(run! io/delete-file (reverse (file-seq (.toFile dir))))))
+    (assoc ctx :ontology/store-id (id "benchmark-store")
+           :ontology/index-store (index-store/directory-index-store (.toFile dir))
+           :ontology/indexes {:benchmark {:kind :vector :fields [:label] :embedder (synthetic-embedder dimensions target)}})))
 (defn request [oid revision key concepts]
   {:contribution-id (id key) :expected-revision revision
    :source {:source-id (id (str "source-" key)) :content-hash (str "synthetic-" key)}
@@ -103,9 +125,9 @@
 (defn storage-bytes [file]
   (when file (reduce + (map #(.length (io/file (str (.getAbsolutePath file) %))) ["" "-wal" "-shm" "-journal"]))))
 
-(defn populate! [ctx n {:keys [batch-size dimensions history]}]
+(defn populate! [ctx n {:keys [batch-size history]}]
   (let [oid (:ontology-id (ok! (o/create-ontology! ctx {:name "Benchmark" :scope :benchmark :base-uri "urn:bench:"})))
-        records (mapv #(concept % dimensions) (range n))
+        records (mapv concept (range n))
         revision (atom 1) last-input (atom nil)]
     (doseq [[i batch] (map-indexed vector (partition-all batch-size records))]
       (let [input (request oid @revision (str "initial-" i) batch)]
@@ -119,6 +141,7 @@
 
 (defn workloads [ctx {:keys [oid records last-input]} {:keys [delta-size dimensions]}]
   (let [n (count records) target (:uri (last records)) baseline (o/get-revision ctx oid)
+        vector-ctx (vector-context ctx dimensions (dec n))
         original-retry (ok! (o/import-contribution! ctx oid last-input))
         next-id (atom n) command-index (atom 0) write-revision (atom baseline)
         update-id (:concept-id (o/get-concept-by-uri ctx oid target))
@@ -143,8 +166,7 @@
       :run #(o/search ctx oid {:seed-uris [(uri 0)] :max-depth 2 :limit 10})
       :check #(verify! (some (fn [c] (= (uri 0) (:uri c))) %) {:operation :search-graph})}
      {:name :search-vector :kind :read
-      :run #(o/search ctx oid {:query-text "vector" :limit 10
-                          :embedding-model "benchmark-synthetic" :embed-query (constantly (:embedding (last records)))})
+      :run #(o/search vector-ctx oid {:query-text "vector" :signals #{:embedding} :limit 10})
       :check #(verify! (= target (:uri (first %))) {:operation :search-vector})}
      {:name :export-current :kind :read
       :run #(o/export-snapshot ctx oid)
@@ -162,13 +184,13 @@
       :run #(let [key (new-command)
                   aliases (mapv (fn [i] (-> (nth records (mod i n))
                                             (assoc :uri (str "urn:bench:alias:" key ":" i))
-                                            (dissoc :embedding :embedding-model :broader))) (range (min n delta-size)))]
+                                            (dissoc :broader))) (range (min n delta-size)))]
               (o/import-contribution! ctx oid (assoc (request oid @write-revision key aliases)
-                                                :resolution-policy {:match-labels? true :similarity-threshold 1.0})))
+                                                :resolution-policy {:match-labels? true})))
       :check (fn [r] (accept-write r) (verify! (= n (:concept-count r)) {:operation :import-resolved :result r}))}
      {:name :import-delta :kind :write
       :run #(let [start @next-id key (new-command)
-                  input (request oid @write-revision key (mapv (fn [i] (concept i dimensions)) (range start (+ start delta-size))))]
+                  input (request oid @write-revision key (mapv concept (range start (+ start delta-size))))]
               (swap! next-id + delta-size)
               (o/import-contribution! ctx oid input))
       :check (fn [r] (accept-write r) (verify! (= @next-id (:concept-count r)) {:operation :import-delta :result r}))}]))

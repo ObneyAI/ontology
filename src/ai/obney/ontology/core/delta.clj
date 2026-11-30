@@ -6,6 +6,18 @@
 (defn records [before after]
   {:upserts (into {} (filter (fn [[k v]] (or (not (contains? before k)) (not= v (get before k))))) after)
    :removals (vec (sort-by pr-str (set/difference (set (keys before)) (set (keys after)))))})
+(def ^:private vector-fields
+  "Fields concepts carried when a library stored vectors on them. History recorded then still
+   holds them; every reducer drops them when it applies an event."
+  [:embedding :embedding-model])
+(defn without-vectors
+  "A concept's fields without the vector fields an earlier library recorded."
+  [fields]
+  (if (some #(contains? fields %) vector-fields) (apply dissoc fields vector-fields) fields))
+(defn- upserts-without-vectors [upserts]
+  (if (some (fn [[_ v]] (and (map? v) (some #(contains? v %) vector-fields))) upserts)
+    (update-vals upserts #(if (map? %) (without-vectors %) %))
+    upserts))
 (defn apply-records [before {:keys [upserts removals]}]
   (into (apply dissoc (or before {}) removals) upserts))
 (defn changed? [{:keys [upserts removals additions]}]
@@ -38,7 +50,7 @@
   (trace/span :ontology.trace/apply-delta
     (let [schema (apply dissoc (get-in s [:tbox oid] {}) (:tbox-removals changes))]
       (indexes/apply-delta s (-> s
-          (update :concepts apply-records (:concepts changes))
+          (update :concepts apply-records (update (:concepts changes) :upserts upserts-without-vectors))
           (update :edges apply-records (:relationships changes))
           (assoc-in [:tbox oid]
                     (reduce-kv (fn [schema section change]

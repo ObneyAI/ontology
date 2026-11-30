@@ -94,10 +94,22 @@
                    (state/request-revision ctx request-ontology request (:ontology-id result)))]
     (cond-> (dissoc result :revision) revision (assoc :revision revision))))
 
+(defn semantic-resolution
+  "What an import's similarity matching reads, prepared from the context before the import is
+   planned: nil for any other command, and for an import whose policy has no similarity threshold.
+   A threshold the context has no vector index for is rejected."
+  [ctx command-name request]
+  (when (= command-name :ontology/import-contribution)
+    (let [policy (:resolution-policy request)]
+      (commands/check-resolution-policy! policy)
+      (index-layer/semantic-resolution ctx (:ontology-id request) policy))))
+
 (defn- dispatch! [ctx command-name request]
   (or (request-anomaly command-name request)
       (let [command (->command command-name request)
-            result (cp/process-command (assoc ctx :command command))]
+            semantic (semantic-resolution ctx command-name request)
+            result (cp/process-command (cond-> (assoc ctx :command command)
+                                         semantic (assoc :ontology/semantic-resolution semantic)))]
         (if-let [exception (::commands/exception result)]
           (throw exception)
           (if (:cognitect.anomalies/category result)
@@ -489,12 +501,12 @@
 
 (defn- signal-unservable
   "Why a signal cannot be served by the request and configuration, or nil when it can."
-  [signal {:keys [query-text seed-uris embed-query embedding-model]} index-id li-index-id]
+  [signal {:keys [query-text seed-uris]} index-id li-index-id]
   (case signal
     :lexical (when (nil? query-text) "it needs :query-text")
     :graph (when (empty? seed-uris) "it needs nonempty :seed-uris")
-    :embedding (when-not (and (some? query-text) (or (some? index-id) (and (some? embed-query) (some? embedding-model))))
-                 "it needs :query-text and a vector index, or :embed-query and :embedding-model")
+    :embedding (when-not (and (some? query-text) (some? index-id))
+                 "it needs :query-text and a vector index")
     :late-interaction (when-not (and (some? query-text) (some? li-index-id))
                         "it needs :query-text and a late-interaction index")))
 
@@ -534,8 +546,8 @@
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights embed-query
-                           embedding-model signals on-signal-failure index freshness rerank rerank-depth]
+  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights
+                           signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
   (when-not ontology-id (errors/fail! :cognitect.anomalies/incorrect "Search requires ontology-id"))
@@ -580,16 +592,7 @@
                                                 :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil})
                        (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
                  :embedding
-                 #(if index-id
-                    (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
-                    (let [query-vector (embed-query query-text)]
-                    (when query-vector
-                      (->> cs
-                           (keep (fn [c]
-                                   (when (= embedding-model (:embedding-model c))
-                                     (when-let [score (cosine-similarity query-vector (:embedding c))]
-                                       {:uri (:uri c) :score score}))))
-                           (sort-by (juxt (comp - :score) :uri))))))
+                 #(index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
                  :late-interaction
                  #(index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)}
         outcomes (into (array-map)

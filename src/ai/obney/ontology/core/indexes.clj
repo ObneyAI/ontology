@@ -19,16 +19,11 @@
 (defn labels [c]
   (into #{} (comp (keep resolver/normalize-label) (remove str/blank?))
         (cons (:label c) (:alt-labels c))))
-(defn embedding-key [oid c]
-  (when (and (some? (:embedding-model c)) (sequential? (:embedding c)) (seq (:embedding c)))
-    [oid (entity-type c) (:embedding-model c) (count (:embedding c))]))
 (defn- concept-entry [idx [oid uri :as key] c add?]
   (let [idx (-> idx
                 (membership [:concept-uris oid] uri add?)
-                (membership [:concept-ids [oid (:concept-id c)]] key add?))
-        idx (reduce #(membership %1 [:labels [oid (entity-type c) %2]] key add?) idx (labels c))]
-    (if-let [bucket (embedding-key oid c)]
-      (membership idx [:embeddings bucket] key add?) idx)))
+                (membership [:concept-ids [oid (:concept-id c)]] key add?))]
+    (reduce #(membership %1 [:labels [oid (entity-type c) %2]] key add?) idx (labels c))))
 (defn concept-change [s key before after]
   (if (and (contains? s :indexes) (not= before after))
     (update s :indexes
@@ -90,7 +85,6 @@
 (defn resolution-candidates [s oid incoming]
   (trace/span :ontology.trace/resolution-candidates
     (let [keys (reduce (fn [found c]
-                         (let [found (reduce #(into %1 (get-in s [:indexes :labels [oid (entity-type c) %2]])) found (labels c))]
-                           (if-let [bucket (embedding-key oid c)]
-                             (into found (get-in s [:indexes :embeddings bucket])) found))) #{} incoming)]
+                         (reduce #(into %1 (get-in s [:indexes :labels [oid (entity-type c) %2]])) found (labels c)))
+                       #{} incoming)]
       (mapv (fn [key] (let [c (get-in s [:concepts key])] (assoc c :entity-type (entity-type c)))) (sort keys)))))

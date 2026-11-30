@@ -6,7 +6,7 @@
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.ontology.interface :as ontology]
             [ai.obney.ontology.core.state :as state]
-            [ai.obney.ontology.support :refer [replay!]]))
+            [ai.obney.ontology.support :as h :refer [replay!]]))
 
 (defmacro with-context [[binding] & body]
   `(let [store# (es/start {:conn {:type :in-memory}
@@ -249,25 +249,6 @@
              (set (map (juxt :source-uri :predicate :target-uri)
                        (ontology/get-relationships ctx oid))))))))
 
-(deftest semantic-resolution-requires-matching-model-identity
-  (doseq [[incoming-model merge?] [["model:a" true] ["model:b" false] [nil false]]]
-    (with-context [ctx]
-      (let [oid (new-ontology ctx "Resolution")
-            manual (ontology/create-concept! ctx oid
-                     (assoc (concept "urn:canonical" "Forest")
-                            :embedding [1.0 0.0] :embedding-model "model:a"))
-            candidate (cond-> (assoc (concept "urn:incoming" "Woodland") :embedding [1.0 0.0])
-                        incoming-model (assoc :embedding-model incoming-model))
-            result (ontology/import-contribution! ctx oid
-                     (assoc (contribution ctx oid [candidate])
-                            :resolution-policy {:match-labels? true}))]
-        (is (not (anomaly? result)) (pr-str result))
-        (is (= (if merge? 1 2) (count (ontology/get-concepts ctx {:ontology-id oid}))))
-        (if merge?
-          (do (is (= "urn:canonical" (get (:canonical-map result) "urn:incoming")))
-              (is (= (:concept-id manual) (:concept-id (ontology/get-concept-by-uri ctx oid "urn:canonical")))))
-          (is (some? (ontology/get-concept-by-uri ctx oid "urn:incoming"))))))))
-
 (deftest canonical-resolution-rewrites-schema-instance-and-rdf-references
   (with-context [ctx]
     (let [oid (new-ontology ctx "References")
@@ -320,20 +301,18 @@
       (is (anomaly? result))
       (is (= before (ontology/export-snapshot ctx oid))))))
 
-(deftest optional-vector-ranking-and-import-are-qualified
-  (with-context [ctx]
-    (let [oid (new-ontology ctx "Vectors")
+(deftest vector-ranking-is-qualified-by-ontology
+  (with-context [base]
+    (let [ctx (h/with-vector-index base {"needle" [1.0 0.0] "No lexical match" [1.0 0.0] "Other label" [0.0 1.0]})
+          oid (new-ontology ctx "Vectors")
           other (new-ontology ctx "Other vectors")]
-      (doseq [[id model] [[oid "model:a"] [other "model:b"]]]
+      (doseq [[id label] [[oid "No lexical match"] [other "Other label"]]]
         (is (not (anomaly? (ontology/import-contribution! ctx id
-                             (contribution ctx id
-                               [(assoc (concept "urn:shared" "No lexical match")
-                                       :embedding [1.0 0.0] :embedding-model model)]))))))
-      (let [options {:query-text "needle" :embedding-model "model:a"
-                     :embed-query (constantly [1.0 0.0]) :limit 5}
-            found (ontology/search ctx oid options)]
-        (is (= [[oid "urn:shared"]] (mapv (juxt :ontology-id :uri) found)))
-        (is (empty? (ontology/search ctx other options)))))))
+                             (contribution ctx id [(concept "urn:shared" label)]))))))
+      (let [options {:query-text "needle" :signals #{:embedding} :limit 5}]
+        (is (= [[oid "urn:shared"]] (mapv (juxt :ontology-id :uri) (ontology/search ctx oid options))))
+        (is (= [[other "urn:shared"]] (mapv (juxt :ontology-id :uri) (ontology/search ctx other options)))
+            "an index holds one ontology's concepts, never another's of the same URI")))))
 
 (deftest resolution-does-not-collapse-established-identities
   (with-context [ctx]
@@ -365,14 +344,6 @@
       (is (= (assoc input :ontology-id oid) (:input record)))
       (is (= "urn:canonical" (get (:canonical-map record) "urn:alias")))
       (is (= "urn:alias" (get-in record [:input :concepts 0 :uri]))))))
-
-(deftest absent-vector-models-are-not-comparable
-  (with-context [ctx]
-    (let [oid (new-ontology ctx "Unidentified embedding")]
-      (ontology/create-concept! ctx oid
-        (assoc (concept "urn:vector" "Unrelated") :embedding [1.0 0.0]))
-      (is (empty? (ontology/search ctx oid {:query-text "needle"
-                                       :embed-query (constantly [1.0 0.0]) :limit 5}))))))
 
 (deftest positional-ontology-identity-controls-imports-and-search
   (with-context [ctx]

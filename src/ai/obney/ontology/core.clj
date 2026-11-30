@@ -350,8 +350,6 @@
                             "Seed URIs must be a collection of nonblank strings"))
          (when (contains? request :freshness)
            (errors/require! (#{:latest :available} (:freshness request)) "Freshness must be :latest or :available"))
-         (when (some? (:embed-query request))
-           (errors/require! (ifn? (:embed-query request)) "Embed query must be callable"))
          (operations/search ctx ontology-id request))))
 
 (defn- pure
