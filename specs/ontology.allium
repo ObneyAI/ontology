@@ -582,8 +582,11 @@ contract ScopedConceptLookup {
         -- its tag. Its see-also and is-defined-by annotations are written, and
         -- the header's version, license, creator and prefixes. A compact name
         -- whose prefix the ontology declares is written in the namespace that
-        -- prefix abbreviates and reads back as the same compact name. A scalar attribute is a typed literal, a keyword or a nil
-        -- a literal of a library datatype, a nested value one JSON literal
+        -- prefix abbreviates and reads back as the same compact name. An
+        -- export that would write two names of one kind (concepts, classes or
+        -- predicates) at the same IRI is refused, naming them. A scalar
+        -- attribute is a typed literal; a keyword or a nil is a literal of a
+        -- library datatype; a nested value is one JSON literal
         -- when JSON represents it exactly and otherwise one literal of the
         -- library's EDN datatype. Each relationship is a statement on a stable
         -- IRI derived from its identifier, carrying its metadata. Declared
@@ -603,7 +606,8 @@ contract ScopedConceptLookup {
         -- well-formed Turtle prefix and its namespace an absolute IRI. A
         -- prefix the library already uses (rdf, rdfs, owl, skos, xsd, dcterms)
         -- cannot be declared with another namespace. A request that breaks
-        -- any of these is refused, naming it.
+        -- any of these is refused, naming it. Changing the prefixes replaces
+        -- the whole map.
 
     @invariant TurtleHoldsTheSameStatements
         -- The Turtle rendering of an export declares every prefix it uses and

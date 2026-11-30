@@ -551,33 +551,47 @@
 (defn get-canonical-mappings [ctx oid]
   (let [oid (state/normalize-id oid)] (get-in (require-history ctx oid) [:mappings oid] {})))
 
+(defn- exported
+  "The graph at a revision and the lossless statements it is written as."
+  [ctx oid revision]
+  (let [oid (state/normalize-id oid) s (state/state-at (dissoc ctx :command) oid revision)
+        o (get-in s [:ontologies oid])]
+    (when-not o (errors/fail! :cognitect.anomalies/not-found "Ontology not found"))
+    (when (and revision (not= revision (state/revision s oid)))
+      (errors/fail! :cognitect.anomalies/not-found "Graph revision not found"))
+    (let [concepts (filterv #(= oid (:ontology-id %)) (state/concepts s))
+          relationships (state/relationships s oid)
+          local? #(and (= oid (:source-ontology-id %)) (= oid (:target-ontology-id %)))
+          stored (filterv local? (sort-by state/edge-key (vals (:edges s))))
+          tbox (get-in s [:tbox oid] {}) abox (get-in s [:abox oid] [])
+          result (graph-evolver/generate-owl-ttl-snapshot
+                   {:ontology (select-keys o [:name :description :scope :version :license :creator :prefixes])
+                    :concepts (into {} (map (juxt :uri identity)) concepts)
+                    :stored-relationships stored
+                    :relationships (into [] (comp (remove local?)
+                                                  (map #(assoc % :subject (:source-uri %) :object (:target-uri %))))
+                                         relationships)
+                    :classes (:classes o) :policies (:predicate-policies o)
+                    :tbox tbox :abox abox :rdf-triples (get-in s [:rdf-triples oid])}
+                   {:base-uri (or (:base-uri o) (str "urn:ontology:" oid)) :include-metadata? true})]
+      {:ontology-id oid :revision (state/revision s oid)
+       :concepts concepts :relationships relationships :tbox tbox :abox abox
+       :rdf-triples (get-in s [:rdf-triples oid] [])
+       :result result})))
+
 (defn export-snapshot
   ([ctx oid] (export-snapshot ctx oid nil))
   ([ctx oid revision]
-   (let [oid (state/normalize-id oid) s (state/state-at (dissoc ctx :command) oid revision)
-         o (get-in s [:ontologies oid])]
-     (when-not o (errors/fail! :cognitect.anomalies/not-found "Ontology not found"))
-     (when (and revision (not= revision (state/revision s oid)))
-       (errors/fail! :cognitect.anomalies/not-found "Graph revision not found"))
-     (let [concepts (filterv #(= oid (:ontology-id %)) (state/concepts s))
-           relationships (state/relationships s oid)
-           local? #(and (= oid (:source-ontology-id %)) (= oid (:target-ontology-id %)))
-           stored (filterv local? (sort-by state/edge-key (vals (:edges s))))
-           tbox (get-in s [:tbox oid] {}) abox (get-in s [:abox oid] [])
-           result (graph-evolver/generate-owl-ttl-snapshot
-                    {:ontology (select-keys o [:name :description :scope])
-                     :concepts (into {} (map (juxt :uri identity)) concepts)
-                     :stored-relationships stored
-                     :relationships (into [] (comp (remove local?)
-                                                   (map #(assoc % :subject (:source-uri %) :object (:target-uri %))))
-                                          relationships)
-                     :classes (:classes o) :policies (:predicate-policies o)
-                     :tbox tbox :abox abox :rdf-triples (get-in s [:rdf-triples oid])}
-                    {:base-uri (or (:base-uri o) (str "urn:ontology:" oid)) :include-metadata? true})]
-       {:ontology-id oid :revision (state/revision s oid)
-        :concepts concepts :relationships relationships :tbox tbox :abox abox
-        :rdf-triples (get-in s [:rdf-triples oid] [])
-        :ttl-output (:ttl-string result) :triple-count (:triple-count result) :checksum (:checksum result)}))))
+   (let [{:keys [result] :as exported} (exported ctx oid revision)]
+     (assoc (dissoc exported :result)
+            :ttl-output (:ttl-string result) :triple-count (:triple-count result) :checksum (:checksum result)))))
+
+(defn export-turtle
+  ([ctx oid] (export-turtle ctx oid nil))
+  ([ctx oid revision]
+   (let [{:keys [result ontology-id revision]} (exported ctx oid revision)
+         {:keys [turtle triple-count]} (lossless/turtle (:env result) (:lines result))]
+     {:ontology-id ontology-id :revision revision :turtle-output turtle :triple-count triple-count})))
 
 (defn- tokenize [s]
   (re-seq #"[\p{L}\p{N}]+" (str/lower-case (or s ""))))

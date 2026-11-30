@@ -362,6 +362,13 @@
      #(do (when (some? revision)
             (errors/require! (pos-int? revision) "Revision must be a positive integer"))
           (operations/export-snapshot ctx ontology-id revision)))))
+(defn export-turtle
+  ([ctx ontology-id] (export-turtle ctx ontology-id nil))
+  ([ctx ontology-id revision]
+   (scoped ctx ontology-id
+     #(do (when (some? revision)
+            (errors/require! (pos-int? revision) "Revision must be a positive integer"))
+          (operations/export-turtle ctx ontology-id revision)))))
 (def ^:private search-signals #{:graph :lexical :embedding :late-interaction})
 (def ^:private search-fields (delay (schema-keys ::api/search-request)))
 (defn search [ctx ontology-id request]

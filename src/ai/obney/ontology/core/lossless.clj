@@ -3,11 +3,14 @@
 
    Library vocabulary: every library field lives under urn:ai.obney.ontology: (see `lib`).
 
-   Names. A concept URI, predicate or class name becomes an IRI: a name with a known prefix
-   (rdf, rdfs, owl, skos, xsd) expands to that namespace, an absolute IRI stays as written, and
-   any other name is resolved against the ontology's base IRI. When reading the IRI back would
-   not give the exact name, the subject also carries lib:name with the exact name, so no name
-   changes on the way through.
+   Names. A concept URI, predicate or class name becomes an IRI: a name with a standard prefix
+   (rdf, rdfs, owl, skos, xsd, dcterms) or a prefix the ontology declares expands to that
+   namespace, an absolute IRI stays as written, and any other name is resolved against the
+   ontology's base IRI. Reading compacts an IRI in one of those namespaces, the longest first. When
+   reading the IRI back would not give the exact name, the subject also carries lib:name with the
+   exact name, so no name changes on the way through. A see-also name that would not read back
+   carries an order literal with the exact names, and an is-defined-by name lib:isDefinedByName.
+   The declared prefixes are statements on the base IRI under lib:prefix:.
 
    Attributes. One statement per key, on a predicate under the base IRI: a keyword is its
    percent-encoded name, a namespaced keyword is the encoded namespace, a slash and the encoded
@@ -37,7 +40,8 @@
    "rdfs" "http://www.w3.org/2000/01/rdf-schema#"
    "owl" "http://www.w3.org/2002/07/owl#"
    "skos" "http://www.w3.org/2004/02/skos/core#"
-   "xsd" "http://www.w3.org/2001/XMLSchema#"})
+   "xsd" "http://www.w3.org/2001/XMLSchema#"
+   "dcterms" "http://purl.org/dc/terms/"})
 
 (defn- w3c [prefix local] (str (namespaces prefix) local))
 
@@ -99,32 +103,63 @@
 
 (defn- scheme? [s] (boolean (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" s)))
 
+(defn env
+  "What names are written and read against: the ontology's base IRI and the prefixes it declares,
+   beside the standard ones."
+  [base declared]
+  {:base base :declared (or declared {}) :prefixes (merge namespaces declared)})
+
 (defn name->iri
-  "The IRI a name is written as."
-  [base value]
+  "The IRI a name is written as: a name whose prefix is a standard one, or one the ontology declares,
+   is in that prefix's namespace; an absolute IRI stays as written; any other name is resolved
+   against the base IRI. A name whose local part starts with two slashes is an absolute IRI, not a
+   compact name, even when its scheme is a declared prefix."
+  [{:keys [base declared]} value]
   (let [value (str value)
         [prefix local] (str/split value #":" 2)
         iri (cond (and local (namespaces prefix)) (str (namespaces prefix) local)
+                  (and local (get declared prefix) (not (str/starts-with? local "//"))) (str (get declared prefix) local)
                   (scheme? value) value
                   :else (str base value))]
     (when (re-find #"[<>\s\x00-\x20]" iri)
       (invalid! "Invalid RDF IRI" {:uri value}))
     iri))
 
+(defn- compaction
+  "The [prefix namespace] an IRI is compacted with: the longest namespace the IRI starts with, a
+   declared prefix before a standard one and then the prefix name deciding between equals."
+  [{:keys [prefixes declared]} iri]
+  (first (sort-by (fn [[p ns]] [(- (count ns)) (if (contains? declared p) 0 1) p])
+                  (filter (fn [[_ ns]] (and (seq ns) (str/starts-with? iri ns))) prefixes))))
+
 (defn iri->name
-  "The name an IRI reads back as. With a base, an IRI under it loses the base."
-  [iri base]
-  (or (some (fn [[prefix namespace]]
-              (when (str/starts-with? iri namespace) (str prefix ":" (subs iri (count namespace)))))
-            (sort-by key namespaces))
-      (if (and base (str/starts-with? iri base) (> (count iri) (count base)))
-          (subs iri (count base))
-          iri)))
+  "The name an IRI reads back as. An IRI in a namespace of the env's prefixes is compacted with the
+   longest matching one. With strip-base?, an IRI under the base loses the base."
+  [{:keys [base] :as env} iri strip-base?]
+  (if-let [[prefix ns] (compaction env iri)]
+    (str prefix ":" (subs iri (count ns)))
+    (if (and strip-base? base (str/starts-with? iri base) (> (count iri) (count base)))
+      (subs iri (count base))
+      iri)))
+
+(defn roundtrips?
+  "Whether reading the IRI a name is written as gives the exact name."
+  [env value strip-base?]
+  (= value (iri->name env (name->iri env value) strip-base?)))
+
+(defn check-distinct-iris!
+  "Reject names of one kind (concept, class or predicate) that are written at the same IRI, naming
+   them: two subjects at one IRI would read back as one."
+  [env kind names]
+  (doseq [[iri same] (group-by #(name->iri env %) (distinct names))
+          :when (next same)]
+    (invalid! (str "These " kind " names are written at the same IRI " iri ": " (str/join ", " (map pr-str (sort same))))
+              {:iri iri :names (vec (sort same))})))
 
 (defn- exact-name-statements
   "lib:name on the subject when reading its IRI back would not give the exact name."
-  [subject base value strip-base?]
-  (when (not= value (iri->name (name->iri base value) (when strip-base? base)))
+  [env subject value strip-base?]
+  (when-not (roundtrips? env value strip-base?)
     [(statement subject (lib "name") (plain value))]))
 
 (defn- percent-encode [s]
@@ -341,42 +376,65 @@
 ;; =============================================================================
 
 (defn- order-statement
-  "The literal that keeps a list's order, when the statements alone would not give it back."
-  [subject predicate xs]
-  (when (and (some? xs) (not= xs (when (seq xs) (vec (sort (distinct xs))))))
-    [(statement subject predicate (typed {:lexical (json-str (vec xs)) :datatype json-datatype}))]))
+  "The literal that keeps a list's order, when the statements alone would not give it back (or force?
+   says they would not)."
+  ([subject predicate xs] (order-statement subject predicate xs false))
+  ([subject predicate xs force?]
+   (when (and (some? xs) (or force? (not= xs (when (seq xs) (vec (sort (distinct xs)))))))
+     [(statement subject predicate (typed {:lexical (json-str (vec xs)) :datatype json-datatype}))])))
+
+(defn- tagged [text language] (str (plain text) "@" language))
 
 (defn concept-statements
-  "The statements of one concept."
-  [base {:keys [uri label description scope entity-type alt-labels indicators concept-id attributes]}]
-  (when (and uri label)
-    (let [s (name->iri base uri)]
-      (concat
-       [(statement s rdf-type (iri-term (subject-types :concept)))
-        (statement s (w3c "skos" "prefLabel") (plain label))]
-       (exact-name-statements s base uri false)
-       (when description [(statement s (w3c "skos" "definition") (plain description))])
-       (map #(statement s (w3c "skos" "altLabel") (plain %)) (distinct alt-labels))
-       (order-statement s (lib "altLabelOrder") alt-labels)
-       (when (some? scope) [(statement s (lib "scope") (typed (encode-value scope (str "The scope of " uri))))])
-       (when (some? entity-type) [(statement s (lib "entityType") (typed (encode-value entity-type (str "The entity type of " uri))))])
-       (map #(statement s (lib "indicator") (plain %)) (distinct indicators))
-       (order-statement s (lib "indicatorOrder") indicators)
-       (when concept-id [(statement s (lib "conceptId") (plain (str concept-id)))])
-       (when (and (map? attributes) (empty? attributes))
-         [(statement s (lib "attributes") (typed {:lexical "{}" :datatype json-datatype}))])
-       (map (fn [[k v]]
-              (statement s (attribute-predicate base k)
-                         (typed (encode-value v (str "The attribute " (pr-str k) " of " uri)))))
-            attributes)))))
+  "The statements of one concept. edge-triples holds the [subject predicate object] IRIs of the
+   stored relationships: an annotation that is also the plain statement of one is written with the
+   names that keep it apart."
+  ([env concept] (concept-statements env concept #{}))
+  ([env {:keys [uri label description scope entity-type alt-labels indicators concept-id attributes
+                labels comments see-also is-defined-by]} edge-triples]
+   (when (and uri label)
+     (let [base (:base env)
+           s (name->iri env uri)
+           see-also (vec see-also)
+           see-also-objects (map #(name->iri env %) see-also)
+           shared? (fn [predicate iri] (contains? edge-triples [s predicate iri]))
+           see-also-exact? (and (every? #(roundtrips? env % false) see-also)
+                                (not-any? #(shared? (w3c "rdfs" "seeAlso") %) see-also-objects))
+           defined-iri (when is-defined-by (name->iri env is-defined-by))
+           defined-exact? (and (some? is-defined-by) (roundtrips? env is-defined-by false)
+                               (not (shared? (w3c "rdfs" "isDefinedBy") defined-iri)))]
+       (concat
+        [(statement s rdf-type (iri-term (subject-types :concept)))
+         (statement s (w3c "skos" "prefLabel") (plain label))]
+        (exact-name-statements env s uri false)
+        (map (fn [[tag text]] (statement s (w3c "skos" "prefLabel") (tagged text tag))) (sort-by key labels))
+        (when description [(statement s (w3c "skos" "definition") (plain description))])
+        (map (fn [[tag text]] (statement s (w3c "rdfs" "comment") (tagged text tag))) (sort-by key comments))
+        (map #(statement s (w3c "rdfs" "seeAlso") (iri-term %)) (distinct see-also-objects))
+        (order-statement s (lib "seeAlsoOrder") (not-empty see-also) (not see-also-exact?))
+        (when defined-iri [(statement s (w3c "rdfs" "isDefinedBy") (iri-term defined-iri))])
+        (when (and defined-iri (not defined-exact?)) [(statement s (lib "isDefinedByName") (plain is-defined-by))])
+        (map #(statement s (w3c "skos" "altLabel") (plain %)) (distinct alt-labels))
+        (order-statement s (lib "altLabelOrder") alt-labels)
+        (when (some? scope) [(statement s (lib "scope") (typed (encode-value scope (str "The scope of " uri))))])
+        (when (some? entity-type) [(statement s (lib "entityType") (typed (encode-value entity-type (str "The entity type of " uri))))])
+        (map #(statement s (lib "indicator") (plain %)) (distinct indicators))
+        (order-statement s (lib "indicatorOrder") indicators)
+        (when concept-id [(statement s (lib "conceptId") (plain (str concept-id)))])
+        (when (and (map? attributes) (empty? attributes))
+          [(statement s (lib "attributes") (typed {:lexical "{}" :datatype json-datatype}))])
+        (map (fn [[k v]]
+               (statement s (attribute-predicate base k)
+                          (typed (encode-value v (str "The attribute " (pr-str k) " of " uri)))))
+             attributes))))))
 
 (defn relationship-statements
   "The statements of one stored relationship: the edge itself, and a statement on a stable IRI
    derived from its identifier that carries the edge's parts and metadata."
-  [base {:keys [relationship-id source-uri target-uri predicate metadata]}]
-  (let [s (name->iri base source-uri)
-        p (name->iri base predicate)
-        o (name->iri base target-uri)
+  [env {:keys [relationship-id source-uri target-uri predicate metadata]}]
+  (let [s (name->iri env source-uri)
+        p (name->iri env predicate)
+        o (name->iri env target-uri)
         node (str relationship-namespace relationship-id)]
     (concat
      [(statement s p (iri-term o))
@@ -384,23 +442,23 @@
       (statement node (w3c "rdf" "subject") (iri-term s))
       (statement node (w3c "rdf" "predicate") (iri-term p))
       (statement node (w3c "rdf" "object") (iri-term o))]
-     (when (not= predicate (iri->name p nil))
+     (when (not= predicate (iri->name env p false))
        [(statement node (lib "predicateName") (plain predicate))])
      (when (some? metadata)
        [(statement node (lib "metadata")
                    (typed (encode-value metadata (str "The metadata of the relationship " relationship-id))))]))))
 
-(defn- name-objects [base names] (map #(iri-term (name->iri base %)) (distinct names)))
+(defn- name-objects [env names] (map #(iri-term (name->iri env %)) (distinct names)))
 
 (defn class-statements
   "The statements of a declared class, as OWL where OWL has the rule."
-  [base {:keys [class super-classes disjoint-with equivalent-to exactly-once write-once identity-stable? uri-stable?]}]
-  (let [s (name->iri base class)
-        multi (fn [predicate objects] (map #(statement s predicate %) (name-objects base objects)))]
+  [env {:keys [class super-classes disjoint-with equivalent-to exactly-once write-once identity-stable? uri-stable?]}]
+  (let [s (name->iri env class)
+        multi (fn [predicate objects] (map #(statement s predicate %) (name-objects env objects)))]
     (concat
      [(statement s rdf-type (iri-term (w3c "owl" "Class")))
       (statement s rdf-type (iri-term (subject-types :class)))]
-     (exact-name-statements s base class true)
+     (exact-name-statements env s class true)
      (multi (w3c "rdfs" "subClassOf") super-classes)
      (order-statement s (lib "superClassesOrder") (not-empty super-classes))
      (multi (w3c "owl" "disjointWith") disjoint-with)
@@ -418,12 +476,12 @@
 
 (defn policy-statements
   "The statements of a registered predicate's policy, as OWL where OWL has the rule."
-  [base predicate policy]
-  (let [s (name->iri base predicate)
-        multi (fn [p objects] (map #(statement s p %) (name-objects base objects)))]
+  [env predicate policy]
+  (let [s (name->iri env predicate)
+        multi (fn [p objects] (map #(statement s p %) (name-objects env objects)))]
     (concat
      [(statement s rdf-type (iri-term (subject-types :policy)))]
-     (exact-name-statements s base predicate false)
+     (exact-name-statements env s predicate false)
      (mapcat (fn [[rule local owl]]
                (let [value (get policy rule)]
                  (cond
@@ -438,15 +496,80 @@
      (when (:domain policy) (multi (w3c "rdfs" "domain") [(:domain policy)]))
      (when (:range policy) (multi (w3c "rdfs" "range") [(:range policy)])))))
 
+(def prefix-predicate-namespace
+  "A prefix the ontology declares is written on the base IRI, on a predicate under this namespace
+   named for the prefix, with the prefix's namespace as its object."
+  (lib "prefix:"))
+
+(defn absolute-iri?
+  "Whether text is an absolute IRI: a scheme, a colon and nothing an IRI cannot hold."
+  [text]
+  (and (string? text) (scheme? text) (not (re-find #"[<>\s\x00-\x20]" text))))
+
+(defn- text-or-iri
+  "A header value as an IRI when it is an absolute IRI, else as plain text."
+  [text]
+  (if (absolute-iri? text) (iri-term text) (plain text)))
+
 (defn header-statements
-  "The statements of the ontology's header: its name, description and scope on the base IRI."
-  [base {:keys [name description scope]}]
+  "The statements of the ontology's header, on the base IRI: its name, description, scope, version,
+   license, creator and prefixes."
+  [{:keys [base declared]} {:keys [name description scope version license creator]}]
   (concat
    [(statement base rdf-type (iri-term (w3c "owl" "Ontology")))
     (statement base (lib "format") (plain format-version))]
    (when (some? name) [(statement base (w3c "rdfs" "label") (plain name))])
    (when (some? description) [(statement base (w3c "rdfs" "comment") (plain description))])
-   (when (some? scope) [(statement base (lib "scope") (typed (encode-value scope "The scope of the ontology")))])))
+   (when (some? scope) [(statement base (lib "scope") (typed (encode-value scope "The scope of the ontology")))])
+   (when (some? version) [(statement base (w3c "owl" "versionInfo") (plain version))])
+   (when (some? license) [(statement base (w3c "dcterms" "license") (text-or-iri license))])
+   (when (some? creator) [(statement base (w3c "dcterms" "creator") (text-or-iri creator))])
+   (map (fn [[prefix namespace]] (statement base (str prefix-predicate-namespace prefix) (iri-term namespace)))
+        (sort-by key declared))))
+
+;; =============================================================================
+;; Turtle
+;; =============================================================================
+
+(def ^:private local-name #"[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?")
+(def ^:private statement-line #"(?s)<([^>]*)> <([^>]*)> (<[^>]*>|\"(?:[^\"\\]|\\.)*\"(?:@[A-Za-z0-9-]+|\^\^<[^>]*>)?) \.")
+
+(defn- abbreviate
+  "p:local for an IRI that starts with the namespace of one of the prefixes and whose rest a Turtle
+   prefixed name can hold, the longest namespace first, else nil."
+  [candidates iri]
+  (some (fn [[prefix ns]]
+          (when (and (str/starts-with? iri ns) (re-matches local-name (subs iri (count ns))))
+            [prefix (str prefix ":" (subs iri (count ns)))]))
+        candidates))
+
+(defn turtle
+  "The Turtle rendering of an export's statement lines: the prefix declarations (the ontology's and
+   every standard prefix the statements use), then the same statements in the same order, one per
+   line, each term abbreviated through the prefixes when Turtle can write it so. Returns
+   {:turtle string :triple-count n}."
+  [{:keys [declared prefixes] :as env} lines]
+  (let [candidates (sort-by (fn [[p ns]] [(- (count ns)) (if (contains? declared p) 0 1) p]) prefixes)
+        used (volatile! #{})
+        iri-term* (fn [iri]
+                    (if-let [[prefix name] (abbreviate candidates iri)]
+                      (do (vswap! used conj prefix) name)
+                      (iri-term iri)))
+        render (fn [line]
+                 (let [[_ s p o] (or (re-matches statement-line line)
+                                     (invalid! "A statement cannot be written as Turtle" {:statement line}))
+                       object (if (str/starts-with? o "<")
+                                (iri-term* (subs o 1 (dec (count o))))
+                                (if-let [[_ literal datatype] (re-matches #"(?s)(\".*\")\^\^<([^>]*)>" o)]
+                                  (str literal "^^" (iri-term* datatype))
+                                  o))]
+                   (str (iri-term* s) " " (if (= p rdf-type) "a" (iri-term* p)) " " object " .")))
+        statements (mapv render lines)
+        declarations (->> (merge (select-keys prefixes (filter #(contains? @used %) (keys prefixes))) declared)
+                          (sort-by key)
+                          (map (fn [[prefix ns]] (str "@prefix " prefix ": " (iri-term ns) " ."))))]
+    {:turtle (str/join "\n" (concat declarations statements))
+     :triple-count (count statements)}))
 
 ;; =============================================================================
 ;; Reading
@@ -467,6 +590,20 @@
   "The one literal a subject holds for a predicate: an untagged one first, then the lowest."
   [ts predicate]
   (first (sort-by (juxt #(some? (:language %)) :literal) (literals ts predicate))))
+
+(defn- language-literal? [t] (boolean (seq (:language t))))
+
+(defn- untagged-literal
+  "The lowest literal a subject holds for a predicate that carries no language tag."
+  [ts predicate]
+  (first (sort-by :literal (remove language-literal? (literals ts predicate)))))
+
+(defn- tagged-texts
+  "The texts a subject holds for a predicate in a language: a map from language tag to text, the
+   lowest text where a language has several."
+  [ts predicate]
+  (reduce (fn [m t] (if (contains? m (:language t)) m (assoc m (:language t) (:literal t))))
+          {} (sort-by (juxt :language :literal) (filter language-literal? (literals ts predicate)))))
 
 (defn- listed
   "A multi-valued field: the order literal when the subject has one, else the sorted distinct values,
@@ -496,7 +633,7 @@
    type statement naming it a concept (see `consumed?`)."
   {:concept (into #{} (concat (map #(w3c "skos" %) ["prefLabel" "definition" "altLabel"])
                               (map lib ["name" "scope" "entityType" "indicator" "altLabelOrder" "indicatorOrder"
-                                        "conceptId" "attributes"])))
+                                        "conceptId" "attributes" "seeAlsoOrder" "isDefinedByName"])))
    :class (into #{rdf-type (w3c "rdfs" "subClassOf") (w3c "owl" "disjointWith") (w3c "owl" "equivalentClass")}
                 (map lib ["name" "superClassesOrder" "disjointWithOrder" "equivalentClassOrder" "exactlyOnce"
                           "writeOnce" "identityStable" "uriStable"]))
@@ -504,20 +641,31 @@
                    (w3c "rdfs" "domain") (w3c "rdfs" "range")}
                  (concat (map lib ["name" "refinesOrder" "equivalentToOrder"])
                          (map #(lib (second %)) policy-booleans)))
-   :header #{rdf-type (lib "format") (w3c "rdfs" "label") (w3c "rdfs" "comment") (lib "scope")}
+   :header #{rdf-type (lib "format") (w3c "rdfs" "label") (w3c "rdfs" "comment") (lib "scope")
+            (w3c "owl" "versionInfo") (w3c "dcterms" "license") (w3c "dcterms" "creator")}
    :statement #{rdf-type (w3c "rdf" "subject") (w3c "rdf" "predicate") (w3c "rdf" "object")
                 (lib "predicateName") (lib "metadata")}})
 
+(def ^:private concept-annotation-predicates
+  "The predicates whose statements a reader takes, on a concept, as annotations naming another resource."
+  #{(w3c "rdfs" "seeAlso") (w3c "rdfs" "isDefinedBy")})
+
 (defn- consumed?
-  "Whether a reader consumes a statement on a subject of the kind. A raw subject is consumed whole."
-  [kind base t]
+  "Whether a reader consumes a statement on a subject of the kind. A raw subject is consumed whole.
+   A concept consumes its comments in a language but not an untagged comment, and its annotations
+   that name a resource."
+  [kind base {:keys [predicate object-uri] :as t}]
   (case kind
     :raw true
     :concept (or (attribute-triple? base t)
-                 (if (= rdf-type (:predicate t))
-                   (= (subject-types :concept) (:object-uri t))
-                   (and (nil? (:object-uri t)) (contains? (consumed-predicates :concept) (:predicate t)))))
-    (contains? (consumed-predicates kind) (:predicate t))))
+                 (cond
+                   (= rdf-type predicate) (= (subject-types :concept) object-uri)
+                   (some? object-uri) (contains? concept-annotation-predicates predicate)
+                   (= (w3c "rdfs" "comment") predicate) (language-literal? t)
+                   :else (contains? (consumed-predicates :concept) predicate)))
+    :header (or (contains? (consumed-predicates :header) predicate)
+                (str/starts-with? predicate prefix-predicate-namespace))
+    (contains? (consumed-predicates kind) predicate)))
 
 (defn consumable-raw?
   "Whether the reader would take a raw statement as something other than a raw statement if it were
@@ -526,7 +674,7 @@
    format statement, or it is the plain triple of a stored relationship. known holds the IRIs of the
    export's :concept, :class, :policy and :header subjects, and :edge-triples the
    [subject predicate object] IRIs of its stored relationships."
-  [base {:keys [known edge-triples]} {:keys [subject predicate object-uri] :as t}]
+  [{:keys [base]} {:keys [known edge-triples]} {:keys [subject predicate object-uri] :as t}]
   (boolean (or (some (fn [kind] (and (contains? (get known kind) subject) (consumed? kind base t)))
                      [:concept :class :policy :header])
                (str/starts-with? subject lib-namespace)
@@ -555,27 +703,42 @@
               :language (literal "rawLanguage") :datatype (object "rawDatatype") :literal (literal "rawLiteral")}
      :consumed ts}))
 
-(defn- read-concept [base iri ts]
-  (let [text-of #(:literal (single-literal ts %))
+(defn- read-concept [env edge-keys iri ts]
+  (let [base (:base env)
+        text-of #(:literal (single-literal ts %))
         exact (text-of (lib "name"))
-        uri (or exact (iri->name iri nil))
+        uri (or exact (iri->name env iri false))
         attribute-triples (filter #(attribute-triple? base %) ts)
         marker (single-literal ts (lib "attributes"))
         attributes (when (or marker (seq attribute-triples))
                      (into {} (map (fn [t] [(attribute-key base (:predicate t)) (decode-value t)])) attribute-triples))
         alt-labels (listed (single-literal ts (lib "altLabelOrder")) (map :literal (literals ts (w3c "skos" "altLabel"))))
         indicators (listed (single-literal ts (lib "indicatorOrder")) (map :literal (literals ts (lib "indicator"))))
+        annotation-objects (fn [predicate]
+                             (keep #(when (and (= predicate (:predicate %)) (:object-uri %)
+                                               (not (contains? edge-keys [iri predicate (:object-uri %)])))
+                                      (iri->name env (:object-uri %) false))
+                                   ts))
+        see-also (listed (single-literal ts (lib "seeAlsoOrder")) (annotation-objects (w3c "rdfs" "seeAlso")))
+        is-defined-by (or (text-of (lib "isDefinedByName"))
+                          (first (sort (annotation-objects (w3c "rdfs" "isDefinedBy")))))
+        labels (tagged-texts ts (w3c "skos" "prefLabel"))
+        comments (tagged-texts ts (w3c "rdfs" "comment"))
         consumed (filter #(consumed? :concept base %) ts)
         scope-triple (single-literal ts (lib "scope"))
         entity-triple (single-literal ts (lib "entityType"))
         concept-id (text-of (lib "conceptId"))]
     {:concept (cond-> {:uri uri
-                       :label (or (text-of (w3c "skos" "prefLabel")) uri)
+                       :label (or (:literal (untagged-literal ts (w3c "skos" "prefLabel"))) uri)
                        :description (or (text-of (w3c "skos" "definition")) "Imported RDF concept")}
                 scope-triple (assoc :scope (typed-literal scope-triple))
                 entity-triple (assoc :entity-type (typed-literal entity-triple))
                 (some? alt-labels) (assoc :alt-labels alt-labels)
                 (some? indicators) (assoc :indicators indicators)
+                (seq labels) (assoc :labels labels)
+                (seq comments) (assoc :comments comments)
+                (some? see-also) (assoc :see-also see-also)
+                is-defined-by (assoc :is-defined-by is-defined-by)
                 concept-id (assoc :concept-id (or (parse-uuid concept-id)
                                                   (invalid! "A concept identifier is not a UUID" {:uri uri})))
                 (some? attributes) (assoc :attributes attributes))
@@ -584,8 +747,8 @@
 (defn- name-resolver
   "A function from an IRI to the name it stands for: the exact name its own statements give, else
    the name read back from the IRI."
-  [exact-names base]
-  (fn [iri] (or (get exact-names iri) (iri->name iri base))))
+  [exact-names env strip-base?]
+  (fn [iri] (or (get exact-names iri) (iri->name env iri strip-base?))))
 
 (defn- subjects-typed [by-subject type-iri]
   (sort (keep (fn [[subject ts]]
@@ -603,15 +766,19 @@
         _ (when-not (= format-version (:literal format-triple))
             (invalid! (str "Unsupported export format: " (pr-str (:literal format-triple))) {}))
         base (:subject format-triple)
+        declared (into {} (keep (fn [t] (when (and (= base (:subject t)) (:object-uri t)
+                                                  (str/starts-with? (:predicate t) prefix-predicate-namespace))
+                                         [(subs (:predicate t) (count prefix-predicate-namespace)) (:object-uri t)])))
+                       (sort-by pr-str triples))
+        env (env base declared)
         by-subject (group-by :subject triples)
         class-iris (subjects-typed by-subject (subject-types :class))
         policy-iris (subjects-typed by-subject (subject-types :policy))
         concept-iris (subjects-typed by-subject (subject-types :concept))
         exact (fn [iris] (into {} (keep (fn [iri] (when-let [n (exact-name-of (by-subject iri))] [iri n]))) iris))
-        concept-name (name-resolver (exact concept-iris) nil)
-        class-name (name-resolver (exact class-iris) base)
-        predicate-name (name-resolver (exact policy-iris) nil)
-        concept-reads (mapv #(read-concept base % (by-subject %)) concept-iris)
+        concept-name (name-resolver (exact concept-iris) env false)
+        class-name (name-resolver (exact class-iris) env true)
+        predicate-name (name-resolver (exact policy-iris) env false)
         statement-iris (sort (filter #(str/starts-with? % relationship-namespace) (keys by-subject)))
         relationship-reads
         (mapv (fn [iri]
@@ -621,13 +788,15 @@
                       _ (when-not (and id s p o)
                           (invalid! "A relationship statement lacks its identifier, subject, predicate or object" {:iri iri}))
                       metadata (some-> (single-literal ts (lib "metadata")) typed-literal)
-                      predicate (or (:literal (single-literal ts (lib "predicateName"))) (iri->name p nil))]
+                      predicate (or (:literal (single-literal ts (lib "predicateName"))) (iri->name env p false))]
                   {:entry (cond-> {:relationship-id id :source-uri (concept-name s) :predicate predicate
                                    :target-uri (concept-name o)}
                             (some? metadata) (assoc :metadata metadata))
                    :edge [s p o]
                    :consumed (filter #(consumed? :statement base %) ts)}))
               statement-iris)
+        edge-keys (into #{} (map :edge) relationship-reads)
+        concept-reads (mapv #(read-concept env edge-keys % (by-subject %)) concept-iris)
         class-reads
         (mapv (fn [iri]
                 (let [ts (by-subject iri)
@@ -673,7 +842,6 @@
               policy-iris)
         raw-iris (subjects-typed by-subject (subject-types :raw))
         raw-reads (mapv #(read-raw (by-subject %)) raw-iris)
-        edge-keys (into #{} (map :edge) relationship-reads)
         header (filter #(and (= base (:subject %)) (consumed? :header base %)) triples)
         consumed (into #{} (concat header
                                    (mapcat :consumed concept-reads)
@@ -684,6 +852,7 @@
                                    (filter #(and (:object-uri %) (contains? edge-keys [(:subject %) (:predicate %) (:object-uri %)]))
                                            triples)))]
     {:base base
+     :prefixes declared
      :concepts (mapv :concept concept-reads)
      :relationships (mapv :entry relationship-reads)
      :classes (mapv :declaration class-reads)
