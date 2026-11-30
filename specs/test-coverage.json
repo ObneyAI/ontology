@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "2afdd8c416185d9c0f35a7895a2f2cb16baa550f073f3d5300aa55fec914dec7",
+  "spec_sha256": "8185dd2ca35dd10f5e2cfa329b83f83c8c571f52e300f0fd363c5ba30ef5bd0e",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -2095,6 +2095,14 @@
         "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected"
       ],
       "review": "A new property whose rules its equivalent's relationships would break is rejected."
+    },
+    "prose.LosslessExport": {
+      "tests": [
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-writes-every-field",
+        "ai.obney.ontology.lossless-export-test/attribute-values-of-every-kind-return-exactly"
+      ],
+      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly."
     }
   }
 }
