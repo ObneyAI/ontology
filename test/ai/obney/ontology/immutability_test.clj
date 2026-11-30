@@ -43,7 +43,7 @@
   (h/with-context [ctx]
     (let [graph (archive ctx)
           classes (:classes (o/get-ontology ctx graph))]
-      (is (= {:class "Accession" :super-classes [] :disjoint-with [] :exactly-once []
+      (is (= {:class "Accession" :super-classes [] :disjoint-with [] :equivalent-to [] :exactly-once []
               :write-once [[:attributes :accession-number] [:entity-type]] :identity-stable? false}
              (get classes "Accession")))
       (is (true? (get-in classes ["Landmark" :identity-stable?])))

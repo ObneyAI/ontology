@@ -56,7 +56,7 @@
   (h/with-context [ctx]
     (let [graph (catalogue ctx)]
       (is (= ["Work" "Item"] (:super-classes (h/ok! (o/update-class! ctx graph {:class "Book" :super-classes ["Work" "Item"]})))))
-      (is (= {:class "Book" :super-classes ["Work" "Item"] :disjoint-with [] :exactly-once [] :write-once []
+      (is (= {:class "Book" :super-classes ["Work" "Item"] :disjoint-with [] :equivalent-to [] :exactly-once [] :write-once []
               :identity-stable? false}
              (get-in (o/get-ontology ctx graph) [:classes "Book"]))
           "the keys a change does not name stay as they were")

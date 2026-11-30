@@ -324,7 +324,7 @@
           defaults {"skos:broader" {:hierarchical? true :inverse "skos:narrower"}
                     "skos:narrower" {:inverse "skos:broader"}
                     "skos:related" {:symmetric? true}
-                    "owl:sameAs" {:symmetric? true}
+                    "owl:sameAs" {:symmetric? true :transitive? true}
                     "rdfs:subClassOf" {:hierarchical? true}}
           supplied {"skos:related" {:symmetric? false} "urn:custom" {:cross-ontology? true}}
           custom (:ontology-id (h/ok! (o/create-ontology! ctx {:name "Custom" :predicate-policies supplied})))]

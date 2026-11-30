@@ -203,6 +203,15 @@
   "The events whose change the whole graph must satisfy."
   #{:ontology/class-updated :ontology/predicate-updated})
 
+(defn- checked-schema-change?
+  "Whether the whole graph must satisfy a change: an update to a class or a property, or a
+   declaration or registration of one equivalent to others, whose rules then bind their instances
+   and relationships."
+  [type body]
+  (or (contains? checked-schema-events type)
+      (and (= :ontology/class-declared type) (boolean (seq (:equivalent-to body))))
+      (and (= :ontology/predicate-registered type) (boolean (seq (get-in body [:policy :equivalent-to]))))))
+
 (defn- write-guard [s command guarded request-id event candidate reads]
   (if (or (nil? guarded) (whole-ontology? command event))
     (mutation-guard s guarded request-id)
@@ -243,7 +252,7 @@
                   event (assoc event :event/tags (streams/event-tags s candidate (state/event-data event) touched))]
               (validate-graph! candidate oid s event)
               (let [scope (constraints/scope s candidate [event])
-                    schema-ontologies (when (checked-schema-events type) #{oid})
+                    schema-ontologies (when (checked-schema-change? type body) #{oid})
                     checked (when-not defer-restrictions? (check-restrictions! candidate scope))]
                 (when (and schema-ontologies (not defer-restrictions?)) (check-schema! candidate schema-ontologies))
                 (cond-> {:command-result/events [event]
@@ -290,6 +299,8 @@
     (doseq [[predicate policy] policies]
       (doseq [general (:refines policy)]
         (require! (known general) (str "Refined predicate is not registered: " general)))
+      (doseq [other (:equivalent-to policy)]
+        (require! (known other) (str "Equivalent predicate is not registered: " other)))
       (doseq [field [:domain :range] :when (some? (get policy field))]
         (fail! ::anom/incorrect (str "Undeclared " (clojure.core/name field) " class: " (get policy field)
                                      " (a new ontology declares no classes)")))
@@ -432,6 +443,9 @@
     (doseq [general (:refines policy)]
       (require! (get-in s [:ontologies ontology-id :predicate-policies general])
                 (str "Refined predicate is not registered: " general)))
+    (doseq [other (:equivalent-to policy)]
+      (require! (get-in s [:ontologies ontology-id :predicate-policies other])
+                (str "Equivalent predicate is not registered: " other)))
     (doseq [[field label] [[:domain "domain"] [:range "range"]] :let [class (get policy field)] :when (some? class)]
       (require! (get-in s [:ontologies ontology-id :classes class])
                 (str "Undeclared " label " class: " class)))
@@ -456,7 +470,7 @@
        :body {:ontology-id ontology-id :changes changes}
        :result (select-keys (merge (get-in s [:ontologies ontology-id]) changes) [:name :scope :description :base-uri])})))
 
-(def ^:private changeable-rules [:refines :transitive? :domain :range :functional? :inverse-functional?])
+(def ^:private changeable-rules [:refines :equivalent-to :transitive? :domain :range :functional? :inverse-functional?])
 
 (defn update-predicate-change
   "Change the schema rules of a registered predicate: a named rule is replaced, a nil one removed,
@@ -477,6 +491,9 @@
       (doseq [general (:refines policy)]
         (require! (get-in s [:ontologies ontology-id :predicate-policies general])
                   (str "Refined predicate is not registered: " general)))
+      (doseq [other (:equivalent-to policy)]
+        (require! (get-in s [:ontologies ontology-id :predicate-policies other])
+                  (str "Equivalent predicate is not registered: " other)))
       (doseq [[field label] [[:domain "domain"] [:range "range"]] :let [class (get policy field)] :when (some? class)]
         (require! (get-in s [:ontologies ontology-id :classes class])
                   (str "Undeclared " label " class: " class)))
@@ -488,12 +505,14 @@
   "The declarations a class change names must exist: its superclasses and disjoint classes are
    declared, its restricted properties registered, its directions known and its write-once
    paths valid."
-  [s ontology-id {:keys [super-classes disjoint-with exactly-once write-once]}]
+  [s ontology-id {:keys [super-classes disjoint-with equivalent-to exactly-once write-once]}]
   (let [declared? #(get-in s [:ontologies ontology-id :classes %])]
     (doseq [general super-classes]
       (require! (declared? general) (str "Undeclared superclass: " general)))
     (doseq [other disjoint-with]
       (require! (declared? other) (str "Undeclared disjoint class: " other)))
+    (doseq [other equivalent-to]
+      (require! (declared? other) (str "Undeclared equivalent class: " other)))
     (doseq [{:keys [property direction]} exactly-once]
       (require! (get-in s [:ontologies ontology-id :predicate-policies property])
                 (str "Restricted property is not registered: " property))
@@ -507,14 +526,16 @@
     (let [name (:class request)
           superclasses (get request :super-classes [])
           disjoint-with (get request :disjoint-with [])
+          equivalent (get request :equivalent-to [])
           restrictions (get request :exactly-once [])
           write-once (get request :write-once [])
           identity-stable? (boolean (:identity-stable? request))]
       (require! (nonblank? name) "Class must be nonblank")
       (when (get-in s [:ontologies ontology-id :classes name]) (fail! ::anom/conflict "Class already declared"))
       (check-class-references! s ontology-id {:super-classes superclasses :disjoint-with disjoint-with
-                                              :exactly-once restrictions})
+                                              :equivalent-to equivalent :exactly-once restrictions})
       (let [declaration {:class name :super-classes (vec superclasses) :disjoint-with (vec disjoint-with)
+                         :equivalent-to (vec equivalent)
                          :exactly-once (mapv #(select-keys % [:property :direction]) restrictions)
                          :write-once (vec write-once) :identity-stable? identity-stable?}]
         (when-let [[a b] (constraints/disjoint-pair (constraints/classes-of s ontology-id) declaration)]
@@ -523,7 +544,7 @@
          :body (assoc declaration :ontology-id ontology-id)
          :result declaration}))))
 
-(def ^:private class-fields [:super-classes :disjoint-with :exactly-once :write-once :identity-stable?])
+(def ^:private class-fields [:super-classes :disjoint-with :equivalent-to :exactly-once :write-once :identity-stable?])
 
 (defn update-class-change
   "Change a declared class: the named parts replace the old ones, the rest stay. The event records
@@ -540,6 +561,7 @@
       (let [changes (cond-> {}
                       (contains? named :super-classes) (assoc :super-classes (vec (:super-classes named)))
                       (contains? named :disjoint-with) (assoc :disjoint-with (vec (:disjoint-with named)))
+                      (contains? named :equivalent-to) (assoc :equivalent-to (vec (:equivalent-to named)))
                       (contains? named :exactly-once)
                       (assoc :exactly-once (mapv #(select-keys % [:property :direction]) (:exactly-once named)))
                       (contains? named :write-once) (assoc :write-once (vec (:write-once named)))
