@@ -53,12 +53,44 @@
     (reduce (fn [records [child parent]] (update-in records [child :broader] conj parent))
             (update-vals surviving #(assoc % :broader #{})) edges)))
 
+(defn survivor
+  "The URI an import naming uri reaches: uri itself while a live concept holds it, otherwise the
+   URI now held by the concept that left uri (by rename or merge) or that concept's merge
+   survivor, when it is still live. A concept that was deleted, or a URI nothing left, reaches
+   nothing. lineage tracks concept identity: :ids {uri id}, :left {uri id the concept that last
+   left uri}, :forward {id id the concept a merge folded it into}."
+  [model {:keys [ids left forward]} uri]
+  (if (contains? model uri)
+    uri
+    (loop [id (get left uri) seen #{}]
+      (cond (nil? id) nil
+            (seen id) nil
+            :else (or (some (fn [[u i]] (when (= i id) u)) ids)
+                      (recur (get forward id) (conj seen id)))))))
+
+(defn next-lineage
+  "The lineage after an operation that changed the model."
+  [{:keys [ids] :as lineage} op u parent]
+  (case op
+    (:add :import) (if (contains? ids u) lineage
+                       (-> (update lineage :counter (fnil inc 0))
+                           (assoc-in [:ids u] (inc (or (:counter lineage) 0)))
+                           (update :left dissoc u)))
+    :move (-> lineage (update :ids #(-> % (dissoc u) (assoc parent (get % u))))
+              (update :left dissoc parent) (assoc-in [:left u] (get ids u)))
+    :merge (-> lineage (update :ids dissoc u) (assoc-in [:left u] (get ids parent))
+               (assoc-in [:forward (get ids u)] (get ids parent)))
+    :delete (update lineage :ids dissoc u)
+    lineage))
+
 (defn exercise-sequence [operations]
   (h/with-context [ctx]
     (let [oid (h/graph ctx)]
-      (loop [ops operations model {} revision 1 prior nil snapshots {1 (o/export-snapshot ctx oid)}]
+      (loop [ops operations model {} revision 1 prior nil lineage {} snapshots {1 (o/export-snapshot ctx oid)}]
         (if-let [[op n p label] (first ops)]
-          (let [u (uri n) parent (uri p) existing (get model u)
+          (let [u (uri n) parent (uri p)
+                target (if (= op :import) (or (survivor model lineage u) u) u)
+                existing (get model target)
                 c (o/get-concept-by-uri ctx oid u)
                 id (or (:concept-id c) (random-uuid))
                 remapped (when (#{:move :merge :delete} op)
@@ -87,7 +119,7 @@
                 changes? (and allowed (not= op :retry))
                 expected (if changes?
                            (case op
-                             (:add :import) (assoc model u {:label label :broader (or (:broader existing) #{})})
+                             (:add :import) (assoc model target {:label label :broader (or (:broader existing) #{})})
                              (:move :merge :delete) remapped
                              :relabel (assoc-in model [u :label] label)
                              :parents (assoc-in model [u :broader] #{parent})) model)
@@ -101,7 +133,9 @@
                           (if (and (= op :retry) prior) (= (second prior) result) true))]
             (if good
               (recur (rest ops) expected next-revision
-                     (if (= op :import) [input result] prior) (assoc snapshots next-revision snapshot))
+                     (if (= op :import) [input result] prior)
+                     (if changes? (next-lineage lineage op target parent) lineage)
+                     (assoc snapshots next-revision snapshot))
               false))
           (and (every? (fn [[r snapshot]] (= snapshot (o/export-snapshot ctx oid r))) snapshots)
                (h/with-context [fresh]

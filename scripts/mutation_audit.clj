@@ -5,6 +5,14 @@
          '[ai.obney.ontology.core.lifecycle :as lifecycle]
          '[ai.obney.ontology.rdf-test :as rdf-tests]
          '[ai.obney.ontology.search-test :as search-tests]
+         '[ai.obney.ontology.footprint-test :as footprint-tests]
+         '[ai.obney.ontology.prepare-test :as prepare-tests]
+         '[ai.obney.ontology.immutability-test :as immutability-tests]
+         '[ai.obney.ontology.index-changes-more-test :as index-tests]
+         '[ai.obney.ontology.core.footprint :as footprint]
+         '[ai.obney.ontology.core.prepare :as prepare-ns]
+         '[ai.obney.ontology.core.constraints :as constraints]
+         '[ai.obney.ontology.index-store :as index-store]
          '[ai.obney.ontology.core.commands :as commands]
          '[ai.obney.ontology.core.state :as state]
          '[ai.obney.ontology.core.rdf :as rdf]
@@ -17,6 +25,7 @@
     @test/*report-counters*))
 
 (let [command-result commands/command-result
+      merge-guards prepare-ns/merge-guards
       prepare lifecycle/prepare
       mutants [{:name :discard-lifecycle-rdf-changes
                 :test #'lifecycle-tests/imported-identities-rdf-and-schema-survive-edits
@@ -39,7 +48,15 @@
                {:name :compare-invalid-vectors :test #'search-tests/unusable-vectors-do-not-participate-in-ranking
                 :replace {#'entity-resolver/cosine-similarity (fn [& _] 1.0)}}
                {:name :remove-append-cas :test #'boundary/competing-contributions-check-revision-at-append
-                :replace {#'commands/command-result (fn [& args] (dissoc (apply command-result args) :command-result/cas))}}]
+                :replace {#'commands/command-result (fn [& args] (dissoc (apply command-result args) :command-result/cas))}}
+               {:name :footprint-covers-nothing :test #'footprint-tests/overlapping-writes-conflict
+                :replace {#'footprint/overlaps? (fn [& _] false)}}
+               {:name :merge-keeps-one-guard :test #'prepare-tests/merged-guards-reject-exactly-when-any-input-would
+                :replace {#'prepare-ns/merge-guards (fn [& guards] (merge-guards (first guards)))}}
+               {:name :write-once-never-binds :test #'immutability-tests/a-write-once-value-is-set-once-and-never-changed
+                :replace {#'constraints/write-once-violation (fn [& _] nil)}}
+               {:name :checkpoint-moves-backwards :test #'index-tests/a-checkpoint-behind-the-current-one-is-a-conflict
+                :replace {#'index-store/reject-backwards! (fn [& _] nil)}}]
       results (mapv (fn [{:keys [name test replace]}]
                       (let [control (run-isolated test {}) mutant (run-isolated test replace)]
                         {:mutation name :control control :mutant mutant

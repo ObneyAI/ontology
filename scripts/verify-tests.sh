@@ -23,4 +23,4 @@ for companion in companions/*/; do
   (cd "$companion" && clojure -M:test) | tee "evidence/companion-$name.log"
 done
 ONTOLOGY_TEST_SEED=7 ONTOLOGY_TEST_TRIALS=500 clojure -M:test ai.obney.ontology.property-test | tee evidence/property-campaign.log
-clojure -Sdeps '{:paths ["src" "test"]}' -M scripts/mutation_audit.clj | tee evidence/mutation-audit.log
+clojure -M:audit | tee evidence/mutation-audit.log

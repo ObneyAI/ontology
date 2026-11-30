@@ -6,7 +6,8 @@ Add the [dependency](../README.md#getting-started), then start a REPL with `cloj
 
 ```clojure
 (require '[ai.obney.grain.event-store-v3.interface :as es]
-         '[ai.obney.ontology.interface :as ontology])
+         '[ai.obney.ontology.interface :as ontology]
+         '[clojure.string :as str])
 
 (def store (es/start {:conn {:type :in-memory}}))
 (def ctx {:event-store store :tenant-id (random-uuid)})
@@ -120,6 +121,135 @@ Pass the started cache as `:cache` and a stable `:ontology/store-id` alongside t
 Use `ai.obney.ontology.grain/prepare-vocabulary` when a host command must commit a graph change and its own events atomically. Supply an `:ontology` definition with a stable `:request-id`, a vector of `:concepts`, and a vector of `:relationships` with endpoints identified by URI.
 
 On success, append `:command-result/events` and the host events in one Grain append using the returned `:command-result/cas` as the append’s `:cas`. After a conflict, prepare again against the current state. The ontology ID is in `:command-result/data`. [Grain integration](../src/ai/obney/ontology/grain.clj) · [Tested example](../test/ai/obney/ontology/grain_test.clj)
+
+## Prepared batches and merged guards
+
+`grain/prepare` validates several operations as one change and records nothing. It takes a vector of `[operation args]` pairs and returns a Grain command result: the events, the results in operation order, and one guard. Append the events and honour the guard in the same append.
+
+```clojure
+(require '[ai.obney.ontology.grain :as grain])
+
+(def first-batch
+  (grain/prepare ctx [[:create-concept {:ontology-id graph-id :uri "urn:biology:fungus" :label "Fungus"
+                                        :description "A spore-bearing organism."}]]))
+
+(def second-batch
+  (grain/prepare ctx [[:create-concept {:ontology-id graph-id :uri "urn:biology:mould" :label "Mould"
+                                        :description "A fungus that grows as a mat."}]
+                      [:create-relationship {:source-ontology-id graph-id :source-uri "urn:biology:mould"
+                                             :target-ontology-id graph-id :target-uri "urn:biology:fungus"
+                                             :predicate "skos:broader"}]]
+                 first-batch))
+```
+
+Pass an earlier prepared result as the third argument to chain. The new operations see the earlier events, and the result carries the events and results of both under one guard. Any invalid operation rejects the whole batch.
+
+`grain/merge-guards` combines guards, such as a prepared guard and one of your own, into the single check an append allows. The merged guard rejects exactly when at least one input would.
+
+```clojure
+(grain/merge-guards (:command-result/cas second-batch) host-guard)
+```
+
+The guard conflicts only with concurrent changes that overlap what the batch read or changed. [Operations and guards](../src/ai/obney/ontology/grain.clj)
+
+## Import options and the conflict report
+
+`import-contribution!` takes two options that decide what an import does with what the graph already holds.
+
+- `:on-existing` is `:replace` (the default), `:keep` or `:fail`. It applies when an entry's value for a field differs from the stored one. `:keep` fills only the fields that have no value. `:fail` rejects the whole import and records nothing.
+- `:on-deleted` is `:recreate` (the default) or `:skip`. It applies when an entry names a deleted URI. `:skip` drops the entry with the links that name it.
+
+```clojure
+(def report
+  (ontology/import-contribution! ctx graph-id
+    {:contribution-id (random-uuid)
+     :source {:source-id (random-uuid) :content-hash "sha256:demo"}
+     :on-existing :keep
+     :on-deleted :skip
+     :concepts [{:uri "urn:biology:plant" :label "Plant (revised)" :description "A new description."}]}))
+
+(:conflicts report)   ;; every field whose incoming value differs from the stored one
+(:deleted report)     ;; every deleted URI the import named
+(:redirected report)  ;; every renamed or merged URI, with its survivor
+```
+
+The three vectors are always present and are returned again by a retry. Options are part of the request, so a retry with different options is a different payload.
+
+## Search signals
+
+`search` runs the signals you name in `:signals`: `:lexical`, `:graph`, `:embedding` and `:late-interaction`. One signal ranks by itself. Several are fused. Each result carries `:signal-scores`, the score each signal gave it.
+
+By default a signal that fails fails the search. With `:on-signal-failure :partial` the search returns a map instead: the `:results` fused from the signals that worked, and the `:signals` status of each.
+
+```clojure
+(ontology/search ctx graph-id {:query-text "photosynthetic" :signals #{:lexical :graph}
+                               :seed-uris ["urn:biology:organism"]
+                               :on-signal-failure :partial})
+;; => {:results [...] :signals {:lexical {:status :ok} :graph {:status :ok}}}
+```
+
+A reranker reorders the top fused candidates. Define it in the context under `:ontology/rerankers`, implement `ai.obney.ontology.reranker/Reranker`, and name it with `:rerank`. `:rerank-depth` sets how many candidates it sees. Ranked records lead and gain `:rerank-score`. A failed rerank returns a fault anomaly, or with `:partial` the fused order and a `:rerank` status. [Search options](../src/ai/obney/ontology/interface.clj)
+
+## Indexes
+
+An index holds the text of chosen concept fields and that text's vector. A vector index uses an `Embedder`. A late-interaction index uses a model. Define indexes in the context, with a store for them and a stable store ID.
+
+```clojure
+(require '[ai.obney.ontology.embedder :as embedder]
+         '[ai.obney.ontology.index-store :as index-store])
+
+(def toy-embedder
+  (reify embedder/Embedder
+    (model-id [_] "toy-v1")
+    (embed-texts [_ texts]
+      (mapv (fn [t] [(double (count t)) (double (count (str/split t #"\s+")))]) texts))))
+
+(def index-ctx
+  (assoc ctx
+         :ontology/store-id "demo-store"
+         :ontology/index-store (index-store/directory-index-store "target/ontology-indexes")
+         :ontology/indexes {:meaning {:kind :vector :fields [:label :description] :embedder toy-embedder}}))
+
+(ontology/catch-up-index! index-ctx graph-id :meaning)
+;; => {:checkpoint #uuid "..." :applied 4}
+
+(ontology/index-status index-ctx graph-id :meaning)
+;; => {:checkpoint #uuid "..." :indexed 2 :model "toy-v1"}
+
+(ontology/search index-ctx graph-id {:query-text "photosynthetic organism" :signals #{:embedding}})
+```
+
+`catch-up-index!` applies the graph changes since the index's checkpoint and embeds only the texts it does not hold. It is idempotent, and the checkpoint never moves backwards. `index-status` reads the checkpoint and the entry count without catching up. A search catches its indexes up first unless you pass `:freshness :available`.
+
+`index-processor` returns a Grain todo-processor handler that keeps indexes caught up as the graph changes. Register it with the topics in `graph-event-types`.
+
+```clojure
+(def handler (ontology/index-processor {:indexes [:meaning]}))
+```
+
+[Index and processor details](../src/ai/obney/ontology/interface.clj)
+
+## Companions
+
+Two optional companions implement the model protocols. Each has its own dependency root, so a host that uses only the core never resolves DJL or OnnxRuntime. Add the ones you need in `deps.edn`.
+
+- `embed-djl` is a sentence-transformer `Embedder` (MiniLM by default) for vector indexes.
+- `colbert` is a late-interaction model and a reranker built on it.
+
+```clojure
+(require '[ai.obney.ontology.embed-djl :as embed-djl]
+         '[ai.obney.ontology.colbert :as colbert])
+
+(with-open [e (embed-djl/embedder)]
+  (ontology/search (assoc-in index-ctx [:ontology/indexes :meaning :embedder] e)
+                   graph-id {:query-text "a green living thing" :signals #{:embedding}}))
+
+(with-open [enc (colbert/encoder)]
+  (let [model (colbert/model enc)]
+    (colbert/score-texts model "a green living thing" ["A photosynthetic organism." "Bake the loaf."])))
+```
+
+Each companion loads its model on first use and releases it when you close it. [embed-djl](../companions/embed-djl/README.md) · [colbert](../companions/colbert/README.md)
 
 ## Recipes
 

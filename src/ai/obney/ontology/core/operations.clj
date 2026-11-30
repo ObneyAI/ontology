@@ -315,11 +315,17 @@
 
 (defn- qualified [[ontology-id uri]] {:ontology-id ontology-id :uri uri})
 
+(defn- require-concept!
+  "Reject a concept the state does not hold."
+  [s [oid uri :as concept-key]]
+  (errors/require! (get-in s [:concepts concept-key]) (str "Concept not found: " uri " in " oid)))
+
 (defn neighbours
   [ctx oid {:keys [concept properties direction] :or {direction :outgoing}}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
-        _ (commands/require-ontology! s oid)]
+        _ (commands/require-ontology! s oid)
+        _ (require-concept! s [oid concept])]
     (->> (follow s [oid concept] (property-set s oid properties) direction)
          (mapv #(merge (qualified (:key %)) (select-keys % [:predicate :direction :relationship-id]))))))
 
@@ -399,11 +405,6 @@
 
 (defn ancestors [ctx oid request] (closure ctx oid request :outgoing))
 (defn descendants [ctx oid request] (closure ctx oid request :incoming))
-
-(defn- require-concept!
-  "Reject a concept the state does not hold."
-  [s [oid uri :as concept-key]]
-  (errors/require! (get-in s [:concepts concept-key]) (str "Concept not found: " uri " in " oid)))
 
 (defn paths
   "The simple routes from one concept to another over the properties, never visiting a concept
