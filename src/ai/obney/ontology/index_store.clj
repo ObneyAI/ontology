@@ -40,9 +40,12 @@
           :else (assoc tv text [(or v vector) n]))))
 
 (defn- payload
-  "What an entry holds for its text: its vector, or for a late-interaction entry its passages."
+  "What an entry holds for its text: its vector, or for a late-interaction entry its passages,
+   or for a host index entry its value."
   [entry]
-  (if (contains? entry :passages) (:passages entry) (:vector entry)))
+  (cond (contains? entry :passages) (:passages entry)
+        (contains? entry :value) (:value entry)
+        :else (:vector entry)))
 
 (defn- text-vectors-of [entries]
   (reduce-kv (fn [tv _ entry] (count-text tv (:text entry) (payload entry) 1)) {} entries))
@@ -117,7 +120,8 @@
   (into {} (map (fn [[k entry]]
                   [(vec k) (cond-> entry
                              (some? (:vector entry)) (update :vector vec)
-                             (some? (:passages entry)) (update :passages vec))]))
+                             (some? (:passages entry)) (update :passages vec)
+                             (instance? java.util.List (:value entry)) (update :value vec))]))
         entries))
 
 (defn- decode

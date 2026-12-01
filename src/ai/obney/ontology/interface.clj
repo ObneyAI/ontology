@@ -1173,7 +1173,10 @@
                             index-id {:kind :late-interaction
                                       :fields [:label :description]
                                       :classes [\"Tool\"]            optional
-                                      :model model}}
+                                      :model model}
+                            index-id {:kind :host                        see index-entries
+                                      :fields [:label]
+                                      :indexer indexer}}
     :ontology/index-store  An ai.obney.ontology.index-store/IndexStore, for example
                            (directory-index-store root).
     :ontology/store-id     A stable identifier of the event store, the same in every process
@@ -1208,7 +1211,8 @@
 
   Errors
     A missing :ontology/store-id or :ontology/index-store, or an undefined or malformed
-    index (a vector index without an :embedder, a late-interaction index without a :model):
+    index (a vector index without an :embedder, a late-interaction index without a :model, a host index
+    without an :indexer):
   incorrect. A missing graph: not-found. An embedder or model that throws propagates, and so
   does a model whose passages are malformed (a mask not aligned with the rows, or rows of
   unequal width)."
@@ -1261,6 +1265,40 @@
   {:malli/schema (m/deref ::schemas/index-status)}
   [ctx ontology-id index-id]
   (core/index-status ctx ontology-id index-id))
+
+(defn index-entries
+  "Return every entry of a derived index, for any kind: a vector of {:uri :text :value} in URI
+  order. :text is the text the index covers for the concept (its fields joined in order) and
+  :value what the index made of that text: the embedder's vector for a vector index, the
+  passages for a late-interaction index, and for a host index (:kind :host) the value its
+  Indexer returned.
+
+  A host index is how a host keeps its own per-concept data current as the graph changes, for
+  example a duplicate-detection fingerprint, a feature vector from its own model or a sync
+  marker, without rebuilding it from full reads. Define it in :ontology/indexes beside the other
+  kinds:
+    {index-id {:kind :host
+               :fields [:label :description]
+               :classes [\"Tool\"]            optional
+               :indexer indexer}}
+  where indexer implements ai.obney.ontology.indexer/Indexer: indexer-id names it (the id is part
+  of the index's key, so a changed id builds a new index, as a changed model id does) and
+  index-texts returns one value per text, aligned with them, any data Fressian can store.
+  catch-up-index!, index-status, index-processor, generations and the isolation by store, tenant
+  and definition all apply to it unchanged; only the concepts a change touches are recomputed, a
+  text the index already holds keeps its value, and a deleted concept's entry is removed.
+
+  Options (optional map)
+    :freshness  :latest (the default) catches the index up first, so a concept written before
+                the read is in it; :available reads the index as it stands, as search does.
+
+  Errors are those of catch-up-index!: a missing :ontology/store-id or :ontology/index-store, or
+  an undefined or malformed index, is incorrect; a missing graph is not-found; an indexer that
+  throws, or returns other than one value per text, fails the catch-up (:available never calls
+  it). An unknown option is rejected by name."
+  {:malli/schema (m/deref ::schemas/index-entries)}
+  ([ctx ontology-id index-id] (core/index-entries ctx ontology-id index-id {}))
+  ([ctx ontology-id index-id options] (core/index-entries ctx ontology-id index-id options)))
 
 (defn fuse
   "Fuse ranked lists by weighted reciprocal rank fusion, as search does.

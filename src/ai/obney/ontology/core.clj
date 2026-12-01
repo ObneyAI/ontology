@@ -446,6 +446,13 @@
 (defn index-status [ctx ontology-id index-id]
   (scoped ctx ontology-id #(index-layer/status ctx ontology-id index-id)))
 
+(defn index-entries [ctx ontology-id index-id options]
+  (scoped ctx ontology-id
+          #(do (options! options #{:freshness} "index-entries")
+               (errors/require! (contains? #{nil :latest :available} (:freshness options))
+                                "index-entries :freshness is :latest or :available")
+               (index-layer/entries ctx ontology-id index-id (:freshness options)))))
+
 (defn fuse [ranked-lists opts]
   (pure
     (fn [] (errors/require! (and (map? ranked-lists)
