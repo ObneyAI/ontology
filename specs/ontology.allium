@@ -69,6 +69,8 @@ value SearchRequest {
     signals: Any?
     on_signal_failure: Any?
     freshness: Any?
+    classes: List<String>?
+    graph_options: Any?
 }
 
 value ResolutionMatch {
@@ -579,8 +581,14 @@ contract ScopedConceptLookup {
         -- Lexical matching is case-insensitive; equal ranking scores use URI
         -- order. Seeds and the concepts reachable from them over every property
         -- through the requested depth are candidates before the public result
-        -- limit is applied. No hidden candidate cap or activation cutoff
-        -- removes otherwise reachable concepts. Unknown or foreign seeds are ignored.
+        -- limit is applied, unless the request's graph options name the
+        -- properties, direction, decay, depth, minimum activation or property
+        -- weights, which then rank the graph signal exactly as expand ranks with
+        -- the same options. Without graph options no hidden candidate cap or
+        -- activation cutoff removes otherwise reachable concepts. A request's
+        -- classes restrict every signal's candidates to instances of those classes
+        -- and their sub-classes before fusion and the limit. Unknown or foreign
+        -- seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
         -- override the default weight independently for lexical, graph and embedding.
         -- A vector index's embedder is called only with supplied query text.
