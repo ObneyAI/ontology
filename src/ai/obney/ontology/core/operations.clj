@@ -717,7 +717,7 @@
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
   [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes graph-options
-                           signals on-signal-failure index freshness rerank rerank-depth]
+                           min-scores windows signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
   (when-not ontology-id (errors/fail! :cognitect.anomalies/incorrect "Search requires ontology-id"))
@@ -770,7 +770,9 @@
                     classes (filter (comp by-uri :uri)))}
         outcomes (into (array-map)
                        (map (fn [signal]
-                              [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))}
+                              [signal (try {:status :ok :items (cond->> (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))
+                                                 (contains? min-scores signal) (filterv #(>= (double (:score %)) (double (min-scores signal))))
+                                                 (contains? windows signal) (into [] (take (windows signal))))}
                                            (catch Exception e {:status :failed :message (signal-failure signal e) :cause e}))]))
                        selected)
         failed (filter (comp #(= :failed (:status %)) val) outcomes)

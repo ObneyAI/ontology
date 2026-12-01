@@ -34,11 +34,15 @@
 
 (defn score-texts
   "Each of texts scored against query by MaxSim, with any late-interaction model:
-   {:scores [double ...]}, aligned with texts. The query is encoded once and the texts in one
-   encode-documents call; each text scores as score does. When the query's encoding carries a
-   :truncation report, the result carries it as :truncation; otherwise the key is absent."
+   {:scores [double ...] :query-rows n}, aligned with texts. The query is encoded once and the
+   texts in one encode-documents call; each text scores as score does. :query-rows is the number
+   of rows in the query's encoding, the ceiling of every score when the model's vectors are
+   normalised (a MaxSim sums one best dot product per query row); it is present even with no
+   texts. When the query's encoding carries a :truncation report, the result carries it as
+   :truncation; otherwise the key is absent."
   [model query texts]
   (let [{:keys [truncation] :as encoded} (encode-query model query)
         passages (encode-documents model (vec texts))]
-    (cond-> {:scores (mapv #(score encoded %) passages)}
+    (cond-> {:scores (mapv #(score encoded %) passages)
+             :query-rows (count (:rows encoded))}
       (some? truncation) (assoc :truncation truncation))))
