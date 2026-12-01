@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [ai.obney.grain.event-store-v3.interface :as es]
             [ai.obney.grain.event-store-v3.interface.protocol :as event-protocol]
+            [ai.obney.grain.event-store-postgres-v3.interface]
             [ai.obney.grain.event-store-sqlite-v3.interface]
             [ai.obney.grain.kv-store.interface.protocol :as kv]
             [ai.obney.ontology.interface :as o]
@@ -15,7 +16,6 @@
 (defn- postgres-conn []
   (when-let [spec (not-empty (System/getenv "ONTOLOGY_TEST_POSTGRES"))]
     (let [[host port database user password] (str/split spec #":")]
-      (requiring-resolve 'ai.obney.grain.event-store-postgres-v3.interface/start)
       {:type :postgres :server-name host :port-number (parse-long port) :database-name database
        :username user :password password})))
 
