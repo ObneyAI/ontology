@@ -480,8 +480,10 @@ contract ScopedConceptLookup {
         -- read returns it, rather than in n reads. Reading a set of named
         -- concepts reuses what earlier reads of those concepts stored: the
         -- events it replays and the cache it writes follow the concepts not
-        -- read before, not the size of the set. The first read of a
-        -- projection in a new process may replay its events once.
+        -- read before, not the size of the set. A read checks the store
+        -- for changes a fixed number of times, whatever the number of
+        -- concepts it names, on every supported event store. The first read
+        -- of a projection in a new process may replay its events once.
 
     @invariant OptionalCompanions
         -- Model-backed capabilities, such as a text embedder or a

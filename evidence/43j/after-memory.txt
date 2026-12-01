@@ -1,0 +1,10 @@
+== memory 20000
+{:concepts 20000,
+ :heap-before-mb 100.62138366699219,
+ :heap-after-first-read-mb 129.17874145507812,
+ :read-model-mb 28.557357788085938}
+== memory 59000
+{:concepts 59000,
+ :heap-before-mb 218.1053924560547,
+ :heap-after-first-read-mb 305.7877960205078,
+ :read-model-mb 87.68240356445312}

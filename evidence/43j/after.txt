@@ -1,0 +1,64 @@
+== in-memory batch 2000
+{:backend :in-memory,
+ :extra 2000,
+ :reads-1-80 {:median-ms 0.533, :median-calls 2.0},
+ :reads-81-160 {:median-ms 0.495, :median-calls 2.0}}
+== in-memory point 2000
+{:backend :in-memory,
+ :extra 2000,
+ :point-read {:median-ms 0.312, :median-calls 2.0}}
+== in-memory batch 20000
+{:backend :in-memory,
+ :extra 20000,
+ :reads-1-80 {:median-ms 0.345, :median-calls 2.0},
+ :reads-81-160 {:median-ms 0.388, :median-calls 2.0}}
+== in-memory point 20000
+{:backend :in-memory,
+ :extra 20000,
+ :point-read {:median-ms 0.281, :median-calls 2.0}}
+== sqlite batch 2000
+{:backend :sqlite,
+ :extra 2000,
+ :reads-1-80 {:median-ms 0.713, :median-calls 2.0},
+ :reads-81-160 {:median-ms 0.59, :median-calls 2.0}}
+== sqlite point 2000
+{:backend :sqlite,
+ :extra 2000,
+ :point-read {:median-ms 0.618, :median-calls 2.0}}
+== sqlite batch 20000
+{:backend :sqlite,
+ :extra 20000,
+ :reads-1-80 {:median-ms 0.476, :median-calls 2.0},
+ :reads-81-160 {:median-ms 0.512, :median-calls 2.0}}
+== sqlite point 20000
+{:backend :sqlite,
+ :extra 20000,
+ :point-read {:median-ms 0.366, :median-calls 2.0}}
+== postgres batch 2000
+{:backend :postgres,
+ :extra 2000,
+ :reads-1-80 {:median-ms 2.769, :median-calls 2.0},
+ :reads-81-160 {:median-ms 2.55, :median-calls 2.0}}
+== postgres point 2000
+{:backend :postgres,
+ :extra 2000,
+ :point-read {:median-ms 2.969, :median-calls 2.0}}
+== postgres batch 20000
+{:backend :postgres,
+ :extra 20000,
+ :reads-1-80 {:median-ms 2.508, :median-calls 2.0},
+ :reads-81-160 {:median-ms 2.488, :median-calls 2.0}}
+== postgres point 20000
+{:backend :postgres,
+ :extra 20000,
+ :point-read {:median-ms 2.672, :median-calls 2.0}}
+== memory 20000
+{:concepts 20000,
+ :heap-before-mb 99.8966064453125,
+ :heap-after-first-read-mb 100.23902130126953,
+ :read-model-mb 0.34241485595703125}
+== memory 59000
+{:concepts 59000,
+ :heap-before-mb 218.0578155517578,
+ :heap-after-first-read-mb 218.09651947021484,
+ :read-model-mb 0.03870391845703125}

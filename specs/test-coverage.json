@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "44a773d6424126b446f4bffd348e2549d00162cd73c389dd718e052963c064d4",
+  "spec_sha256": "013a4e2fbf263c2e2753449b90c508c05916ca306874013b252214f7c8bc9b6f",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1972,6 +1972,7 @@
     },
     "prose.BoundedReads": {
       "tests": [
+        "ai.obney.ontology.one-check-per-read-test/a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store",
         "ai.obney.ontology.concepts-by-uri-cache-test/a-growing-set-of-named-concepts-reuses-what-earlier-reads-stored",
         "ai.obney.ontology.bounded-reads-test/a-write-costs-about-the-same-on-a-graph-ten-times-larger",
         "ai.obney.ontology.bounded-reads-test/point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger",
