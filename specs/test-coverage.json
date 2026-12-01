@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "8849e223dd1dc4e3c4448672d1e17e9e8fc1a860496d26627ba07778a54e85de",
+  "spec_sha256": "70951d55ecf7877f3328eb3c1abf0545e2aebd58ed2a0de1f4a6dd16bdcb4e16",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -867,6 +867,10 @@
     },
     "prose.SearchValidityAndDeterminism": {
       "tests": [
+        "ai.obney.ontology.search-signal-floors-windows-test/a-floor-drops-a-signals-candidates-below-it-and-keeps-one-equal-to-it",
+        "ai.obney.ontology.search-signal-floors-windows-test/a-window-keeps-a-signals-top-candidates-and-the-rest-get-no-contribution-from-it",
+        "ai.obney.ontology.search-signal-floors-windows-test/a-search-with-a-floor-and-a-window-agrees-with-composing-expand-late-interaction-and-fuse-by-hand",
+        "ai.obney.ontology.search-signal-floors-windows-test/every-rejection-names-the-option",
         "ai.obney.ontology.search-options-test/classes-limit-every-signal-to-those-classes-and-their-subclasses-before-the-limit-on-every-store",
         "ai.obney.ontology.search-options-test/a-class-filter-leaves-searches-without-one-unchanged",
         "ai.obney.ontology.search-options-test/the-graph-signal-with-options-ranks-exactly-as-expand-with-the-same-options",
@@ -2035,6 +2039,7 @@
     },
     "prose.LateInteractionIndexes": {
       "tests": [
+        "ai.obney.ontology.search-signal-floors-windows-test/score-texts-reports-the-rows-of-the-querys-encoding",
         "ai.obney.ontology.late-interaction-score-texts-test/scores-equal-li-score-of-each-text-in-order",
         "ai.obney.ontology.late-interaction-score-texts-test/one-query-encoding-and-one-document-encoding-per-call",
         "ai.obney.ontology.late-interaction-score-texts-test/the-truncation-report-passes-through-only-when-the-encoding-has-one",
