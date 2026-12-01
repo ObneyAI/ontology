@@ -447,8 +447,6 @@
       (select-keys s [:edges]))))
 (defreadmodel :ontology.graph concept {:events events :version 1}
   [s e] (view-event s e (some-> (:projection/concept-key e) hash-set)))
-(defreadmodel :ontology.graph concepts-by-key {:events events :version 1}
-  [s e] (view-event s e (set (:concept-keys (:projection/options e)))))
 (defreadmodel :ontology.graph concept-by-id {:events events :version 1}
   [s event]
   (let [{:keys [ontology-id concept-id]} (:projection/options event)
@@ -505,20 +503,25 @@
                             (get-in s [:ontologies oid :predicate-policies predicate])))
                         result (keys (get-in joined [:ontologies oid :predicate-policies]))))
               joined origins))))
+(defn- raw-point-state
+  "The projection of one concept's stream, before policies. Its cache name follows the concept
+   alone, so every read that names the concept reuses what earlier reads stored for it."
+  [ctx oid uri]
+  (projection/project ctx :ontology.graph/concept
+                      [{:types events :tags #{(streams/concept-tag oid uri)}}]
+                      {:concept-key [oid uri]}))
 (defn point-state [ctx oid uri]
-  (let [s (projection/project ctx :ontology.graph/concept
-                              [{:types events :tags #{(streams/concept-tag oid uri)}}]
-                              {:concept-key [oid uri]})]
+  (let [s (raw-point-state ctx oid uri)]
     (if (get-in s [:concepts [oid uri]]) (with-policies ctx s #{oid} nil) s)))
 (defn concepts-state
-  "The state of the named concepts of one ontology and the relationships incident to them, read
-   in one projection over their streams, with the ontology's policies applied once. The work
-   follows the number of concepts named, not the size of the graph."
+  "The state of the named concepts of one ontology and the relationships incident to them,
+   composed from each concept's own cached projection, with the ontology's policies applied once.
+   The work follows the concepts not read before, never the size of the set named or of the graph."
   [ctx oid uris]
-  (let [uris (vec (distinct uris))
-        s (projection/project ctx :ontology.graph/concepts-by-key
-                              (mapv (fn [uri] {:types events :tags #{(streams/concept-tag oid uri)}}) uris)
-                              {:concept-keys (set (map (fn [uri] [oid uri]) uris))})]
+  (let [s (reduce (fn [acc uri]
+                    (let [p (raw-point-state ctx oid uri)]
+                      (-> acc (update :concepts merge (:concepts p)) (update :edges merge (:edges p)))))
+                  {:concepts {} :edges {}} (distinct uris))]
     (with-policies ctx s #{oid} nil)))
 (defn schema-state
   "The ontology's definition, classes and predicate policies, without reading its concepts or
