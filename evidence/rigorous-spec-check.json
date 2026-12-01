@@ -16,7 +16,7 @@
       "location": {
         "col": 5,
         "file": "specs/ontology.allium",
-        "line": 734
+        "line": 736
       },
       "message": "Field 'Ontology.predicate_policies' is declared but not referenced elsewhere.",
       "severity": "info"
@@ -26,7 +26,7 @@
       "location": {
         "col": 5,
         "file": "specs/ontology.allium",
-        "line": 735
+        "line": 737
       },
       "message": "Field 'Ontology.classes' is declared but not referenced elsewhere.",
       "severity": "info"
@@ -36,7 +36,7 @@
       "location": {
         "col": 5,
         "file": "specs/ontology.allium",
-        "line": 761
+        "line": 763
       },
       "message": "Field 'Concept.incoming' is declared but not referenced elsewhere.",
       "severity": "info"
@@ -46,7 +46,7 @@
       "location": {
         "col": 5,
         "file": "specs/ontology.allium",
-        "line": 775
+        "line": 777
       },
       "message": "Field 'CanonicalMapping.source_uri' is declared but not referenced elsewhere.",
       "severity": "info"
@@ -56,7 +56,7 @@
       "location": {
         "col": 5,
         "file": "specs/ontology.allium",
-        "line": 776
+        "line": 778
       },
       "message": "Field 'CanonicalMapping.canonical_uri' is declared but not referenced elsewhere.",
       "severity": "info"
