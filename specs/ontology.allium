@@ -440,8 +440,10 @@ contract ScopedConceptLookup {
 
     @invariant DerivedIndexes
         -- An index is derived data, never a fact about a concept. A host
-        -- defines each index: which fields of which classes it covers, and the
-        -- embedder that turns their text into vectors. A field is one of a
+        -- defines each index: which fields of which classes it covers, and what
+        -- turns their text into the index's values: an embedder's vectors, a
+        -- late-interaction model's passages, or a host indexer's own values. A
+        -- field is one of a
         -- concept's fields, or a path from one of them through the keys of its
         -- value, such as a value held in the concept's attributes; a value
         -- absent at a field gives no text. Building, catching up

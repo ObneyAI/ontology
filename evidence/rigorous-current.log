@@ -11,10 +11,11 @@ Testing ai.obney.ontology.bounded-reads-more-test
 
 Testing ai.obney.ontology.bounded-reads-test
 
-FAIL in (an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger) (bounded_reads_test.clj:114)
-{:small 1.500292, :large 3.028667, :ratio 2.018718356160001}
+FAIL in (point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger) (bounded_reads_test.clj:97)
+a concept's relationships
+{:small 0.102791, :large 0.271375, :ratio 2.6400657645124572}
 expected: (bounded? r)
-  actual: (not (bounded? {:small 1.500292, :large 3.028667, :ratio 2.018718356160001}))
+  actual: (not (bounded? {:small 0.102791, :large 0.271375, :ratio 2.6400657645124572}))
 
 Testing ai.obney.ontology.concepts-by-uri-cache-test
 
@@ -39,6 +40,8 @@ Testing ai.obney.ontology.footprint-test
 Testing ai.obney.ontology.grain-test
 
 Testing ai.obney.ontology.hierarchical-change-cycle-test
+
+Testing ai.obney.ontology.host-index-kinds-test
 
 Testing ai.obney.ontology.identity-test
 
@@ -69,7 +72,7 @@ Testing ai.obney.ontology.index-processor-test
 Testing ai.obney.ontology.indexes-test
 
 Testing ai.obney.ontology.late-interaction-more-test
-{:result true, :num-tests 200, :seed 1796156994116, :time-elapsed-ms 82, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
+{:result true, :num-tests 200, :seed 1796158867241, :time-elapsed-ms 36, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
 
 Testing ai.obney.ontology.late-interaction-passage-more-test
 
@@ -108,16 +111,16 @@ Testing ai.obney.ontology.profile-test
 Testing ai.obney.ontology.projection-generation-test
 
 Testing ai.obney.ontology.property-test
-retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1455}
-canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 9}
-disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 412}
-literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 141}
-search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 292}
-mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 2497}
-source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 539}
-resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 549}
-metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1403}
-cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 2428}
+retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 884}
+canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 6}
+disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 466}
+literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 122}
+search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 167}
+mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1091}
+source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 326}
+resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 241}
+metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 916}
+cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1469}
 
 Testing ai.obney.ontology.rdf-test
 
@@ -171,5 +174,5 @@ Testing ai.obney.ontology.traversal-test
 
 Testing ai.obney.ontology.uri-stable-and-predicate-change-test
 
-Ran 517 tests containing 3218 assertions.
+Ran 523 tests containing 3252 assertions.
 1 failures, 0 errors.

@@ -10,6 +10,7 @@
             [ai.obney.ontology.core.max-sim :as max-sim]
             [ai.obney.ontology.embedder :as embedder]
             [ai.obney.ontology.index-store :as store]
+            [ai.obney.ontology.indexer :as indexer]
             [ai.obney.ontology.late-interaction :as li]
             [clojure.string :as str]))
 
@@ -36,6 +37,15 @@
                            (mapv max-sim/pack-passage passages))
                          encoded)))))
 
+(defn- batch-values [indexer texts]
+  (if (empty? texts)
+    {}
+    (let [values (indexer/index-texts indexer (vec texts))]
+      (when-not (and (sequential? values) (= (count values) (count texts)))
+        (throw (ex-info "An indexer returns one value per text"
+                        {:cognitect.anomalies/category :cognitect.anomalies/fault :texts (count texts)})))
+      (zipmap texts values))))
+
 (def ^:private kinds
   "What differs between index kinds; everything else in this namespace is shared. :provider is
    the definition key holding the host's model, :payload the entry key holding what the model
@@ -52,7 +62,13 @@
                       :provider? #(satisfies? li/LateInteractionModel %)
                       :needs "a :model"
                       :model-id li/model-id
-                      :compute (fn [definition texts] (batch-passages (:model definition) texts))}})
+                      :compute (fn [definition texts] (batch-passages (:model definition) texts))}
+   :host {:provider :indexer
+          :payload :value
+          :provider? #(satisfies? indexer/Indexer %)
+          :needs "an :indexer"
+          :model-id indexer/indexer-id
+          :compute (fn [definition texts] (batch-values (:indexer definition) texts))}})
 
 (defn- kind-of [definition] (get kinds (:kind definition)))
 
@@ -77,7 +93,7 @@
       (errors/require! (and kind (seq (:fields d)) ((:provider? kind) (get d (:provider kind))))
                        (if kind
                          (str "Index " (pr-str index-id) " needs :kind " (pr-str (:kind d)) ", :fields and " (:needs kind))
-                         (str "Index " (pr-str index-id) " needs :kind :vector or :late-interaction, :fields and a model")))
+                         (str "Index " (pr-str index-id) " needs :kind :vector, :late-interaction or :host, :fields and a model")))
       (doseq [field (:fields d)]
         (errors/require! (well-formed-field? field)
                          (str "Index " (pr-str index-id) " has an ill-formed field " (pr-str field)
@@ -203,15 +219,14 @@
       (store/write-generation! store key {:checkpoint head :entries entries}))))
 
 (defn- append!
-  "Recompute the covered text of the touched concepts only, each read on its own; record what
+  "Recompute the covered text of the touched concepts only, all read in one read; record what
    differs, and the checkpoint, even when nothing does."
   [ctx store key definition oid snapshot head touched]
   (let [classes (constraints/classes-of (state/schema-state ctx oid) oid)
         held (:entries snapshot {})
         views? (relationship-view? definition)
-        concept-of (fn [[_ uri :as k]]
-                     (let [s (state/point-state ctx oid uri)]
-                       (if views? (state/concept-view s k) (get-in s [:concepts k]))))
+        s (when (seq touched) (state/concepts-state ctx #{oid} (map second touched)))
+        concept-of (fn [k] (if views? (state/concept-view s k) (get-in s [:concepts k])))
         wanted (into {} (keep (fn [k] (when-let [c (concept-of k)]
                                         (when-let [text (covered-text definition classes c)] [k text]))))
                      touched)
@@ -255,6 +270,19 @@
   (let [{:keys [store key]} (resolve-index ctx ontology-id index-id)
         snapshot (store/read-snapshot store key)]
     {:checkpoint (:checkpoint snapshot) :indexed (count (:entries snapshot)) :model (:model key)}))
+
+(defn entries
+  "Every entry of the index, {:uri :text :value} by URI: the concept's covered text and what the
+   index's provider made of it (a vector, the passages, or the host's value). :freshness :latest
+   (the default) catches the index up first; :available reads it as it stands."
+  [ctx ontology-id index-id freshness]
+  (let [{:keys [definition store key]} (resolve-index ctx ontology-id index-id)
+        payload (:payload (kind-of definition))]
+    (when-not (= :available freshness) (catch-up! ctx ontology-id index-id))
+    (->> (:entries (store/read-snapshot store key))
+         (map (fn [[[_ uri] entry]] {:uri uri :text (:text entry) :value (get entry payload)}))
+         (sort-by :uri)
+         vec)))
 
 (defn- ranked [snapshot query-vector cosine-similarity]
   (->> (:entries snapshot)

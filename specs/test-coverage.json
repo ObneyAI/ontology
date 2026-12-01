@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "593ba32d3f9826136a6ca717a789b2bbd15963646c9894d638f7fe7d0bc7f470",
+  "spec_sha256": "c6da790e93d64f2f48ddb57982287fdacb12ba7d74d9ac011fbc53dbb386b2a3",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1890,6 +1890,12 @@
     },
     "prose.DerivedIndexes": {
       "tests": [
+        "ai.obney.ontology.host-index-kinds-test/entries-are-the-covered-texts-mapped-through-the-indexer-on-every-store",
+        "ai.obney.ontology.host-index-kinds-test/one-change-recomputes-only-the-touched-concept-and-a-delete-removes-its-entry",
+        "ai.obney.ontology.host-index-kinds-test/freshness-available-reads-the-index-as-it-stands",
+        "ai.obney.ontology.host-index-kinds-test/a-changed-indexer-id-builds-a-new-index",
+        "ai.obney.ontology.host-index-kinds-test/tenants-keep-separate-entries",
+        "ai.obney.ontology.host-index-kinds-test/a-catch-up-makes-a-fixed-number-of-store-calls-whatever-it-touches",
         "ai.obney.ontology.index-field-paths-more-test/a-path-rooted-at-a-relationship-view-is-caught-up-when-a-relationship-changes",
         "ai.obney.ontology.index-field-paths-more-test/a-path-to-a-collection-renders-its-elements-sorted",
         "ai.obney.ontology.index-field-paths-more-test/the-error-names-the-ill-formed-field",

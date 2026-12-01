@@ -231,7 +231,7 @@ Search's ranking pieces are public pure functions, so a host can blend its own r
 
 ## Indexes
 
-An index holds the text of chosen concept fields and that text's vector. A vector index uses an `Embedder`. A late-interaction index uses a model. Define indexes in the context, with a store for them and a stable store ID.
+An index holds the text of chosen concept fields and what a provider makes of that text. A vector index uses an `Embedder` and holds vectors. A late-interaction index uses a model and holds token rows. A host index (`:kind :host`) uses an `Indexer` and holds any value you compute, such as a duplicate-detection fingerprint, a feature vector from your own model or a sync marker. Define indexes in the context, with a store for them and a stable store ID.
 
 ```clojure
 (require '[ai.obney.ontology.embedder :as embedder]
@@ -265,6 +265,30 @@ An index holds the text of chosen concept fields and that text's vector. A vecto
 ```clojure
 (def handler (ontology/index-processor {:indexes [:meaning]}))
 ```
+
+### Host indexes
+
+A host index keeps your own per-concept data current as the graph changes, without rebuilding it from full reads. Implement `ai.obney.ontology.indexer/Indexer`: `indexer-id` names it and is part of the index's key (a changed id builds a new index), and `index-texts` returns one value per text, aligned with them, any data Fressian can store. It is called once per catch-up with only the texts the index does not hold.
+
+```clojure
+(require '[ai.obney.ontology.indexer :as indexer])
+
+(def fingerprinter
+  (reify indexer/Indexer
+    (indexer-id [_] "fingerprint-v1")
+    (index-texts [_ texts] (mapv (fn [t] {:length (count t)}) texts))))
+
+(def host-ctx
+  (assoc-in index-ctx [:ontology/indexes :fingerprints]
+            {:kind :host :fields [:label] :classes ["Tool"] :indexer fingerprinter}))
+
+(ontology/index-entries host-ctx graph-id :fingerprints)
+;; => [{:uri "urn:saw" :text "Saw" :value {:length 3}} ...]
+
+(ontology/index-entries host-ctx graph-id :fingerprints {:freshness :available})
+```
+
+`index-entries` works for every kind: per concept, in URI order, its covered `:text` and its `:value` (the vector, the passages, or your value). It catches the index up first, so a concept written before the read is in it. `:freshness :available` reads the index as it stands, as search does. Catch-up, generations, isolation by store and tenant, and `index-processor` apply to a host index as to the other kinds; a change recomputes only the concepts it touches.
 
 [Index and processor details](../src/ai/obney/ontology/interface.clj)
 

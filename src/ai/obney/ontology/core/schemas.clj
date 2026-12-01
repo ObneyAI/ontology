@@ -553,6 +553,12 @@
   {::api/index-status-result
    [:map [:checkpoint [:maybe :uuid]] [:indexed nat-int?] [:model :string]]
 
+   ::api/index-entry
+   [:map [:uri ::api/nonblank-string] [:text :string] [:value [:maybe some?]]]
+
+   ::api/index-entries-options
+   [:map {:closed true} [:freshness {:optional true} [:enum :latest :available]]]
+
    ::api/catch-up-result
    [:map [:checkpoint [:maybe :uuid]] [:applied nat-int?]]
 
@@ -747,5 +753,8 @@
    ::api/index-processor [:function
                           [:=> [:cat] fn?]
                           [:=> [:cat [:map {:closed true} [:indexes {:optional true} [:sequential :keyword]]]] fn?]]
+   ::api/index-entries [:function
+                        (signature [::api/context ::api/ontology-id :keyword] [:vector ::api/index-entry])
+                        (signature [::api/context ::api/ontology-id :keyword ::api/index-entries-options] [:vector ::api/index-entry])]
    ::api/index-status (signature [::api/context ::api/ontology-id :keyword] ::api/index-status-result)
    ::api/search (signature [::api/context ::api/ontology-id ::api/search-request] ::api/search-results)})
