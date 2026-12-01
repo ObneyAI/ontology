@@ -418,30 +418,37 @@
     (assoc s [(streams/request-ontology-id e) (:request-id e)]
            {:request-hash (:request-hash e) :result (request-result e e)})))
 
-(defn- incident? [[oid uri] e]
-  (or (= [oid uri] [(:source-ontology-id e) (:source-uri e)])
-      (= [oid uri] [(:target-ontology-id e) (:target-uri e)])))
-(defn- view-event [s event key]
+(defn- incident?
+  "Whether the edge has one of the concept keys as its subject or object."
+  [keys e]
+  (or (contains? keys [(:source-ontology-id e) (:source-uri e)])
+      (contains? keys [(:target-ontology-id e) (:target-uri e)])))
+(defn- view-event
+  "The event applied to the state, narrowed to the concept keys (a set; nil for none) and the
+   edges incident to them."
+  [s event keys]
   (let [e (event-data event)
         e (if (streams/delta-events (:event/type e))
             (assoc e :changes
-                   {:concepts (if key
-                                {:upserts (select-keys (get-in e [:changes :concepts :upserts]) [key])
-                                 :removals (filterv #{key} (get-in e [:changes :concepts :removals]))} {})
+                   {:concepts (if keys
+                                {:upserts (select-keys (get-in e [:changes :concepts :upserts]) keys)
+                                 :removals (filterv keys (get-in e [:changes :concepts :removals]))} {})
                     :relationships
-                    (if key
-                      {:upserts (into {} (filter (fn [[_ edge]] (incident? key edge)))
+                    (if keys
+                      {:upserts (into {} (filter (fn [[_ edge]] (incident? keys edge)))
                                       (get-in e [:changes :relationships :upserts]))
-                       :removals (filterv (fn [[so su _ to tu]] (or (= key [so su]) (= key [to tu])))
+                       :removals (filterv (fn [[so su _ to tu]] (or (contains? keys [so su]) (contains? keys [to tu])))
                                           (get-in e [:changes :relationships :removals]))}
                       (get-in e [:changes :relationships]))}) e)
         s (apply-event s e)]
-    (if key
-      {:concepts (select-keys (:concepts s) [key])
-       :edges (into {} (filter (fn [[_ edge]] (incident? key edge))) (:edges s))}
+    (if keys
+      {:concepts (select-keys (:concepts s) keys)
+       :edges (into {} (filter (fn [[_ edge]] (incident? keys edge))) (:edges s))}
       (select-keys s [:edges]))))
 (defreadmodel :ontology.graph concept {:events events :version 1}
-  [s e] (view-event s e (:projection/concept-key e)))
+  [s e] (view-event s e (some-> (:projection/concept-key e) hash-set)))
+(defreadmodel :ontology.graph concepts-by-key {:events events :version 1}
+  [s e] (view-event s e (set (:concept-keys (:projection/options e)))))
 (defreadmodel :ontology.graph concept-by-id {:events events :version 1}
   [s event]
   (let [{:keys [ontology-id concept-id]} (:projection/options event)
@@ -456,7 +463,7 @@
                            (= ontology-id (:ontology-id e)) (= concept-id (:concept-id e)))
                   [ontology-id (:uri e)]))]
     (when key
-      (let [view (view-event s event key)]
+      (let [view (view-event s event #{key})]
         (when (= concept-id (get-in view [:concepts key :concept-id]))
           (assoc view :concept-key key))))))
 (defreadmodel :ontology.graph relationships {:events events :version 1}
@@ -503,6 +510,16 @@
                               [{:types events :tags #{(streams/concept-tag oid uri)}}]
                               {:concept-key [oid uri]})]
     (if (get-in s [:concepts [oid uri]]) (with-policies ctx s #{oid} nil) s)))
+(defn concepts-state
+  "The state of the named concepts of one ontology and the relationships incident to them, read
+   in one projection over their streams, with the ontology's policies applied once. The work
+   follows the number of concepts named, not the size of the graph."
+  [ctx oid uris]
+  (let [uris (vec (distinct uris))
+        s (projection/project ctx :ontology.graph/concepts-by-key
+                              (mapv (fn [uri] {:types events :tags #{(streams/concept-tag oid uri)}}) uris)
+                              {:concept-keys (set (map (fn [uri] [oid uri]) uris))})]
+    (with-policies ctx s #{oid} nil)))
 (defn schema-state
   "The ontology's definition, classes and predicate policies, without reading its concepts or
    relationships: the work follows the schema events, not the size of the graph."

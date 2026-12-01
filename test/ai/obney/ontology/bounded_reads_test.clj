@@ -86,6 +86,10 @@
 
 (deftest point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger
   (doseq [[label read] [["a concept by URI" (fn [ctx {:keys [oid target]}] #(o/get-concept-by-uri ctx oid target))]
+                        ["a target and its claims by URI, in one read"
+                         (fn [ctx {:keys [oid target]}]
+                           #(o/get-concepts ctx {:ontology-id oid
+                                                 :uris (into [target] (map (fn [c] (str target "c" c))) (range claims-per-target))}))]
                         ["a concept's relationships" (fn [ctx {:keys [oid target]}] #(o/get-relationships ctx oid {:concept target :property "urn:fixture:hasClaim" :direction :outgoing}))]
                         ["one-hop neighbours" (fn [ctx {:keys [oid target]}] #(o/neighbours ctx oid {:concept target :properties ["urn:fixture:hasClaim"]}))]]]
     (testing label

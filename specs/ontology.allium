@@ -475,8 +475,10 @@ contract ScopedConceptLookup {
         -- concept's relationships, a one-hop traversal, a write of one concept
         -- or relationship, and an index catch-up after one change each cost
         -- about the same on a graph ten times larger. A read that returns n
-        -- items does work proportional to n. The first read of a projection in
-        -- a new process may replay its events once.
+        -- items does work proportional to n. A host that needs n named
+        -- concepts of one ontology reads them in one read, each as a point
+        -- read returns it, rather than in n reads. The first read of a
+        -- projection in a new process may replay its events once.
 
     @invariant OptionalCompanions
         -- Model-backed capabilities, such as a text embedder or a

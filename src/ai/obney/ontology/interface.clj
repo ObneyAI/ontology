@@ -680,6 +680,14 @@
                    subclasses, each concept's class and the subclasses taken from the
                    declarations of its own ontology (see declare-class!). A class nobody
                    declared has its own instances only.
+    :uris          Optional collection of nonblank URI strings, read from the one
+                   graph named by :ontology-id (not with :ontology-ids, and not
+                   without :ontology-id). Returns exactly the named concepts that
+                   exist, each as get-concept-by-uri returns it; a URI with no
+                   concept is absent and an empty collection selects nothing. The
+                   read is one read over the named concepts, never one point read
+                   per URI. With :scope, :broader-uri or :class, only the named
+                   concepts that also pass them.
 
     Without filters, read the whole tenant. Use only one ontology selector.
     An empty :ontology-ids collection selects nothing.
@@ -725,7 +733,8 @@
   "Return concepts keyed by [ontology-id uri].
 
   Qualified keys preserve equal URIs across graphs. Accepts exactly the same
-  filters, validation and missing-graph behavior as get-concepts.
+  filters, validation and missing-graph behavior as get-concepts, including :uris,
+  which reads the named concepts of the one graph named by :ontology-id in one read.
   Without filters, read the whole tenant.
 
   Returns {} when nothing matches or :ontology-ids is empty.

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "44e46bf20983dd5aed0229b3a0177a9b9eade5910baf869046effd9bdef62e4e",
+  "spec_sha256": "8675d2c4a08d89ba2ed4a264e05484a5ff6c7398c5e6bf717f34ea17027989d4",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1979,9 +1979,14 @@
         "ai.obney.ontology.bounded-reads-more-test/tracking-what-an-event-touched-never-changes-the-reducer-output",
         "ai.obney.ontology.bounded-reads-test/an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger",
         "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-a-small-fraction-of-a-large-index-is-appended-not-rebuilt",
-        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-most-of-an-index-is-rebuilt"
+        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-most-of-an-index-is-rebuilt",
+        "ai.obney.ontology.concepts-by-uri-test/uris-select-exactly-the-named-concepts",
+        "ai.obney.ontology.concepts-by-uri-test/a-concept-map-takes-the-same-uris",
+        "ai.obney.ontology.concepts-by-uri-test/no-uris-select-nothing",
+        "ai.obney.ontology.concepts-by-uri-test/uris-narrow-with-the-other-filters",
+        "ai.obney.ontology.concepts-by-uri-test/uris-are-read-from-one-ontology"
       ],
-      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds."
+      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds. A set of named concepts is read in one read (get-concepts / get-concept-map :uris)."
     },
     "prose.RerankerProtocol": {
       "tests": [
