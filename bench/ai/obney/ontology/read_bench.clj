@@ -7,6 +7,7 @@
             [ai.obney.grain.event-store-postgres-v3.interface]
             [ai.obney.grain.event-store-sqlite-v3.interface]
             [ai.obney.grain.kv-store.interface.protocol :as kv]
+            [ai.obney.grain.read-model-processor-v2.interface :as rmp]
             [ai.obney.ontology.benchmark :as b]
             [ai.obney.ontology.interface :as o]
             [clojure.pprint :as pp]
@@ -80,6 +81,45 @@
         {:backend backend :extra n :point-read (stats reads)})
       (finally (es/stop raw)))))
 
+(defn after-write
+  "A point read after a write, once every concept has been read: the median time and store calls."
+  [backend n]
+  (let [{:keys [raw ctx calls oid target]} (fixture backend n)]
+    (try
+      (let [uris (mapv #(:uri (b/concept %)) (range n))]
+        (rmp/l1-clear!)
+        (doseq [u uris] (o/get-concept-by-uri ctx oid u))
+        (let [l1 (:entries (rmp/l1-stats))
+              write! (fn [k] (let [uri (str "urn:added:" k)]
+                               (b/ok! (o/create-concept! ctx oid {:uri uri :label uri :description uri :scope :benchmark}))))
+              same (mapv (fn [k] (write! k) (dissoc (timed-read calls #(o/get-concept-by-uri ctx oid target)) :result))
+                         (range 1 81))
+              varied (mapv (fn [k]
+                             (write! (+ 1000 k))
+                             (let [uri (nth uris (mod (* k 7919) n))]
+                               (dissoc (timed-read calls #(o/get-concept-by-uri ctx oid uri)) :result)))
+                           (range 1 81))]
+          {:backend backend :concepts n :l1-entries-after-reading-all l1 :point-read-after-write-same-concept (stats same)
+           :point-read-after-write-varied-concept (stats varied)}))
+      (finally (es/stop raw)))))
+
+(defn first-read
+  "The first get-concept-by-uri in a new process: a cold L1 with an empty L2 (replay), and a cold L1 with
+   a warm L2 (restore)."
+  [backend n]
+  (let [{:keys [raw ctx oid target]} (fixture backend n)
+        read1 (fn [c] (let [t (System/nanoTime) r (o/get-concept-by-uri c oid target)]
+                        (b/verify! (= target (:uri r)) {})
+                        (/ (Math/round (/ (- (System/nanoTime) t) 1e3)) 1000.0)))]
+    (try
+      (let [replay-ctx (assoc ctx :cache (memory-cache))
+            _ (rmp/l1-clear!)
+            replay (read1 replay-ctx)
+            _ (rmp/l1-clear!)
+            restore (read1 replay-ctx)]
+        {:backend backend :concepts n :cold-l1-empty-l2-ms replay :cold-l1-warm-l2-ms restore})
+      (finally (es/stop raw)))))
+
 (defn memory [n]
   (let [raw (es/start {:conn {:type :in-memory} :event-pubsub nil :logger nil})
         ctx {:event-store raw :tenant-id (random-uuid) :ontology/store-id (random-uuid)}
@@ -95,5 +135,6 @@
 
 (defn -main [backend what n]
   (let [backend (keyword backend) n (parse-long n)]
-    (pp/pprint (case what "batch" (batch backend n) "point" (point backend n) "memory" (memory n)))
+    (pp/pprint (case what "batch" (batch backend n) "point" (point backend n) "memory" (memory n)
+                      "after-write" (after-write backend n) "first-read" (first-read backend n)))
     (shutdown-agents) (System/exit 0)))
