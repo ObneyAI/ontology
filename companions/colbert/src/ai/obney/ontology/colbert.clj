@@ -496,12 +496,9 @@
 
 (defn score-texts
   "{:scores [double ...] :truncation report}: each of texts scored against query by MaxSim,
-   aligned with texts. The query is encoded once and the texts in one encode-documents call."
+   aligned with texts. It is the core's late-interaction score-texts."
   [model query texts]
-  (let [{:keys [truncation] :as encoded} (li/encode-query model query)
-        passages (li/encode-documents model (vec texts))]
-    {:scores (mapv #(li/score encoded %) passages)
-     :truncation truncation}))
+  (li/score-texts model query texts))
 
 ;; --- Reranker ---
 

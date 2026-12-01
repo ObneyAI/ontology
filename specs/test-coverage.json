@@ -2013,6 +2013,10 @@
     },
     "prose.LateInteractionIndexes": {
       "tests": [
+        "ai.obney.ontology.late-interaction-score-texts-test/scores-equal-li-score-of-each-text-in-order",
+        "ai.obney.ontology.late-interaction-score-texts-test/one-query-encoding-and-one-document-encoding-per-call",
+        "ai.obney.ontology.late-interaction-score-texts-test/the-truncation-report-passes-through-only-when-the-encoding-has-one",
+        "ai.obney.ontology.late-interaction-score-texts-test/empty-texts-score-nothing-and-encode-no-documents",
         "ai.obney.ontology.late-interaction-more-test/a-catch-up-after-one-change-encodes-and-writes-only-that-concept",
         "ai.obney.ontology.late-interaction-more-test/a-vector-index-still-serves-the-embedding-signal-from-binary-storage",
         "ai.obney.ontology.late-interaction-more-test/an-edn-era-directory-is-never-read",
