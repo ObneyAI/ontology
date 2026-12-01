@@ -40,7 +40,7 @@
 (defn- affected-relationship-keys [s event]
   (let [e (state/event-data event) oid (:ontology-id e)]
     (case (:event/type e)
-      :ontology/relationship-created [(state/edge-key e)]
+      :ontology/relationship-created [(state/edge-key (state/canonical-edge e))]
       :ontology/concept-created (state/parent-keys s oid (:uri e))
       :ontology/concept-updated (when (contains? (:changes e) :broader)
                                   (state/parent-keys s oid (:uri e)))

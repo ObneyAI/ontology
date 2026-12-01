@@ -191,7 +191,8 @@ contract CustomOntologyMutation {
         -- A host may prepare any batch of library operations against current
         -- state: ontology and concept creation, concept update, delete, rename
         -- and merge, relationship creation, metadata update and retraction,
-        -- predicate registration and import. Each operation accepts the fields
+        -- predicate registration and update, class declaration and update,
+        -- ontology metadata update and import. Each operation accepts the fields
         -- of its single-operation form and is validated the same way.
         -- Preparing validates the whole batch as one change and returns its
         -- events, each operation's result and one guard, without recording
@@ -212,10 +213,12 @@ contract CustomOntologyMutation {
         -- is the outgoing hierarchical relationships of every ancestor it
         -- visited. Concurrent writes with disjoint footprints in one ontology
         -- both commit.
-        -- Predicate registration, schema changes, imports that resolve by label
-        -- or by meaning, and any write pinned to an expected revision conflict
+        -- Predicate registration, schema changes, ontology metadata updates,
+        -- imports that resolve by label or by meaning or carry schema records or
+        -- raw statements, and any write pinned to an expected revision conflict
         -- with every concurrent change to their ontologies. Every footprint also
-        -- conflicts with a concurrent predicate registration or schema change.
+        -- conflicts with a concurrent predicate registration, schema change or
+        -- ontology metadata update.
 
     @invariant OneRevisionPerAppend
         -- An ontology's revision counts the appends that changed it, in commit
@@ -325,14 +328,15 @@ contract CustomOntologyMutation {
         -- property is its inverse) and an ontology's metadata may change after
         -- they are first written, alone or in one
         -- batch with the data that needs the change. A change names only what
-        -- it changes. It is checked against every rule the changed schema
+        -- it changes, and at least one thing. It is checked against every rule the changed schema
         -- implies, over the whole graph the append leaves, including
         -- hierarchies that would cycle and classes whose instances would fall
         -- under two disjoint classes. A change the graph breaks is rejected,
         -- listing every violation, and records nothing. Changes conflict with
         -- every concurrent change to their ontology. A property's symmetric,
         -- inverse, hierarchical and cross-ontology rules shape how reads show
-        -- its relationships, and stay as first registered.
+        -- its relationships, so changing one changes how its existing
+        -- relationships read.
 
     @invariant HierarchyConsistency
         -- Broader and narrower are inverse views of one hierarchy. Updating
@@ -514,8 +518,10 @@ contract ScopedConceptLookup {
         -- model reports how many tokens it discarded. The model's identity
         -- names its checkpoint and its passage settings, so a change to either
         -- builds a new index. The model's files come from a directory the host
-        -- names, or are downloaded once into a cache and each verified by size;
-        -- a missing, truncated or mismatched file is an error naming it. The
+        -- names, or are downloaded once into a cache and each verified by size,
+        -- a truncated or mismatched download being an error naming the file. A
+        -- file missing from a directory the host names is an error naming it;
+        -- the host answers for the files it names. The
         -- reranker scores each candidate's text against the query by the
         -- core's MaxSim and ranks by that score; a candidate with no text is
         -- left out of its ranking.
@@ -650,6 +656,11 @@ contract GraphContributions {
         -- Content hash identifies source bytes, not every interpretation of them:
         -- a new key may re-extract unchanged content under another producer.
         -- Imports are additive upserts, not implicit deletion of older knowledge.
+        -- An imported concept's provenance names the import's source and
+        -- producer. An import entry without an entity type takes its scope,
+        -- else Concept, so replacing a stored concept from such an entry replaces
+        -- its entity type too (an export's own import keeps a missing entity
+        -- type missing).
 
     @invariant ResolvedContributionChanges
         -- Each accepted contribution records only changed resolved records and
@@ -671,8 +682,10 @@ contract GraphContributions {
         -- concept's text with a vector index the host defines and compares it
         -- with that index, caught up to the import; with several vector indexes
         -- the policy names one, and a similarity threshold with no vector index
-        -- is rejected, while label matching works as before. Existing manual
-        -- identities remain canonical.
+        -- is rejected, while label matching works as before. Resolution runs
+        -- only when the policy asks for label matching; a similarity threshold
+        -- adds matching by meaning to it. Existing manual identities remain
+        -- canonical.
         -- A supplied similarity threshold must be finite and between zero and one.
         -- Rewrite all edges to canonical identities, upsert changed concepts,
         -- retain mappings and bounded match scores, and validate the merged

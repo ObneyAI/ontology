@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "2c7876282009c710be7671a92fe8ae33c992b1d99d5bc974c1293f2282854a36",
+  "spec_sha256": "44e46bf20983dd5aed0229b3a0177a9b9eade5910baf869046effd9bdef62e4e",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -849,7 +849,8 @@
         "ai.obney.ontology.property-test/generated-mutation-sequences-match-independent-model-and-replay",
         "ai.obney.ontology.indexes-test/indexes-follow-manual-and-contribution-updates-and-replay",
         "ai.obney.ontology.indexes-test/hierarchy-and-connections-survive-removing-one-of-parallel-edges",
-        "ai.obney.ontology.indexes-test/connected-indexes-preserve-cross-ontology-cycle-validation"
+        "ai.obney.ontology.indexes-test/connected-indexes-preserve-cross-ontology-cycle-validation",
+        "ai.obney.ontology.narrower-link-validation-test/a-narrower-link-is-refused-wherever-its-broader-link-would-be"
       ],
       "review": "Manual and imported hierarchy changes share validation; generated model checks inverse parent/child sets and rejects reachable cycles at each step. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract."
     },
