@@ -245,6 +245,11 @@
            (errors/require! (pos-int? (:limit filters)) "Limit must be a positive integer"))
          (when (some? (:class filters))
            (errors/require! (nonblank? (:class filters)) "Class must be a nonblank string"))
+         (when (contains? filters :classes)
+           (errors/require! (let [c (:classes filters)]
+                              (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c)))
+                            ":classes must be a nonempty collection of nonblank class names")
+           (errors/require! (nil? (:class filters)) "Supply :class or :classes, not both"))
          (when (some? (:broader-uri filters))
            (errors/require! (nonblank? (:broader-uri filters)) "Broader URI must be a nonblank string"))
          (f))))
@@ -385,6 +390,25 @@
      #(do (when (some? revision)
             (errors/require! (pos-int? revision) "Revision must be a positive integer"))
           (operations/export-turtle ctx ontology-id revision)))))
+;; =============================================================================
+;; Search options
+;; =============================================================================
+(def ^:private graph-option-checks
+  (let [weight? #(and (number? %) (Double/isFinite (double %)) (not (neg? %)))]
+    {:properties [#(and (coll? %) (not (map? %)) (every? nonblank? %)) "a collection of nonblank strings"]
+     :direction [#{:outgoing :incoming :both} ":outgoing, :incoming or :both"]
+     :weights [#(and (map? %) (every? nonblank? (keys %)) (every? weight? (vals %)))
+               "a map of nonblank property to finite nonnegative number"]
+     :decay [weight? "a finite nonnegative number"]
+     :max-depth [nat-int? "a nonnegative integer"]
+     :min-activation [weight? "a finite nonnegative number"]}))
+
+(defn- graph-options! [options]
+  (errors/require! (map? options) "Search :graph-options must be a map")
+  (errors/reject-unsupported! options (set (keys graph-option-checks)) "search :graph-options")
+  (doseq [[k v] options :let [[ok? expected] (graph-option-checks k)]]
+    (errors/require! (and (some? v) (ok? v)) (str "Search :graph-options " k " must be " expected))))
+
 (def ^:private search-signals #{:graph :lexical :embedding :late-interaction})
 (def ^:private search-fields (delay (schema-keys ::api/search-request)))
 (defn search [ctx ontology-id request]
@@ -399,6 +423,12 @@
              (errors/require! (empty? unknown)
                               (str "Weights name signals; unknown: " (str/join ", " (map pr-str (sort-by pr-str unknown)))
                                    ". Signals: " (str/join ", " (map pr-str (sort search-signals)))))))
+         (when (contains? request :classes)
+           (errors/require! (let [c (:classes request)]
+                              (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c)))
+                            "Search :classes must be a nonempty collection of nonblank class names"))
+         (when (contains? request :graph-options)
+           (graph-options! (:graph-options request)))
          (when (contains? request :on-signal-failure)
            (errors/require! (#{:fail :partial} (:on-signal-failure request))
                             "On-signal-failure must be :fail or :partial"))

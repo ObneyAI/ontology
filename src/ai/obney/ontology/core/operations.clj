@@ -201,7 +201,7 @@
 
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class uris order limit]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes uris order limit]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
                    ontology-id #{(state/normalize-id ontology-id)})]
      (let [s (if uris
@@ -209,9 +209,11 @@
                (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
        (doseq [id ids] (commands/require-ontology! s id))
        (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri :order order})
-         class (filterv #(contains? (constraints/closure (constraints/classes-of s (:ontology-id %))
-                                                          (constraints/concept-class %))
-                                    (constraints/class-name class)))
+         (or class (seq classes))
+         (filterv (let [wanted (into #{} (map constraints/class-name) (cond-> (vec classes) class (conj class)))]
+                    #(boolean (some (constraints/closure (constraints/classes-of s (:ontology-id %))
+                                                         (constraints/concept-class %))
+                                    wanted))))
          limit (into [] (take limit)))))))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
@@ -714,7 +716,7 @@
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights
+  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes graph-options
                            signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
@@ -742,7 +744,7 @@
   (let [selected (if signals
                    (filter signals [:lexical :graph :embedding :late-interaction])
                    (remove #(signal-unservable % request index-id li-index-id) [:lexical :graph :embedding :late-interaction]))
-        cs (get-concepts ctx {:ontology-id ontology-id})
+        cs (get-concepts ctx (cond-> {:ontology-id ontology-id} classes (assoc :classes classes)))
         by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
         q (set (tokenize query-text))
@@ -756,13 +758,16 @@
                                    (when (pos? n) {:uri (:uri c) :score n}))) cs))
                        (sort-by (juxt (comp - :score) :uri)))
                  :graph
-                 #(->> (spread ctx ontology-id {:seeds (distinct (filter by-uri seed-uris)) :direction :both
-                                                :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil})
+                 #(->> (spread ctx ontology-id (merge {:direction :both :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil}
+                                                      graph-options
+                                                      {:seeds (distinct seed-uris)}))
                        (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
                  :embedding
-                 #(index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
+                 #(cond->> (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
+                    classes (filter (comp by-uri :uri)))
                  :late-interaction
-                 #(index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)}
+                 #(cond->> (index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)
+                    classes (filter (comp by-uri :uri)))}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))}

@@ -680,6 +680,11 @@
                    subclasses, each concept's class and the subclasses taken from the
                    declarations of its own ontology (see declare-class!). A class nobody
                    declared has its own instances only.
+    :classes       Optional nonempty collection of nonblank class names: the instances
+                   of any of them or of their subclasses, as :class takes each, so the
+                   union of the single :class reads. An empty, non-collection or blank
+                   value returns incorrect, naming :classes, and so does supplying
+                   :class and :classes together.
     :uris          Optional collection of nonblank URI strings, read from the graph named
                    by :ontology-id or from each graph of :ontology-ids (and not without
                    either). Returns exactly the named concepts that exist, each as
@@ -687,7 +692,7 @@
                    graphs gives two records, a URI with no concept is absent and an empty
                    collection selects nothing. The read checks each named graph's read
                    model once, however many URIs are named, and never makes one point read
-                   per URI. With :scope, :broader-uri or :class, only the named concepts
+                   per URI. With :scope, :broader-uri, :class or :classes, only the named concepts
                    that also pass them.
     :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest or
                    :newest. :oldest and :newest order by the position of the event that
@@ -1082,6 +1087,26 @@
     :rerank             The id of a reranker the context defines (see Reranking). Optional.
     :rerank-depth       Positive integer, default 20: how many of the top fused candidates
                         the reranker sees. Valid only with :rerank.
+    :classes            Nonempty collection of nonblank class names. Only concepts that are
+                        instances of one of them, or of a sub-class of one (as get-concepts
+                        :class means it), are candidates, for every signal, before fusion,
+                        reranking and :limit. A seed of another class still seeds the graph
+                        signal's walk; it is not itself a result. An empty or invalid value
+                        is incorrect, naming :classes. Absent, nothing is filtered.
+    :graph-options      A closed map of options for the graph signal, with the meaning the
+                        same keys have for expand: :properties (vector of properties to
+                        follow, with their refinements), :direction (:both, :outgoing or
+                        :incoming), :decay (nonnegative), :max-depth (nonnegative integer),
+                        :min-activation (nonnegative: an activation must exceed it) and
+                        :weights (map of property to nonnegative weight, over expand's
+                        defaults). It is nested so that its :weights, a map of property to
+                        weight, cannot be taken for the signal :weights above. An omitted
+                        option keeps the graph signal's default: every property, :both, decay
+                        0.5, the search's :max-depth, no minimum activation. Its :max-depth
+                        overrides the search's. With these options the signal ranks exactly
+                        as expand with the same options and no result cap does. An unknown
+                        key or an invalid value is incorrect, naming :graph-options and the
+                        key.
     :ontology-id        Accepted and ignored, as for the commands: the positional
                         ontology-id controls.
 

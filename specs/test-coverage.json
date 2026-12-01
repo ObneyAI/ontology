@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "593ba32d3f9826136a6ca717a789b2bbd15963646c9894d638f7fe7d0bc7f470",
+  "spec_sha256": "f5a691f700e425236558e9666434e2b7a535811bd9fdda6982c363963556d2a6",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -867,6 +867,11 @@
     },
     "prose.SearchValidityAndDeterminism": {
       "tests": [
+        "ai.obney.ontology.search-options-test/classes-limit-every-signal-to-those-classes-and-their-subclasses-before-the-limit-on-every-store",
+        "ai.obney.ontology.search-options-test/a-class-filter-leaves-searches-without-one-unchanged",
+        "ai.obney.ontology.search-options-test/the-graph-signal-with-options-ranks-exactly-as-expand-with-the-same-options",
+        "ai.obney.ontology.search-options-test/invalid-class-and-graph-options-are-rejected-naming-the-option",
+        "ai.obney.ontology.search-options-test/get-concepts-and-get-concept-map-take-classes-as-the-plural-of-class",
         "ai.obney.ontology.no-concept-vectors-test/a-search-reads-vectors-only-from-a-vector-index",
         "ai.obney.ontology.property-test/generated-search-agrees-with-independent-reachability",
         "ai.obney.ontology.search-test/bm25-scopes-term-statistics-and-preserves-the-overlap-default",

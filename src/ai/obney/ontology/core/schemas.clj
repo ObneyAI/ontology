@@ -327,11 +327,14 @@
      [:scope {:optional true} [:maybe ::api/scope]]
      [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
      [:class {:optional true} [:maybe ::api/nonblank-string]]
+     [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
      [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:order {:optional true} [:maybe [:enum :uri :oldest :newest]]]
      [:limit {:optional true} [:maybe pos-int?]]]
     [:fn {:error/message "supply at most one ontology selector"}
-     #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]]
+     #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]
+    [:fn {:error/message "supply class or classes, not both"}
+     #(not (and (some? (:class %)) (contains? % :classes)))]]
 
    ::api/relationship-selection
    [:map {:closed true}
@@ -532,6 +535,15 @@
     [:fn {:error/message "imports use contribution-id instead of request-id"}
      #(not (contains? % :request-id))]]
 
+   ::api/search-graph-options
+   [:map {:closed true}
+    [:properties {:optional true} [:maybe [:vector ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
+    [:decay {:optional true} ::api/nonnegative-weight]
+    [:max-depth {:optional true} nat-int?]
+    [:min-activation {:optional true} ::api/nonnegative-weight]]
+
    ::api/search-signal [:enum :graph :lexical :embedding :late-interaction]
 
    ::api/search-request
@@ -547,7 +559,9 @@
     [:late-interaction-index {:optional true} :keyword]
     [:freshness {:optional true} [:enum :latest :available]]
     [:rerank {:optional true} :keyword]
-    [:rerank-depth {:optional true} pos-int?]]})
+    [:rerank-depth {:optional true} pos-int?]
+    [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+    [:graph-options {:optional true} ::api/search-graph-options]]})
 
 (defschemas records
   {::api/index-status-result
