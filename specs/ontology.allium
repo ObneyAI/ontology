@@ -477,7 +477,10 @@ contract ScopedConceptLookup {
         -- about the same on a graph ten times larger. A read that returns n
         -- items does work proportional to n. A host that needs n named
         -- concepts of one ontology reads them in one read, each as a point
-        -- read returns it, rather than in n reads. The first read of a
+        -- read returns it, rather than in n reads. Reading a set of named
+        -- concepts reuses what earlier reads of those concepts stored: the
+        -- events it replays and the cache it writes follow the concepts not
+        -- read before, not the size of the set. The first read of a
         -- projection in a new process may replay its events once.
 
     @invariant OptionalCompanions
