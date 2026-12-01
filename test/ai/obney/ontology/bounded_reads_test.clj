@@ -1,10 +1,13 @@
 (ns ai.obney.ontology.bounded-reads-test
   "Reads and writes cost what they read, return or change, not the size of the graph. Each
-   scaling test compares the median cost of one operation on a graph ten times larger. Derived
-   from BoundedReads."
+   scaling test counts the work one operation does (store calls, events read back, events the
+   projection reducers apply, events appended, texts embedded) on a graph and on one ten times
+   larger, and requires the counts to be equal. Counts do not depend on machine load; wall time
+   is printed for information and never asserted. Derived from BoundedReads."
   (:require [clojure.set :as set]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :as test :refer [deftest is testing]]
             [ai.obney.grain.event-store-v3.interface :as es]
+            [ai.obney.grain.event-store-v3.interface.protocol :as event-protocol]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.streams :as streams]
             [ai.obney.ontology.embedder :as embedder]
@@ -15,9 +18,6 @@
 (def ^:private claims-per-target 4)
 (def ^:private small 2000)
 (def ^:private large 20000)
-(def ^:private allowed-ratio
-  "A graph ten times larger may cost at most this many times as much per operation."
-  2.0)
 
 (defn- build!
   "An ontology of targets, each with four claims linked by hasClaim: `concepts` concepts in all."
@@ -40,49 +40,94 @@
                                       :target-uri (str "urn:fixture:t" t "c" c)}))})))
     {:oid oid :target (str "urn:fixture:t" (quot targets 2))}))
 
-(defn- median-ms
-  "The median duration of `measured`, after `prepare` (untimed) before each sample."
-  ([measured] (median-ms (fn []) measured))
-  ([prepare measured]
-   (dotimes [_ 3] (prepare) (measured))
-   (let [samples (vec (for [_ (range 9)]
-                        (do (prepare)
-                            (let [start (System/nanoTime)]
-                              (measured)
-                              (/ (- (System/nanoTime) start) 1e6)))))]
-     (nth (sort samples) 4))))
+(def ^:private work-keys
+  [:store-reads :events-read :events-reduced :append-calls :events-appended :texts-embedded])
+
+(defn- tally [] (zipmap work-keys (repeatedly #(atom 0))))
+(defn- bump! [tally k n] (swap! (get tally k) + n))
+
+(defn- counting-store
+  "An event store that counts the reads made of it, the events those reads hand back, and the
+   appends made and the events they carry."
+  [store tally]
+  (reify event-protocol/EventStore
+    (start [this] this)
+    (stop [this] this)
+    (tenants [_] (es/tenants store))
+    (append [_ args]
+      (bump! tally :append-calls 1)
+      (bump! tally :events-appended (count (:events args)))
+      (es/append store args))
+    (read [_ query]
+      (bump! tally :store-reads 1)
+      (let [result (es/read store query)]
+        (reify clojure.lang.IReduceInit
+          (reduce [_ f init]
+            (reduce (fn [acc e] (bump! tally :events-read 1) (f acc e)) init result)))))))
+
+(defn- counting-embedder [tally]
+  (reify embedder/Embedder
+    (model-id [_] "counting")
+    (embed-texts [_ texts] (bump! tally :texts-embedded (count texts)) (mapv (fn [t] [(double (count t)) 1.0]) texts))))
+
+(defn- work
+  "Run `prepare` (not counted), then `measured`, and return what `measured` did: store reads,
+   events read back from the store, events the projection reducers applied, appends and events
+   appended, texts embedded; plus the wall time in ms (information only)."
+  [tally prepare measured]
+  (prepare)
+  (doseq [v (vals tally)] (reset! v 0))
+  (let [start (System/nanoTime)]
+    (measured)
+    (assoc (update-vals tally deref) :ms (/ (- (System/nanoTime) start) 1e6))))
 
 (defn- scaling
-  "Run (operation ctx graph) on a small and a large graph; return {:small ms :large ms :ratio r}."
+  "Run (operation ctx graph work) on a small and a large graph, where (work prepare measured)
+   counts one execution of `measured` after a warm-up; return {:small counts :large counts}."
   [setup operation]
   (let [cost (fn [concepts]
-               (h/with-context [base]
-                 (let [ctx (setup base)
-                       graph (build! ctx concepts)]
-                   (operation ctx graph))))
-        small-ms (cost small)
-        large-ms (cost large)]
-    {:small small-ms :large large-ms :ratio (/ large-ms (max small-ms 1e-3))}))
+               (let [tally (tally)
+                     reduced-events (:events-reduced tally)
+                     apply-event state/apply-event]
+                 (with-redefs [state/apply-event (fn [s e] (swap! reduced-events inc) (apply-event s e))]
+                   (h/with-context [base]
+                     (let [ctx (setup (assoc base :ontology/store-id (random-uuid)
+                                             :event-store (counting-store (:event-store base) tally))
+                                      tally)
+                           graph (build! ctx concepts)
+                           measure (fn measure
+                                     ([measured] (measure (fn []) measured))
+                                     ([prepare measured]
+                                      (prepare) (measured)
+                                      (work tally prepare measured)))]
+                       (operation ctx graph measure))))))]
+    {:small (cost small) :large (cost large)}))
 
-(defn- bounded? [result] (<= (:ratio result) allowed-ratio))
+(defn- same-work
+  "The counts equal on the small and the large graph, and something was counted."
+  [{:keys [small large] :as r}]
+  (println (str "  " (test/testing-contexts-str) "\n    small graph: " (pr-str small) "\n    large graph: " (pr-str large)))
+  (is (= (select-keys small work-keys) (select-keys large work-keys))
+      (str "a graph ten times larger costs the same work: " (pr-str r)))
+  (is (pos? (reduce + (vals (select-keys small work-keys)))) "the counters saw the operation"))
 
 (deftest a-write-costs-about-the-same-on-a-graph-ten-times-larger
   (testing "creating a concept"
-    (let [r (scaling identity (fn [ctx {:keys [oid]}]
-                                (median-ms #(h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:new" (random-uuid)) :label "New" :description "new"})))))]
-      (is (bounded? r) (pr-str r))))
+    (same-work (scaling (fn [ctx _] ctx)
+                        (fn [ctx {:keys [oid]} measure]
+                          (measure #(h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:new" (random-uuid)) :label "New" :description "new"})))))))
   (testing "creating a relationship"
-    (let [r (scaling identity (fn [ctx {:keys [oid target]}]
-                                (let [claims (atom [])]
-                                  (median-ms #(swap! claims conj (:uri (h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:claim" (random-uuid)) :label "Claim" :description "claim"}))))
-                                             #(h/ok! (o/create-relationship! ctx {:source-ontology-id oid :source-uri target :predicate "urn:fixture:hasClaim"
-                                                                                  :target-ontology-id oid :target-uri (peek @claims)}))))))]
-      (is (bounded? r) (pr-str r))))
+    (same-work (scaling (fn [ctx _] ctx)
+                        (fn [ctx {:keys [oid target]} measure]
+                          (let [claims (atom [])]
+                            (measure #(swap! claims conj (:uri (h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:claim" (random-uuid)) :label "Claim" :description "claim"}))))
+                                     #(h/ok! (o/create-relationship! ctx {:source-ontology-id oid :source-uri target :predicate "urn:fixture:hasClaim"
+                                                                          :target-ontology-id oid :target-uri (peek @claims)}))))))))
   (testing "updating a concept"
-    (let [r (scaling identity (fn [ctx {:keys [oid target]}]
-                                (let [id (:concept-id (o/get-concept-by-uri ctx oid target))]
-                                  (median-ms #(h/ok! (o/update-concept! ctx oid id {:changes {:attributes {:touched (str (random-uuid))}}}))))))]
-      (is (bounded? r) (pr-str r)))))
+    (same-work (scaling (fn [ctx _] ctx)
+                        (fn [ctx {:keys [oid target]} measure]
+                          (let [id (:concept-id (o/get-concept-by-uri ctx oid target))]
+                            (measure #(h/ok! (o/update-concept! ctx oid id {:changes {:attributes {:touched (str (random-uuid))}}})))))))))
 
 (deftest point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger
   (doseq [[label read] [["a concept by URI" (fn [ctx {:keys [oid target]}] #(o/get-concept-by-uri ctx oid target))]
@@ -93,25 +138,18 @@
                         ["a concept's relationships" (fn [ctx {:keys [oid target]}] #(o/get-relationships ctx oid {:concept target :property "urn:fixture:hasClaim" :direction :outgoing}))]
                         ["one-hop neighbours" (fn [ctx {:keys [oid target]}] #(o/neighbours ctx oid {:concept target :properties ["urn:fixture:hasClaim"]}))]]]
     (testing label
-      (let [r (scaling identity (fn [ctx graph] (median-ms (read ctx graph))))]
-        (is (bounded? r) (pr-str r))))))
-
-(defn- counting-embedder []
-  (reify embedder/Embedder
-    (model-id [_] "counting")
-    (embed-texts [_ texts] (mapv (fn [t] [(double (count t)) 1.0]) texts))))
+      (same-work (scaling (fn [ctx _] ctx) (fn [ctx graph measure] (measure (read ctx graph))))))))
 
 (deftest an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger
-  (let [setup (fn [base]
-                (assoc base :ontology/store-id (random-uuid)
+  (let [setup (fn [base tally]
+                (assoc base
                        :ontology/index-store (index-store/directory-index-store
                                               (.toFile (java.nio.file.Files/createTempDirectory "ontology-bounded-" (make-array java.nio.file.attribute.FileAttribute 0))))
-                       :ontology/indexes {:vectors {:kind :vector :fields [:label] :embedder (counting-embedder)}}))
-        r (scaling setup (fn [ctx {:keys [oid]}]
-                           (h/ok! (o/catch-up-index! ctx oid :vectors))
-                           (median-ms #(h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:new" (random-uuid)) :label "New" :description "new"}))
-                                      #(h/ok! (o/catch-up-index! ctx oid :vectors)))))]
-    (is (bounded? r) (pr-str r))))
+                       :ontology/indexes {:vectors {:kind :vector :fields [:label] :embedder (counting-embedder tally)}}))]
+    (same-work (scaling setup (fn [ctx {:keys [oid]} measure]
+                                (h/ok! (o/catch-up-index! ctx oid :vectors))
+                                (measure #(h/ok! (o/create-concept! ctx oid {:uri (str "urn:fixture:new" (random-uuid)) :label "New" :description "new"}))
+                                         #(h/ok! (o/catch-up-index! ctx oid :vectors))))))))
 
 (defn- changed-keys
   "Every key whose value differs between two maps: the whole-state comparison the tags must
