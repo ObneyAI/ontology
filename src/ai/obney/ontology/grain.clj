@@ -101,10 +101,11 @@
    :violations of one rejection. A batch may therefore change the schema first and fix the
    data after, or the reverse. An ordinary batch scans nothing.
    The guard conflicts only with concurrent changes that overlap what the batch read
-   or changed; predicate registration, class declarations, changes to classes, property
-   rules and ontology metadata, schema changes, imports that resolve by label or
-   similarity, and operations pinned to an :expected-revision keep a guard over the
-   whole ontology.
+   or changed. Predicate registration, schema changes, ontology metadata updates, imports
+   that resolve by label or by meaning or carry schema records or raw statements, and any
+   write pinned to an expected revision conflict with every concurrent change to their
+   ontologies. Every footprint also conflicts with a concurrent predicate registration,
+   schema change or ontology metadata update.
    Results carry no :revision: an ontology's revision counts appends, and the host's
    append has not happened yet. Read the revision of the append from the log afterwards.
    The host must append the events AND honor the guard in the same append."

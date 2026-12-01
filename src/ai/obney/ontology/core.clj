@@ -378,6 +378,11 @@
            (let [signals (:signals request)]
              (errors/require! (and (set? signals) (seq signals) (every? search-signals signals))
                               (str "Signals must be a nonempty set of " (str/join ", " (map pr-str (sort search-signals)))))))
+         (when (map? (:weights request))
+           (let [unknown (remove search-signals (keys (:weights request)))]
+             (errors/require! (empty? unknown)
+                              (str "Weights name signals; unknown: " (str/join ", " (map pr-str (sort-by pr-str unknown)))
+                                   ". Signals: " (str/join ", " (map pr-str (sort search-signals)))))))
          (when (contains? request :on-signal-failure)
            (errors/require! (#{:fail :partial} (:on-signal-failure request))
                             "On-signal-failure must be :fail or :partial"))

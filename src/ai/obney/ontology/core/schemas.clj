@@ -535,7 +535,7 @@
     [:lexical-method {:optional true} [:maybe [:enum :overlap :bm25]]]
     [:seed-uris {:optional true} [:maybe [:and coll? [:seqable ::api/nonblank-string]]]]
     [:limit {:optional true} pos-int?] [:max-depth {:optional true} nat-int?]
-    [:weights {:optional true} [:map-of :keyword ::api/nonnegative-weight]]
+    [:weights {:optional true} [:map-of ::api/search-signal ::api/nonnegative-weight]]
     [:ontology-id {:optional true} ::api/ontology-id]
     [:signals {:optional true} [:set {:min 1} ::api/search-signal]]
     [:on-signal-failure {:optional true} [:enum :fail :partial]]

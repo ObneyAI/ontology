@@ -410,7 +410,7 @@
     disjoint class or equivalent class, an unregistered restricted property, an unknown direction, an invalid
     write-once path, or a change the graph breaks: incorrect. In the last case the anomaly
     carries :violations, a vector of maps with :rule (:cycle, :disjoint, :exactly-once,
-    :domain, :range, :functional or :inverse-functional), the :uri or :class concerned,
+    :domain, :range, :functional, :inverse-functional, :cross-ontology or :hierarchy-cycle), the :uri or :class concerned,
     the :property where one applies, and a human :message."
   {:malli/schema (m/deref ::schemas/update-class!)}
   [ctx ontology-id request]
@@ -968,9 +968,9 @@
     :ontology-id, :revision
     :concepts, :relationships
     :tbox, :abox, :rdf-triples
-    :ttl-output
+    :ttl-output  The N-Triples text (not Turtle; export-turtle's :turtle-output is Turtle).
     :triple-count
-    :checksum  SHA-256 of the Turtle output.
+    :checksum  SHA-256 of the :ttl-output text.
 
     Concept records use :concept-id. Relationships include logical inverse
     and symmetric views, plus incident cross-graph links.
@@ -1031,12 +1031,6 @@
   ([ctx ontology-id] (core/export-turtle ctx ontology-id))
   ([ctx ontology-id revision] (core/export-turtle ctx ontology-id revision)))
 
-(defn export-turtle
-  "Export the current graph or a specified historical revision as Turtle."
-  {:malli/schema (m/deref ::schemas/export-turtle)}
-  ([ctx ontology-id] (core/export-turtle ctx ontology-id))
-  ([ctx ontology-id revision] (core/export-turtle ctx ontology-id revision)))
-
 (defn search
   "Return ranked concept records within ontology-id, with :score.
 
@@ -1047,8 +1041,9 @@
     :seed-uris          Collection of URIs for graph traversal. Unknown seeds are ignored.
     :limit              Positive integer; default 10.
     :max-depth          Nonnegative integer; default 2.
-    :weights            Map of :lexical/:graph/:embedding to finite nonnegative
-                        numbers. Omitted weights default to 1.0.
+    :weights            Map of signal name (:lexical, :graph, :embedding or
+                        :late-interaction) to a finite nonnegative number. Omitted
+                        weights default to 1.0. Any other key is incorrect, naming it.
     :signals            Nonempty set of :graph, :lexical, :embedding and :late-interaction:
                         the only signals the search runs.
     :on-signal-failure  :fail (the default) or :partial.
@@ -1180,7 +1175,9 @@
   applies the changes since that point, including deletions, renames and class changes,
   embeds or encodes only texts it does not already hold (one embed-texts or encode-documents
   call per catch-up), and writes
-  a new generation, visible all at once, only when something changed. It is idempotent: a
+  a new generation, visible all at once. When the changes touch only some concepts, it
+  records the entries that differ and moves the checkpoint even when no entry differs; when
+  it rebuilds the whole index, it writes only if an entry or the checkpoint differs. It is idempotent: a
   repeat applies nothing, the checkpoint never moves backwards, and concurrent catch-ups of
   one index, across threads and processes, apply each change once. :applied counts the
   graph changes absorbed. It writes no graph event and changes no revision.

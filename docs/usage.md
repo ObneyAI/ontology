@@ -163,7 +163,7 @@ Pass an earlier prepared result as the third argument to chain. The new operatio
 (grain/merge-guards (:command-result/cas second-batch) host-guard)
 ```
 
-The guard conflicts only with concurrent changes that overlap what the batch read or changed. [Operations and guards](../src/ai/obney/ontology/grain.clj)
+The guard conflicts only with concurrent changes that overlap what the batch read or changed. Predicate registration, schema changes, ontology metadata updates, imports that resolve by label or by meaning or carry schema records or raw statements, and any write pinned to an expected revision conflict with every concurrent change to their ontologies. Every footprint also conflicts with a concurrent predicate registration, schema change or ontology metadata update. [Operations and guards](../src/ai/obney/ontology/grain.clj)
 
 ## Import options and the conflict report
 

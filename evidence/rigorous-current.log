@@ -60,7 +60,7 @@ Testing ai.obney.ontology.index-processor-test
 Testing ai.obney.ontology.indexes-test
 
 Testing ai.obney.ontology.late-interaction-more-test
-{:result true, :num-tests 200, :seed 1796080100838, :time-elapsed-ms 32, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
+{:result true, :num-tests 200, :seed 1796089281316, :time-elapsed-ms 33, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
 
 Testing ai.obney.ontology.late-interaction-passage-more-test
 
@@ -78,6 +78,8 @@ Testing ai.obney.ontology.memory-seeds-test
 
 Testing ai.obney.ontology.mutation-test
 
+Testing ai.obney.ontology.narrower-link-validation-test
+
 Testing ai.obney.ontology.no-concept-vectors-test
 
 Testing ai.obney.ontology.paths-and-subgraph-test
@@ -91,16 +93,16 @@ Testing ai.obney.ontology.profile-test
 Testing ai.obney.ontology.projection-generation-test
 
 Testing ai.obney.ontology.property-test
-retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 695}
-canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 4}
-disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 362}
-literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 85}
-search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 171}
-mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1290}
-source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 313}
-resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 193}
-metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1056}
-cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1774}
+retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 578}
+canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 5}
+disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 291}
+literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 73}
+search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 150}
+mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1066}
+source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 265}
+resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 142}
+metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 849}
+cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1337}
 
 Testing ai.obney.ontology.rdf-test
 
@@ -134,6 +136,8 @@ Testing ai.obney.ontology.schema-implications-test
 
 Testing ai.obney.ontology.search-test
 
+Testing ai.obney.ontology.search-weights-test
+
 Testing ai.obney.ontology.signal-scores-test
 
 Testing ai.obney.ontology.signals-more-test
@@ -150,5 +154,5 @@ Testing ai.obney.ontology.traversal-test
 
 Testing ai.obney.ontology.uri-stable-and-predicate-change-test
 
-Ran 492 tests containing 3081 assertions.
+Ran 495 tests containing 3094 assertions.
 0 failures, 0 errors.
