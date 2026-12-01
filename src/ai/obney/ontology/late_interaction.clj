@@ -18,7 +18,9 @@
      fails as a whole.")
   (encode-query [this text]
     "{:rows [float-array ...]}, the query's token rows. May throw; a search that encodes
-     through it then fails that signal."))
+     through it then fails that signal. The encoding may also carry :truncation, a report of
+     how the model cut the query: {:query-token-count :maximum-query-tokens :truncated?
+     :discarded-token-count}. A model with no such report returns only :rows."))
 
 (defn score
   "The MaxSim of a query against one text's passages, offered alone: the arithmetic of a
@@ -29,3 +31,14 @@
   ^double [query passages]
   (let [packed-query (max-sim/pack-rows (:rows query))]
     (max-sim/entry-score packed-query (mapv max-sim/pack-passage passages))))
+
+(defn score-texts
+  "Each of texts scored against query by MaxSim, with any late-interaction model:
+   {:scores [double ...]}, aligned with texts. The query is encoded once and the texts in one
+   encode-documents call; each text scores as score does. When the query's encoding carries a
+   :truncation report, the result carries it as :truncation; otherwise the key is absent."
+  [model query texts]
+  (let [{:keys [truncation] :as encoded} (encode-query model query)
+        passages (encode-documents model (vec texts))]
+    (cond-> {:scores (mapv #(score encoded %) passages)}
+      (some? truncation) (assoc :truncation truncation))))

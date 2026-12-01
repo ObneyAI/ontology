@@ -268,6 +268,17 @@ An index holds the text of chosen concept fields and that text's vector. A vecto
 
 [Index and processor details](../src/ai/obney/ontology/interface.clj)
 
+## Score texts in memory
+
+`ai.obney.ontology.late-interaction/score-texts` scores texts against a query with any `LateInteractionModel`, with no index. It encodes the query once and the texts in one `encode-documents` call, and scores each text as `score` does. It returns `{:scores [double ...]}`, aligned with the texts. When the model's query encoding carries a `:truncation` report (`{:query-token-count :maximum-query-tokens :truncated? :discarded-token-count}`), the result carries it as `:truncation`.
+
+```clojure
+(require '[ai.obney.ontology.late-interaction :as li])
+
+(li/score-texts model "a green living thing" ["A photosynthetic organism." "Bake the loaf."])
+;; => {:scores [<MaxSim of the first text> <MaxSim of the second text>]}
+```
+
 ## Companions
 
 Two optional companions implement the model protocols. Each has its own dependency root, so a host that uses only the core never resolves DJL or OnnxRuntime. Add the ones you need in `deps.edn`.
@@ -290,7 +301,7 @@ Two optional companions implement the model protocols. Each has its own dependen
 ;;     :truncation {:query-token-count ... :maximum-query-tokens ... :truncated? ... :discarded-token-count ...}}
 ```
 
-Each companion loads its model on first use and releases it when you close it. [embed-djl](../companions/embed-djl/README.md) · [colbert](../companions/colbert/README.md)
+`colbert/score-texts` is this function over the ColBERT model, and its `:truncation` is always present. Each companion loads its model on first use and releases it when you close it. [embed-djl](../companions/embed-djl/README.md) · [colbert](../companions/colbert/README.md)
 
 ## Recipes
 
