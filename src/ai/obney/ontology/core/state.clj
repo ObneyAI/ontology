@@ -6,6 +6,7 @@
             [ai.obney.ontology.core.streams :as streams]
             [ai.obney.ontology.core.delta :as delta]
             [ai.obney.ontology.core.indexes :as indexes]
+            [clj-uuid :as uuid]
             [clojure.set :as set]))
 
 (def events
@@ -263,6 +264,31 @@
   [state oid e]
   (update-in state [:ontologies oid :classes (:class e)] #(class-declaration (merge % (:changes e)))))
 
+(defn- created-identities
+  "The [ontology-id concept-id] of each concept an event writes, read from the state after it.
+   The position of the creating event is kept per identity, so a rename or a merge keeps it and
+   a concept created again after a deletion has a new one."
+  [result event e]
+  (let [oid (:ontology-id e)]
+    (cond
+      (= :ontology/concept-created (:event/type event))
+      (when-let [id (get-in result [:concepts [oid (:uri e)] :concept-id])] [[oid id]])
+      (contains? streams/delta-events (:event/type event))
+      (into [] (keep (fn [[[o _] c]] (when (:concept-id c) [o (:concept-id c)])))
+            (get-in e [:changes :concepts :upserts])))))
+
+(defn- note-origins
+  "Record the event as the origin of each identity it writes that no concept held before it. An
+   event not yet appended has no :event/id and records none."
+  [state result event e]
+  (if-let [position (and (:indexes state) (:event/id event))]
+    (reduce (fn [result [oid id :as identity]]
+              (cond-> result
+                (empty? (get-in state [:indexes :concept-ids identity]))
+                (assoc-in [:concept-origins identity] position)))
+            result (created-identities result event e))
+    result))
+
 (defn- apply-graph-event [state event]
   (trace/span :ontology.trace/apply-event
     (let [e (merge event (:body event))
@@ -352,7 +378,7 @@
             state)
           affected (affected-ontologies e)]
       (if (contains? events (:event/type event))
-        (cond-> (note-pending (update result :event-count (fnil inc 0)) event e affected)
+        (cond-> (note-pending (update (note-origins state result event e) :event-count (fnil inc 0)) event e affected)
           (:request-id e)
           (assoc-in [:requests [(streams/request-ontology-id e) (:request-id e)]]
                     {:request-hash (:request-hash e) :result (request-result event e)}))
@@ -365,7 +391,7 @@
 
 (def graph-keys [:indexes :ontologies :concepts :edges :revisions :requests :event-count :tbox :abox :rdf-triples
                  :definitions :retired-ids :retired-relationship-ids :pending
-                 :uri-holders :identity-fates])
+                 :uri-holders :identity-fates :concept-origins])
 (def policy-events #{:ontology/ontology-created :ontology/predicate-registered :ontology/class-declared
                      :ontology/class-updated :ontology/predicate-updated :ontology/ontology-updated})
 (def contribution-events #{:ontology/contribution-imported})
@@ -482,20 +508,33 @@
 (defn- graph-state [ctx ids as-of]
   (projection/project ctx :ontology.graph/state (with-markers (queries events ids :ontology as-of) as-of)))
 (defn- selection
-  "The named concepts of the ontology's graph state, the relationships incident to them, and the
-   ontology's definition."
+  "The named concepts of the ontology's graph state, the relationships incident to them, the
+   positions that created them and the ontology's definition."
   [g oid keys]
-  (let [edge-keys (into #{} (mapcat #(get-in g [:indexes :concept-edges %])) keys)]
-    {:concepts (into {} (keep #(when-let [c (get-in g [:concepts %])] [% c])) keys)
+  (let [edge-keys (into #{} (mapcat #(get-in g [:indexes :concept-edges %])) keys)
+        concepts (into {} (keep #(when-let [c (get-in g [:concepts %])] [% c])) keys)]
+    {:concepts concepts
      :edges (select-keys (:edges g) edge-keys)
+     :concept-origins (select-keys (:concept-origins g)
+                                   (into [] (map (fn [[k c]] [(first k) (:concept-id c)])) concepts))
      :ontologies (select-keys (:ontologies g) [oid])}))
+(defn- join-selections [a b]
+  (-> a
+      (update :concepts merge (:concepts b))
+      (update :edges merge (:edges b))
+      (update :concept-origins merge (:concept-origins b))
+      (update :ontologies #(merge-with merge % (:ontologies b)))))
 (defn concepts-state
-  "The state of the named concepts of one ontology and the relationships incident to them,
-   selected from the ontology's one stable projection and carrying its policies: one check of
-   the store for changes, whatever the number of concepts named."
-  [ctx oid uris]
-  (with-policies ctx (selection (graph-state ctx #{oid} nil) oid (mapv #(vector oid %) (distinct uris)))
-    #{oid} nil))
+  "The state of the named concepts of the ontologies and the relationships incident to them,
+   each selected from its ontology's one stable projection and carrying its policies: one
+   check of the store for changes per ontology, whatever the number of concepts named."
+  [ctx oids uris]
+  (let [named (distinct uris)]
+    (reduce (fn [joined oid]
+              (join-selections
+               joined
+               (with-policies ctx (selection (graph-state ctx #{oid} nil) oid (mapv #(vector oid %) named)) #{oid} nil)))
+            {} (sort-by str oids))))
 (defn point-state
   "The state of one concept, by URI, selected from the ontology's one stable projection, so a
    process keeps a fixed number of cache entries however many concepts it reads. Policies are
@@ -602,12 +641,25 @@
 (defn concept-view [state key]
   (when-let [c (get-in state [:concepts key])]
     (concept-record-view c (get (adjacency state) key))))
+(defn- by-position
+  "Compare the positions of two events, an absent position first."
+  [a b]
+  (cond (= a b) 0 (nil? a) -1 (nil? b) 1 (uuid/< a b) -1 :else 1))
+(defn- ordering
+  "The comparator of [key concept] entries for an order: :uri (the default), or :oldest or
+   :newest by the position of the event that created each concept, ties by key."
+  [state order]
+  (let [position (fn [[[oid _] c]] (get-in state [:concept-origins [oid (:concept-id c)]]))]
+    (case order
+      (nil :uri) #(compare (key %1) (key %2))
+      :oldest (fn [a b] (let [c (by-position (position a) (position b))] (if (zero? c) (compare (key a) (key b)) c)))
+      :newest (fn [a b] (let [c (by-position (position b) (position a))] (if (zero? c) (compare (key a) (key b)) c))))))
 (defn concepts
   ([state] (concepts state {}))
-  ([state {:keys [ids scope broader-uri]}]
+  ([state {:keys [ids scope broader-uri order]}]
    (let [index (adjacency state)]
      (->> (:concepts state)
           (filter (fn [[[oid _] c]] (and (or (nil? ids) (contains? ids oid)) (or (nil? scope) (= scope (:scope c))))))
-          (sort-by key)
+          (sort (ordering state order))
           (map (fn [[key c]] (concept-record-view c (get index key))))
           (filter #(or (nil? broader-uri) (contains? (:broader %) broader-uri))) vec))))

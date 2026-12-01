@@ -669,7 +669,7 @@
   (core/get-revision ctx ontology-id))
 
 (defn get-concepts
-  "Return concept records sorted by qualified [ontology-id uri].
+  "Return concept records sorted by qualified [ontology-id uri], or by creation on request.
 
   Filters
     :ontology-id   Select one graph.
@@ -680,14 +680,24 @@
                    subclasses, each concept's class and the subclasses taken from the
                    declarations of its own ontology (see declare-class!). A class nobody
                    declared has its own instances only.
-    :uris          Optional collection of nonblank URI strings, read from the one
-                   graph named by :ontology-id (not with :ontology-ids, and not
-                   without :ontology-id). Returns exactly the named concepts that
-                   exist, each as get-concept-by-uri returns it; a URI with no
-                   concept is absent and an empty collection selects nothing. The
-                   read is one read over the named concepts, never one point read
-                   per URI. With :scope, :broader-uri or :class, only the named
-                   concepts that also pass them.
+    :uris          Optional collection of nonblank URI strings, read from the graph named
+                   by :ontology-id or from each graph of :ontology-ids (and not without
+                   either). Returns exactly the named concepts that exist, each as
+                   get-concept-by-uri returns it, in the order below; a URI held by two
+                   graphs gives two records, a URI with no concept is absent and an empty
+                   collection selects nothing. The read checks each named graph's read
+                   model once, however many URIs are named, and never makes one point read
+                   per URI. With :scope, :broader-uri or :class, only the named concepts
+                   that also pass them.
+    :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest or
+                   :newest. :oldest and :newest order by the position of the event that
+                   created each concept, oldest first or newest first; concepts one event
+                   created tie, and a tie breaks by [ontology-id uri] in either direction.
+                   A renamed or merged concept keeps its position; a concept created again
+                   after it was deleted has a new one. Any other value, or one that is
+                   not a keyword, returns incorrect.
+    :limit         Optional positive integer. Returns at most that many records, taken
+                   after every filter and the order. Any other value returns incorrect.
 
     Without filters, read the whole tenant. Use only one ontology selector.
     An empty :ontology-ids collection selects nothing.
@@ -733,9 +743,9 @@
   "Return concepts keyed by [ontology-id uri].
 
   Qualified keys preserve equal URIs across graphs. Accepts exactly the same
-  filters, validation and missing-graph behavior as get-concepts, including :uris,
-  which reads the named concepts of the one graph named by :ontology-id in one read.
-  Without filters, read the whole tenant.
+  filters, validation and missing-graph behavior as get-concepts, including :uris
+  (read from :ontology-id or :ontology-ids, one check per graph) and :order and :limit,
+  which choose the concepts the map holds. Without filters, read the whole tenant.
 
   Returns {} when nothing matches or :ontology-ids is empty.
   Invalid input, invalid context or any missing selected graph returns an anomaly."
@@ -761,9 +771,14 @@
                   policies of ontology-id. Each record keeps its own property.
     :concept      A concept URI in ontology-id. Returns only the relationships the concept
                   holds, read through the concept's own entries, never by scanning the graph.
-    :direction    With :concept only: :outgoing (the default, the concept is the subject),
+    :concepts     A collection of concept URIs in ontology-id (not with :concept). Returns the
+                  relationships a read shows for any of them, each once, as the union of the
+                  reads of :concept for each, with :direction and :property meaning what they
+                  mean for :concept. The records are in the sorted order of the result. An
+                  empty collection selects nothing.
+    :direction    With :concept or :concepts only: :outgoing (the default, the concept is the subject),
                   :incoming (the concept is the object) or :both.
-    :transitive?  Boolean, needs :property and :concept. true also returns the transitive
+    :transitive?  Boolean, needs :property and a single :concept (not :concepts). true also returns the transitive
                   closure of the property and its refinements from the concept, in the
                   selection's direction, in both directions for :both. The property must be
                   declared :transitive? (see register-predicate!). Each relationship the walk
@@ -775,7 +790,7 @@
 
   Returns a sorted vector, or [] for an existing graph with no links.
   A missing graph returns not-found. Invalid input or context, an unknown selection key, a
-  direction without a concept, a closure without a property and a concept, or a closure of a
+  direction without a concept or concepts, :concept with :concepts, a closure without a property and a concept, or a closure of a
   property that is not transitive returns incorrect."
   {:malli/schema (m/deref ::schemas/get-relationships)}
   ([ctx ontology-id] (core/get-relationships ctx ontology-id))

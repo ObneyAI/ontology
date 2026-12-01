@@ -50,11 +50,13 @@
                                              :broader-uri "urn:fixture:a"})))
           "named concepts that are not under the parent select nothing"))))
 
-(deftest uris-are-read-from-one-ontology
+(deftest uris-are-read-from-named-ontologies
   (h/with-context [ctx]
     (let [oid (fixture! ctx)]
-      (is (h/anomaly? (o/get-concepts ctx {:uris ["urn:fixture:a"]})) "without :ontology-id")
-      (is (h/anomaly? (o/get-concepts ctx {:ontology-ids [oid] :uris ["urn:fixture:a"]})) "with :ontology-ids")
+      (is (h/anomaly? (o/get-concepts ctx {:uris ["urn:fixture:a"]})) "without :ontology-id or :ontology-ids")
+      (is (= (o/get-concepts ctx {:ontology-id oid :uris ["urn:fixture:a"]})
+             (o/get-concepts ctx {:ontology-ids [oid] :uris ["urn:fixture:a"]}))
+          "with :ontology-ids, the same records as with :ontology-id")
       (is (h/anomaly? (o/get-concepts ctx {:ontology-id oid :uris ["urn:fixture:a" ""]})) "with a blank URI")
       (is (h/anomaly? (o/get-concepts ctx {:ontology-id oid :uris "urn:fixture:a"})) "not a collection")
       (is (= :cognitect.anomalies/not-found

@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "c54ca448824210ac114e2ff240de22b0f6e8464de16b387eb21dca0276d590a3",
+  "spec_sha256": "593ba32d3f9826136a6ca717a789b2bbd15963646c9894d638f7fe7d0bc7f470",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1973,6 +1973,16 @@
     "prose.BoundedReads": {
       "tests": [
         "ai.obney.ontology.point-reads-one-model-test/reading-many-concepts-keeps-a-fixed-number-of-cache-entries-on-every-store",
+        "ai.obney.ontology.read-options-test/uris-are-read-across-several-graphs",
+        "ai.obney.ontology.read-options-test/uris-still-need-a-graph-and-a-missing-graph-is-not-found",
+        "ai.obney.ontology.read-options-test/named-concepts-across-graphs-check-the-store-a-fixed-number-of-times-per-graph-on-every-store",
+        "ai.obney.ontology.read-options-test/concepts-order-by-uri-by-default-and-by-creation-on-request",
+        "ai.obney.ontology.read-options-test/creation-order-ties-break-by-graph-and-uri-in-both-directions",
+        "ai.obney.ontology.read-options-test/creation-order-spans-graphs-and-follows-the-concept-through-a-rename-and-a-recreation",
+        "ai.obney.ontology.read-options-test/a-limit-applies-after-every-filter-and-the-ordering",
+        "ai.obney.ontology.read-options-test/a-bad-ordering-or-limit-is-rejected-naming-it",
+        "ai.obney.ontology.read-options-test/concepts-read-the-relationships-of-each-of-them-once-and-in-sorted-order",
+        "ai.obney.ontology.read-options-test/concepts-and-concept-together-or-with-a-closure-are-rejected",
         "ai.obney.ontology.one-check-per-read-test/a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store",
         "ai.obney.ontology.concepts-by-uri-cache-test/a-growing-set-of-named-concepts-reuses-what-earlier-reads-stored",
         "ai.obney.ontology.bounded-reads-test/a-write-costs-about-the-same-on-a-graph-ten-times-larger",
@@ -1987,7 +1997,7 @@
         "ai.obney.ontology.concepts-by-uri-test/a-concept-map-takes-the-same-uris",
         "ai.obney.ontology.concepts-by-uri-test/no-uris-select-nothing",
         "ai.obney.ontology.concepts-by-uri-test/uris-narrow-with-the-other-filters",
-        "ai.obney.ontology.concepts-by-uri-test/uris-are-read-from-one-ontology"
+        "ai.obney.ontology.concepts-by-uri-test/uris-are-read-from-named-ontologies"
       ],
       "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds. A set of named concepts is read in one read (get-concepts / get-concept-map :uris)."
     },

@@ -327,7 +327,9 @@
      [:scope {:optional true} [:maybe ::api/scope]]
      [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
      [:class {:optional true} [:maybe ::api/nonblank-string]]
-     [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]]
+     [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
+     [:order {:optional true} [:maybe [:enum :uri :oldest :newest]]]
+     [:limit {:optional true} [:maybe pos-int?]]]
     [:fn {:error/message "supply at most one ontology selector"}
      #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]]
 
@@ -335,6 +337,7 @@
    [:map {:closed true}
     [:property {:optional true} ::api/nonblank-string]
     [:concept {:optional true} ::api/nonblank-string]
+    [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
     [:direction {:optional true} [:enum :outgoing :incoming :both]]
     [:transitive? {:optional true} :boolean]]
 
