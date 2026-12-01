@@ -153,6 +153,21 @@
             (is (= expected truncation) "the encoding reports its truncation")
             (is (= expected (colbert/query-truncation m q)) "and so does the report alone")))))))
 
+(deftest truncation-starts-one-row-past-the-limit
+  (let [q "consolidate the claims of one tree class"
+        needed (:query-token-count (colbert/query-truncation (model {}) q))
+        report (fn [rows] (colbert/query-truncation (model {:maximum-query-tokens rows}) q))
+        at (report needed)
+        over (report (inc needed))
+        under (report (dec needed))]
+    (testing "a query that fills its rows exactly is not truncated"
+      (is (false? (:truncated? at)))
+      (is (zero? (:discarded-token-count at))))
+    (testing "one row of headroom is not truncated"
+      (is (false? (:truncated? over))))
+    (testing "one row short is truncated by exactly one token"
+      (is (true? (:truncated? under)))
+      (is (= 1 (:discarded-token-count under))))))
 (deftest scores-reproduce-the-earlier-implementation
   (let [parity (fixture "jvm_reference_parity.json")
         texts (get parity "texts")

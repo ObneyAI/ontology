@@ -2062,6 +2062,7 @@
         "ai.obney.ontology.colbert-test/only-the-default-checkpoint-is-downloaded",
         "ai.obney.ontology.colbert-test/passages-reproduce-the-earlier-implementation",
         "ai.obney.ontology.colbert-test/queries-and-their-truncation-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/truncation-starts-one-row-past-the-limit",
         "ai.obney.ontology.colbert-test/scores-reproduce-the-earlier-implementation",
         "ai.obney.ontology.colbert-test/scores-reproduce-the-reference-colbert-rerank",
         "ai.obney.ontology.colbert-test/settings-the-checkpoint-cannot-carry-are-rejected-naming-the-setting",
