@@ -201,17 +201,18 @@
 
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class uris]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class uris order limit]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
                    ontology-id #{(state/normalize-id ontology-id)})]
      (let [s (if uris
-               (state/concepts-state (dissoc ctx :command) (first ids) uris)
+               (state/concepts-state (dissoc ctx :command) ids uris)
                (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
        (doseq [id ids] (commands/require-ontology! s id))
-       (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri})
+       (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri :order order})
          class (filterv #(contains? (constraints/closure (constraints/classes-of s (:ontology-id %))
                                                           (constraints/concept-class %))
-                                    (constraints/class-name class))))))))
+                                    (constraints/class-name class)))
+         limit (into [] (take limit)))))))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
         s (state/point-id-state ctx oid concept-id)]
@@ -279,7 +280,7 @@
 
 (defn get-relationships
   ([ctx oid] (get-relationships ctx oid nil))
-  ([ctx oid {:keys [property concept direction transitive?] :or {direction :outgoing} :as selection}]
+  ([ctx oid {:keys [property concept concepts direction transitive?] :or {direction :outgoing} :as selection}]
    (let [oid (state/normalize-id oid)]
      (if (empty? selection)
        (let [s (state/relationship-state ctx oid)]
@@ -288,9 +289,13 @@
        (let [s (state/read-state-for ctx #{oid})
              _ (commands/require-ontology! s oid)
              properties (when property (conj (constraints/refinements s oid property) property))
-             views (if concept
-                     (views-at (concept-views s [oid concept]) [oid concept] direction)
-                     (state/relationships s oid))
+             views (cond
+                     concept (views-at (concept-views s [oid concept]) [oid concept] direction)
+                     concepts (->> (distinct concepts)
+                                   (mapcat #(views-at (concept-views s [oid %]) [oid %] direction))
+                                   (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
+                                   vals (sort-by state/edge-key) vec)
+                     :else (state/relationships s oid))
              views (cond->> views property (filterv #(contains? properties (:predicate %))))]
          (if transitive?
            (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])

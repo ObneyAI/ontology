@@ -476,7 +476,7 @@ contract ScopedConceptLookup {
         -- or relationship, and an index catch-up after one change each cost
         -- about the same on a graph ten times larger. A read that returns n
         -- items does work proportional to n. A host that needs n named
-        -- concepts of one ontology reads them in one read, each as a point
+        -- concepts of one or several of its ontologies reads them in one read, each as a point
         -- read returns it, rather than in n reads. Reading a set of named
         -- concepts reuses what earlier reads of those concepts stored: the
         -- events it replays and the cache it writes follow the concepts not
