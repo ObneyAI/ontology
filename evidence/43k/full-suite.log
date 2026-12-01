@@ -1,0 +1,223 @@
+
+Testing ai.obney.ontology.algorithms-test
+
+Testing ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test
+
+Testing ai.obney.ontology.api-schemas-test
+
+Testing ai.obney.ontology.boundary-test
+
+Testing ai.obney.ontology.bounded-reads-more-test
+
+Testing ai.obney.ontology.bounded-reads-test
+
+Testing ai.obney.ontology.concepts-by-uri-cache-test
+
+Testing ai.obney.ontology.concepts-by-uri-test
+
+Testing ai.obney.ontology.delta-test
+
+Testing ai.obney.ontology.durable-test
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+
+Testing ai.obney.ontology.equivalence-concurrency-test
+
+Testing ai.obney.ontology.equivalence-test
+
+Testing ai.obney.ontology.errors-test
+
+Testing ai.obney.ontology.exactly-once-more-test
+
+Testing ai.obney.ontology.exactly-once-test
+
+Testing ai.obney.ontology.footprint-test
+
+Testing ai.obney.ontology.grain-test
+
+Testing ai.obney.ontology.hierarchical-change-cycle-test
+
+Testing ai.obney.ontology.identity-test
+
+Testing ai.obney.ontology.immutability-more-test
+
+Testing ai.obney.ontology.immutability-test
+
+Testing ai.obney.ontology.import-options-more-test
+
+Testing ai.obney.ontology.import-options-test
+
+Testing ai.obney.ontology.index-changes-more-test
+
+Testing ai.obney.ontology.index-changes-test
+
+Testing ai.obney.ontology.index-field-paths-more-test
+
+Testing ai.obney.ontology.index-field-paths-test
+
+Testing ai.obney.ontology.index-layer-more-test
+
+Testing ai.obney.ontology.index-layer-test
+
+Testing ai.obney.ontology.index-processor-more-test
+
+Testing ai.obney.ontology.index-processor-test
+
+Testing ai.obney.ontology.indexes-test
+
+Testing ai.obney.ontology.late-interaction-more-test
+{:result true, :num-tests 200, :seed 1796154864922, :time-elapsed-ms 36, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
+
+Testing ai.obney.ontology.late-interaction-passage-more-test
+
+Testing ai.obney.ontology.late-interaction-passage-test
+
+Testing ai.obney.ontology.late-interaction-score-test
+
+Testing ai.obney.ontology.late-interaction-test
+
+Testing ai.obney.ontology.lifecycle-test
+
+Testing ai.obney.ontology.lossless-export-test
+
+Testing ai.obney.ontology.memory-seeds-test
+
+Testing ai.obney.ontology.mutation-test
+
+Testing ai.obney.ontology.narrower-link-validation-test
+
+Testing ai.obney.ontology.no-concept-vectors-test
+
+Testing ai.obney.ontology.one-check-per-read-test
+
+Testing ai.obney.ontology.paths-and-subgraph-test
+
+Testing ai.obney.ontology.point-reads-one-model-test
+
+Testing ai.obney.ontology.prepare-test
+
+Testing ai.obney.ontology.prepare-validation-test
+
+Testing ai.obney.ontology.profile-test
+
+Testing ai.obney.ontology.projection-generation-test
+
+Testing ai.obney.ontology.property-test
+retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 665}
+canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 4}
+disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 358}
+literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 89}
+search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 173}
+mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1282}
+source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 321}
+resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 179}
+metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 970}
+cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1475}
+
+Testing ai.obney.ontology.rdf-test
+
+Testing ai.obney.ontology.recipes-test
+
+Testing ai.obney.ontology.relationship-test
+
+Testing ai.obney.ontology.reranker-more-test
+
+Testing ai.obney.ontology.reranker-test
+
+Testing ai.obney.ontology.resolution-test
+
+Testing ai.obney.ontology.revision-scope-test
+
+Testing ai.obney.ontology.rich-export-edges-test
+
+Testing ai.obney.ontology.rich-export-test
+
+Testing ai.obney.ontology.schema-constraints-more-test
+
+Testing ai.obney.ontology.schema-constraints-test
+
+Testing ai.obney.ontology.schema-evolution-more-test
+
+Testing ai.obney.ontology.schema-evolution-test
+
+Testing ai.obney.ontology.schema-implications-more-test
+
+Testing ai.obney.ontology.schema-implications-test
+
+Testing ai.obney.ontology.search-test
+
+Testing ai.obney.ontology.search-weights-test
+
+Testing ai.obney.ontology.signal-scores-test
+
+Testing ai.obney.ontology.signals-more-test
+
+Testing ai.obney.ontology.signals-test
+
+Testing ai.obney.ontology.structural-footprint-test
+
+Testing ai.obney.ontology.structural-test
+
+FAIL in (point-streams-use-grain-and-incremental-watermarks) (structural_test.clj:36)
+the concept's own stream, and the tenant's schema events, asked by type
+expected: (= #:ontology{:concept-created 1, :ontology-created 2} (frequencies (map :event/type (consumed reads))))
+  actual: (not (= #:ontology{:concept-created 1, :ontology-created 2} {:ontology/ontology-created 1, :ontology/concept-created 2, :grain/tx 3}))
+
+FAIL in (point-streams-use-grain-and-incremental-watermarks) (structural_test.clj:39)
+every read is of a tagged stream, except the schema read, which asks for schema events by type
+expected: (every? (fn [q] (or (seq (:tags q)) (and (nil? (:tags q)) (seq (:types q)) (every? state/policy-events (:types q))))) (query-maps reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__46904$fn__46910$fn__46923$fn__46924 0x4b47ecb "ai.obney.ontology.structural_test$fn__46904$fn__46910$fn__46923$fn__46924@4b47ecb"] ({:types #{:ontology/relationship-retracted :ontology/contribution-imported :ontology/predicate-updated :ontology/relationship-metadata-updated :ontology/class-declared :ontology/ontology-created :ontology/class-updated :ontology/predicate-registered :ontology/concepts-merged :ontology/concept-deleted :ontology/concept-created :ontology/ontology-updated :ontology/concept-updated :ontology/concept-renamed :ontology/relationship-created}, :tags #{[:ontology #uuid "614c4d7f-8135-47fc-bb9d-a848173acd4f"]}, :tenant-id #uuid "9447ddfd-7d17-4a02-bd8b-11c54a4d1b8e"} {:tenant-id #uuid "9447ddfd-7d17-4a02-bd8b-11c54a4d1b8e", :types #{:grain/tx}, :after #uuid "01a2332c-73c9-700f-8c42-ad67c1413958", :limit 1} {:tenant-id #uuid "9447ddfd-7d17-4a02-bd8b-11c54a4d1b8e", :types #{:grain/tx}, :after #uuid "01a2332c-73ca-7001-8bef-e72cfa145b23", :limit 1} {:tenant-id #uuid "9447ddfd-7d17-4a02-bd8b-11c54a4d1b8e", :types #{:grain/tx}, :after #uuid "01a2332c-73ca-7003-921b-c2043c9d4feb", :limit 1})))
+
+FAIL in (point-streams-use-grain-and-incremental-watermarks) (structural_test.clj:50)
+expected: (= [:ontology/concept-updated] (mapv :event/type (consumed reads)))
+  actual: (not (= [:ontology/concept-updated] [:ontology/concept-updated :grain/tx]))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:195)
+expected: (every? (fn [e] (or (contains? state/policy-events (:event/type e)) (contains? (:event/tags e) [:concept-id cid]))) (consumed reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47291$fn__47292 0x40405791 "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47291$fn__47292@40405791"] ({:request-id #uuid "72a385a7-b459-4de6-8685-c36f49be9724", :request-hash "2c8f0008006f627109ddb525d6daa49f54d218f5f0bf17b699f4185ca03d18c6", :name "Fixture", :scope :domain, :event/tags #{[:ontology #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"] [:request #uuid "117bb461-eb10-3bc6-b373-b258eddd927d"]}, :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.007654Z", :result {:ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"}, :event/type :ontology/ontology-created, :base-uri "urn:fixture:", :event/id #uuid "01a2332c-73ef-70c4-82fd-69fd867c79ec", :created-at "2026-12-01T19:54:41.007592Z"} {:description "Description urn:manual", :request-id #uuid "f3ebfedc-2e36-4d9e-b94b-da55bf18d5e9", :request-hash "59bfd91e10f9412366e8aa1c394dca34b1e0d7beb520a28c362aa80b7cb5691c", :scope :domain, :event/tags #{[:ontology #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"] [:request #uuid "1b656f3c-44c1-3e23-b85b-855323ffbf7a"] [:concept #uuid "7fa04095-3cc9-38f6-8fc2-e7c161181d09"] [:concept-id #uuid "721fa52a-79c4-4410-9536-163a505d7ca7"]}, :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.008323Z", :result {:concept-id #uuid "721fa52a-79c4-4410-9536-163a505d7ca7", :uri "urn:manual", :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"}, :label "urn:manual", :event/type :ontology/concept-created, :uri "urn:manual", :event/id #uuid "01a2332c-73f0-7049-a10d-b220abadd64f", :concept-id #uuid "721fa52a-79c4-4410-9536-163a505d7ca7", :created-at "2026-12-01T19:54:41.008244Z"} {:request-id #uuid "641ae504-9253-4d31-bc85-3017dc940353", :request-hash "59ebcceb426591b208d56e1e1d14d380f869b8494b17664ae3fe94ddd05647ca", :canonical-map {}, :source {:source-id #uuid "acdf50b6-1254-4a53-8a56-e9d39064754e", :content-hash "fixture"}, :resolution {:exact-matches 0, :semantic-matches 0}, :event/tags #{[:concept #uuid "266409dd-9e03-31ca-9569-459acd6e0fe1"] [:concept #uuid "4c7f6456-8429-3b7f-bc23-759b9ce7502a"] [:ontology #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"] [:concept-id #uuid "029916c8-0a07-40c3-9a9a-1ba7adc97716"] [:request #uuid "73795715-749a-3fea-9583-5b47a12d6401"] [:source #uuid "acdf50b6-1254-4a53-8a56-e9d39064754e"] [:source-version #uuid "4f0d999d-bc38-355e-b12e-04c66b4a93d4"] [:concept-id #uuid "c12aaefb-6cac-4abd-bff2-b12b308754df"] [:contribution #uuid "641ae504-9253-4d31-bc85-3017dc940353"]}, :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828", :recorded-at "2026-12-01T19:54:41.008727Z", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.008945Z", :result {:contribution-id #uuid "641ae504-9253-4d31-bc85-3017dc940353", :concept-count 3, :relationship-count 0, :canonical-map {}, :conflicts [], :deleted [], :redirected [], :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"}, :contribution-id #uuid "641ae504-9253-4d31-bc85-3017dc940353", :event/type :ontology/contribution-imported, :changes {:concepts {:upserts {[#uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828" "urn:noise"] {:description "Description urn:noise", :entity-type :domain, :scope :domain, :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828", :label "urn:noise", :provenance {:kind :source-extracted, :source-reference "acdf50b6-1254-4a53-8a56-e9d39064754e", :producer nil}, :source-id #uuid "acdf50b6-1254-4a53-8a56-e9d39064754e", :uri "urn:noise", :concept-id #uuid "029916c8-0a07-40c3-9a9a-1ba7adc97716", :created-at "2026-12-01T19:54:41.008727Z"}, [#uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828" "urn:imported"] {:description "Description urn:imported", :entity-type :domain, :scope :domain, :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828", :label "urn:imported", :provenance {:kind :source-extracted, :source-reference "acdf50b6-1254-4a53-8a56-e9d39064754e", :producer nil}, :source-id #uuid "acdf50b6-1254-4a53-8a56-e9d39064754e", :uri "urn:imported", :concept-id #uuid "c12aaefb-6cac-4abd-bff2-b12b308754df", :created-at "2026-12-01T19:54:41.008727Z"}}, :removals []}, :relationships {:upserts {}, :removals []}, :tbox {}, :tbox-removals [], :abox {:upserts {}, :removals []}, :rdf-triples {:additions [], :removals []}}, :input {:contribution-id #uuid "641ae504-9253-4d31-bc85-3017dc940353", :expected-revision 2, :source {:source-id #uuid "acdf50b6-1254-4a53-8a56-e9d39064754e", :content-hash "fixture"}, :concepts [{:uri "urn:imported", :label "urn:imported", :description "Description urn:imported", :scope :domain} {:uri "urn:noise", :label "urn:noise", :description "Description urn:noise", :scope :domain}], :ontology-id #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"}, :event/id #uuid "01a2332c-73f0-704b-8612-25c84f9df7cb"} {:event/id #uuid "01a2332c-73ef-70c5-a39a-a2c6ac46eab7", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.007654Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-73ef-70c4-82fd-69fd867c79ec"}} {:event/id #uuid "01a2332c-73f0-704a-aecb-461d13ae7faa", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.008323Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-73f0-7049-a10d-b220abadd64f"}} {:event/id #uuid "01a2332c-73f0-704c-8329-e0e487da6e99", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.008945Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-73f0-704b-8612-25c84f9df7cb"}})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:197)
+expected: (every? (fn [q] (or (= state/policy-events (:types q)) (= #{[:concept-id cid] [:ontology oid]} (:tags q)))) (query-maps reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299 0x5b9349bb "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299@5b9349bb"] ({:types #{:ontology/relationship-retracted :ontology/contribution-imported :ontology/predicate-updated :ontology/relationship-metadata-updated :ontology/class-declared :ontology/ontology-created :ontology/class-updated :ontology/predicate-registered :ontology/concepts-merged :ontology/concept-deleted :ontology/concept-created :ontology/ontology-updated :ontology/concept-updated :ontology/concept-renamed :ontology/relationship-created}, :tags #{[:ontology #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"]}, :tenant-id #uuid "28cc7f79-6fa9-40c8-95bf-1acabe551628"} {:tenant-id #uuid "28cc7f79-6fa9-40c8-95bf-1acabe551628", :types #{:grain/tx}, :after #uuid "01a2332c-73ef-70c4-82fd-69fd867c79ec", :limit 1} {:tenant-id #uuid "28cc7f79-6fa9-40c8-95bf-1acabe551628", :types #{:grain/tx}, :after #uuid "01a2332c-73f0-7049-a10d-b220abadd64f", :limit 1} {:tenant-id #uuid "28cc7f79-6fa9-40c8-95bf-1acabe551628", :types #{:grain/tx}, :after #uuid "01a2332c-73f0-704b-8612-25c84f9df7cb", :limit 1})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:206)
+expected: (= [:ontology/concept-updated] (mapv :event/type (consumed reads)))
+  actual: (not (= [:ontology/concept-updated] [:ontology/concept-updated :grain/tx]))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:197)
+expected: (every? (fn [q] (or (= state/policy-events (:types q)) (= #{[:concept-id cid] [:ontology oid]} (:tags q)))) (query-maps reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299 0x68f17117 "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299@68f17117"] ({:types #{:ontology/relationship-retracted :ontology/contribution-imported :ontology/predicate-updated :ontology/relationship-metadata-updated :ontology/class-declared :ontology/ontology-created :ontology/class-updated :ontology/predicate-registered :ontology/concepts-merged :ontology/concept-deleted :ontology/concept-created :ontology/ontology-updated :ontology/concept-updated :ontology/concept-renamed :ontology/relationship-created}, :tags #{[:ontology #uuid "853d9621-d20a-4cc3-b3bc-df88c45cd828"]}, :tenant-id #uuid "28cc7f79-6fa9-40c8-95bf-1acabe551628", :after #uuid "01a2332c-73f3-7020-865c-8a183df97960"})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:206)
+expected: (= [:ontology/concept-updated] (mapv :event/type (consumed reads)))
+  actual: (not (= [:ontology/concept-updated] [:ontology/concept-updated :grain/tx]))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:195)
+expected: (every? (fn [e] (or (contains? state/policy-events (:event/type e)) (contains? (:event/tags e) [:concept-id cid]))) (consumed reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47291$fn__47292 0x601c3aeb "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47291$fn__47292@601c3aeb"] ({:request-id #uuid "813ffbde-ad9f-479b-91ff-fc35ae00192b", :request-hash "2c8f0008006f627109ddb525d6daa49f54d218f5f0bf17b699f4185ca03d18c6", :name "Fixture", :scope :domain, :event/tags #{[:ontology #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"] [:request #uuid "98739a9c-2f0a-3900-93d5-c43018a1fb07"]}, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.022689Z", :result {:ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"}, :event/type :ontology/ontology-created, :base-uri "urn:fixture:", :event/id #uuid "01a2332c-73fe-7012-954b-e2abfc414647", :created-at "2026-12-01T19:54:41.022281Z"} {:description "Description urn:manual", :request-id #uuid "23ad78a9-c457-4cca-bf82-9bdb533ea4f9", :request-hash "6ecb97ab6734dc5cb32823f3e571605d130bbe7ed94788815c06b612113faaaa", :scope :domain, :event/tags #{[:concept-id #uuid "b4456ebc-4344-40c5-be0c-5a9474bfbe74"] [:request #uuid "ce92ac57-d12d-3e53-a450-993210b53b50"] [:concept #uuid "a8642de9-ceae-3fcc-b928-616e84a30727"] [:ontology #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"]}, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.025311Z", :result {:concept-id #uuid "b4456ebc-4344-40c5-be0c-5a9474bfbe74", :uri "urn:manual", :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"}, :label "urn:manual", :event/type :ontology/concept-created, :uri "urn:manual", :event/id #uuid "01a2332c-7401-7092-808d-aae41aa4bbce", :concept-id #uuid "b4456ebc-4344-40c5-be0c-5a9474bfbe74", :created-at "2026-12-01T19:54:41.025071Z"} {:request-id #uuid "96b19697-20e2-4849-a54e-f1cb2a7a0e78", :request-hash "2a0d3665612a493c8fc981e4b91a6e4b3667ba97462c593066d984d491bc523e", :canonical-map {}, :source {:source-id #uuid "b401b331-426d-4e52-9068-9527197a793b", :content-hash "fixture"}, :resolution {:exact-matches 0, :semantic-matches 0}, :event/tags #{[:concept-id #uuid "5bc9ef2c-75a6-4ed0-b07c-df4431de535d"] [:source #uuid "b401b331-426d-4e52-9068-9527197a793b"] [:concept #uuid "61e49d79-38a1-3b98-ade2-b97c4c82fdb5"] [:ontology #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"] [:concept-id #uuid "cd002f16-271c-42f5-974b-ca414e0d9473"] [:concept #uuid "d5f1640f-ab98-3136-be36-499388bb36a3"] [:request #uuid "17864b97-92e6-39b2-8d9b-a4cc5cc31e03"] [:contribution #uuid "96b19697-20e2-4849-a54e-f1cb2a7a0e78"] [:source-version #uuid "8edcc496-8631-3ac9-94af-49c1bcf70bdd"]}, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :recorded-at "2026-12-01T19:54:41.026621Z", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.027001Z", :result {:deleted [], :conflicts [], :relationship-count 0, :canonical-map {}, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :concept-count 3, :contribution-id #uuid "96b19697-20e2-4849-a54e-f1cb2a7a0e78", :redirected []}, :contribution-id #uuid "96b19697-20e2-4849-a54e-f1cb2a7a0e78", :event/type :ontology/contribution-imported, :changes {:concepts {:upserts {[#uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec" "urn:imported"] {:description "Description urn:imported", :entity-type :domain, :scope :domain, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :label "urn:imported", :provenance {:kind :source-extracted, :source-reference "b401b331-426d-4e52-9068-9527197a793b", :producer nil}, :source-id #uuid "b401b331-426d-4e52-9068-9527197a793b", :uri "urn:imported", :concept-id #uuid "5bc9ef2c-75a6-4ed0-b07c-df4431de535d", :created-at "2026-12-01T19:54:41.026621Z"}, [#uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec" "urn:noise"] {:description "Description urn:noise", :entity-type :domain, :scope :domain, :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec", :label "urn:noise", :provenance {:kind :source-extracted, :source-reference "b401b331-426d-4e52-9068-9527197a793b", :producer nil}, :source-id #uuid "b401b331-426d-4e52-9068-9527197a793b", :uri "urn:noise", :concept-id #uuid "cd002f16-271c-42f5-974b-ca414e0d9473", :created-at "2026-12-01T19:54:41.026621Z"}}, :removals []}, :relationships {:upserts {}, :removals []}, :tbox {}, :tbox-removals [], :abox {:upserts {}, :removals []}, :rdf-triples {:additions [], :removals []}}, :input {:contribution-id #uuid "96b19697-20e2-4849-a54e-f1cb2a7a0e78", :expected-revision 2, :source {:source-id #uuid "b401b331-426d-4e52-9068-9527197a793b", :content-hash "fixture"}, :concepts [{:uri "urn:imported", :label "urn:imported", :description "Description urn:imported", :scope :domain} {:uri "urn:noise", :label "urn:noise", :description "Description urn:noise", :scope :domain}], :ontology-id #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"}, :event/id #uuid "01a2332c-7403-7008-a9c6-5acb5726476f"} {:event/id #uuid "01a2332c-73fe-7013-806a-90368c42d929", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.022689Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-73fe-7012-954b-e2abfc414647"}} {:event/id #uuid "01a2332c-7401-7093-bc93-51867c69a18c", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.025311Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-7401-7092-808d-aae41aa4bbce"}} {:event/id #uuid "01a2332c-7403-7009-99b4-40db03364b6a", :event/timestamp #time/offset-date-time "2026-12-01T19:54:41.027001Z", :event/type :grain/tx, :event/tags #{}, :event-ids #{#uuid "01a2332c-7403-7008-a9c6-5acb5726476f"}})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:197)
+expected: (every? (fn [q] (or (= state/policy-events (:types q)) (= #{[:concept-id cid] [:ontology oid]} (:tags q)))) (query-maps reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299 0x55f6c6a0 "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299@55f6c6a0"] ({:types #{:ontology/relationship-retracted :ontology/contribution-imported :ontology/predicate-updated :ontology/relationship-metadata-updated :ontology/class-declared :ontology/ontology-created :ontology/class-updated :ontology/predicate-registered :ontology/concepts-merged :ontology/concept-deleted :ontology/concept-created :ontology/ontology-updated :ontology/concept-updated :ontology/concept-renamed :ontology/relationship-created}, :tags #{[:ontology #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"]}, :tenant-id #uuid "95a1babc-42dd-413f-8dc6-7e9813972a8b"} {:tenant-id #uuid "95a1babc-42dd-413f-8dc6-7e9813972a8b", :types #{:grain/tx}, :after #uuid "01a2332c-73fe-7012-954b-e2abfc414647", :limit 1} {:tenant-id #uuid "95a1babc-42dd-413f-8dc6-7e9813972a8b", :types #{:grain/tx}, :after #uuid "01a2332c-7401-7092-808d-aae41aa4bbce", :limit 1} {:tenant-id #uuid "95a1babc-42dd-413f-8dc6-7e9813972a8b", :types #{:grain/tx}, :after #uuid "01a2332c-7403-7008-a9c6-5acb5726476f", :limit 1})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:206)
+expected: (= [:ontology/concept-updated] (mapv :event/type (consumed reads)))
+  actual: (not (= [:ontology/concept-updated] [:ontology/concept-updated :grain/tx]))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:197)
+expected: (every? (fn [q] (or (= state/policy-events (:types q)) (= #{[:concept-id cid] [:ontology oid]} (:tags q)))) (query-maps reads))
+  actual: (not (every? #object[ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299 0x1431bb0a "ai.obney.ontology.structural_test$fn__47274$fn__47279$fn__47298$fn__47299@1431bb0a"] ({:types #{:ontology/relationship-retracted :ontology/contribution-imported :ontology/predicate-updated :ontology/relationship-metadata-updated :ontology/class-declared :ontology/ontology-created :ontology/class-updated :ontology/predicate-registered :ontology/concepts-merged :ontology/concept-deleted :ontology/concept-created :ontology/ontology-updated :ontology/concept-updated :ontology/concept-renamed :ontology/relationship-created}, :tags #{[:ontology #uuid "01480fc7-60f9-4fb9-ab72-0a8f835e41ec"]}, :tenant-id #uuid "95a1babc-42dd-413f-8dc6-7e9813972a8b", :after #uuid "01a2332c-7405-70ed-a083-8735e3451e22"})))
+
+FAIL in (uuid-point-streams-are-scoped-incremental-and-replayable) (structural_test.clj:206)
+expected: (= [:ontology/concept-updated] (mapv :event/type (consumed reads)))
+  actual: (not (= [:ontology/concept-updated] [:ontology/concept-updated :grain/tx]))
+
+Testing ai.obney.ontology.traversal-more-test
+
+Testing ai.obney.ontology.traversal-test
+
+Testing ai.obney.ontology.uri-stable-and-predicate-change-test
+
+Ran 503 tests containing 3127 assertions.
+13 failures, 0 errors.
