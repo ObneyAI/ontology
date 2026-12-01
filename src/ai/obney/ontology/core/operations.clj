@@ -201,10 +201,12 @@
 
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class uris]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
                    ontology-id #{(state/normalize-id ontology-id)})]
-     (let [s (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids))]
+     (let [s (if uris
+               (state/concepts-state (dissoc ctx :command) (first ids) uris)
+               (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
        (doseq [id ids] (commands/require-ontology! s id))
        (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri})
          class (filterv #(contains? (constraints/closure (constraints/classes-of s (:ontology-id %))

@@ -326,7 +326,8 @@
      [:ontology-ids {:optional true} [:and coll? [:seqable ::api/ontology-id]]]
      [:scope {:optional true} [:maybe ::api/scope]]
      [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
-     [:class {:optional true} [:maybe ::api/nonblank-string]]]
+     [:class {:optional true} [:maybe ::api/nonblank-string]]
+     [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]]
     [:fn {:error/message "supply at most one ontology selector"}
      #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]]
 
