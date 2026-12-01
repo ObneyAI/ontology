@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "8675d2c4a08d89ba2ed4a264e05484a5ff6c7398c5e6bf717f34ea17027989d4",
+  "spec_sha256": "44a773d6424126b446f4bffd348e2549d00162cd73c389dd718e052963c064d4",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -1972,6 +1972,7 @@
     },
     "prose.BoundedReads": {
       "tests": [
+        "ai.obney.ontology.concepts-by-uri-cache-test/a-growing-set-of-named-concepts-reuses-what-earlier-reads-stored",
         "ai.obney.ontology.bounded-reads-test/a-write-costs-about-the-same-on-a-graph-ten-times-larger",
         "ai.obney.ontology.bounded-reads-test/point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger",
         "ai.obney.ontology.bounded-reads-test/every-event-is-tagged-with-exactly-what-it-changed",
