@@ -482,7 +482,9 @@ contract ScopedConceptLookup {
         -- events it replays and the cache it writes follow the concepts not
         -- read before, not the size of the set. A read checks the store
         -- for changes a fixed number of times, whatever the number of
-        -- concepts it names, on every supported event store. The first read
+        -- concepts it names, on every supported event store. A point read
+        -- costs about the same however many of the ontology's concepts the
+        -- process has read before. The first read
         -- of a projection in a new process may replay its events once.
 
     @invariant OptionalCompanions
