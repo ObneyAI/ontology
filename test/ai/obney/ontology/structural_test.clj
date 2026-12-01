@@ -33,9 +33,12 @@
       (with-redefs [rmp/p (fn [& args] (swap! calls inc) (apply processor args))]
         (is (= "urn:one" (:uri (o/get-concept-by-uri ctx oid "urn:one"))))
         (is (pos? @calls))
-        (is (= #{:ontology/ontology-created :ontology/concept-created} (set (map :event/type (consumed reads)))))
-        (is (= 2 (count (consumed reads))))
-        (is (every? :tags (query-maps reads)))
+        (is (= {:ontology/concept-created 1 :ontology/ontology-created 2}
+               (frequencies (map :event/type (consumed reads))))
+            "the concept's own stream, and the tenant's schema events, asked by type")
+        (is (every? (fn [q] (or (seq (:tags q)) (and (nil? (:tags q)) (seq (:types q)) (every? state/policy-events (:types q)))))
+                    (query-maps reads))
+            "every read is of a tagged stream, except the schema read, which asks for schema events by type")
         (reset! reads [])
         (o/get-concept-by-uri ctx oid "urn:one")
         (is (empty? (consumed reads)))

@@ -1,0 +1,83 @@
+diff --git a/src/ai/obney/ontology/core/state.clj b/src/ai/obney/ontology/core/state.clj
+index 9f56b51..040c898 100644
+--- a/src/ai/obney/ontology/core/state.clj
++++ b/src/ai/obney/ontology/core/state.clj
+@@ -408,6 +408,10 @@
+   [s e] (metadata-event s e))
+ (defreadmodel :ontology.graph policies {:events policy-events :version 1}
+   [s e] (select-keys (metadata-event s e) [:ontologies]))
++(defreadmodel :ontology.graph schema {:events policy-events :version 1}
++  [s e]
++  (let [wanted (:ontology-ids (:projection/options e))]
++    (select-keys (if (contains? wanted (:ontology-id (event-data e))) (metadata-event s e) s) [:ontologies])))
+ (defreadmodel :ontology.graph history {:events history-events :version 1}
+   [s e]
+   (select-keys (apply-event s (assoc (event-data e) :changes {}))
+@@ -493,9 +497,22 @@
+   (trace/span :ontology.trace/retry-read
+     (get (projection/project ctx :ontology.graph/requests
+                              [{:types events :tags #{(streams/request-tag oid request-id)}}]) [oid request-id])))
+-(defn- with-policies [ctx s ids as-of]
++(defn- policy-state
++  "The policies of the ontologies. Asked of the schema events by type, which the stores index;
++   the ontology-wide tag cannot filter by type, so a check through it scans every event since the
++   last schema change. A past position keeps the tagged read."
++  [ctx origins as-of]
++  (if as-of
++    (projection/project ctx :ontology.graph/policies (queries policy-events origins :ontology as-of))
++    (projection/project ctx :ontology.graph/schema [{:types policy-events}]
++                        {:ontology-ids (set origins)})))
++(defn- with-policies
++  "The state with the policies of its ontologies applied. Policies the state already holds for an
++   ontology are not read again."
++  [ctx s ids as-of]
+   (let [origins (set/union (set ids) (set (map :source-ontology-id (vals (:edges s)))))
+-        policies (projection/project ctx :ontology.graph/policies (queries policy-events origins :ontology as-of))]
++        missing (remove #(get-in s [:ontologies % :predicate-policies]) origins)
++        policies (when (seq missing) (policy-state ctx missing as-of))]
+     (let [joined (update s :ontologies #(merge-with merge (:ontologies policies) %))]
+       (reduce (fn [result oid]
+                 (reduce (fn [result predicate]
+@@ -503,6 +520,8 @@
+                             (get-in s [:ontologies oid :predicate-policies predicate])))
+                         result (keys (get-in joined [:ontologies oid :predicate-policies]))))
+               joined origins))))
++(defn- graph-state [ctx ids as-of]
++  (projection/project ctx :ontology.graph/state (with-markers (queries events ids :ontology as-of) as-of)))
+ (defn- raw-point-state
+   "The projection of one concept's stream, before policies. Its cache name follows the concept
+    alone, so every read that names the concept reuses what earlier reads stored for it."
+@@ -515,14 +534,17 @@
+     (if (get-in s [:concepts [oid uri]]) (with-policies ctx s #{oid} nil) s)))
+ (defn concepts-state
+   "The state of the named concepts of one ontology and the relationships incident to them,
+-   composed from each concept's own cached projection, with the ontology's policies applied once.
+-   The work follows the concepts not read before, never the size of the set named or of the graph."
++   selected from the ontology's one stable projection and carrying its policies: one check of
++   the store for changes, whatever the number of concepts named."
+   [ctx oid uris]
+-  (let [s (reduce (fn [acc uri]
+-                    (let [p (raw-point-state ctx oid uri)]
+-                      (-> acc (update :concepts merge (:concepts p)) (update :edges merge (:edges p)))))
+-                  {:concepts {} :edges {}} (distinct uris))]
+-    (with-policies ctx s #{oid} nil)))
++  (let [g (graph-state ctx #{oid} nil)
++        keys (mapv #(vector oid %) (distinct uris))
++        edge-keys (into #{} (mapcat #(get-in g [:indexes :concept-edges %])) keys)]
++    (with-policies ctx
++      {:concepts (into {} (keep #(when-let [c (get-in g [:concepts %])] [% c])) keys)
++       :edges (select-keys (:edges g) edge-keys)
++       :ontologies (select-keys (:ontologies g) [oid])}
++      #{oid} nil)))
+ (defn schema-state
+   "The ontology's definition, classes and predicate policies, without reading its concepts or
+    relationships: the work follows the schema events, not the size of the graph."
+@@ -537,8 +559,6 @@
+   (with-policies ctx
+     (projection/project ctx :ontology.graph/relationships
+                         [{:types events :tags #{[:ontology-relationships oid]}}]) #{oid} nil))
+-(defn- graph-state [ctx ids as-of]
+-  (projection/project ctx :ontology.graph/state (with-markers (queries events ids :ontology as-of) as-of)))
+ (defn- connected-state [ctx initial]
+   (loop [ids initial]
+     (let [s (graph-state ctx ids nil)
