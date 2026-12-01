@@ -286,6 +286,8 @@ Two optional companions implement the model protocols. Each has its own dependen
 (with-open [enc (colbert/encoder)]
   (let [model (colbert/model enc)]
     (colbert/score-texts model "a green living thing" ["A photosynthetic organism." "Bake the loaf."])))
+;; => {:scores [<MaxSim of the first text> <MaxSim of the second text>]
+;;     :truncation {:query-token-count ... :maximum-query-tokens ... :truncated? ... :discarded-token-count ...}}
 ```
 
 Each companion loads its model on first use and releases it when you close it. [embed-djl](../companions/embed-djl/README.md) · [colbert](../companions/colbert/README.md)

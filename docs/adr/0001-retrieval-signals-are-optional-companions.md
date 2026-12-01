@@ -10,7 +10,7 @@ The library searches with lexical matching, graph traversal and caller-supplied 
 
 ## Decision
 
-A search uses any subset of four signals: graph, lexical, embedding and ColBERT. Two or more signals are fused by weighted reciprocal rank fusion.
+A search uses any subset of four signals: graph, lexical, embedding and late-interaction (`:late-interaction`, served by the ColBERT companion). Two or more signals are fused by weighted reciprocal rank fusion.
 
 - **Companion packages.** Embedding and ColBERT come from optional companion packages in this repository. Each has its own dependency root, so an application that uses neither carries no native machine-learning dependency.
 - **ColBERT's dual role.** ColBERT implements both the index and the reranker plug-in points.
