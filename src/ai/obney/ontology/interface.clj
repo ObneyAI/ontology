@@ -1107,6 +1107,23 @@
                         as expand with the same options and no result cap does. An unknown
                         key or an invalid value is incorrect, naming :graph-options and the
                         key.
+    :min-scores         Map of signal name (:lexical, :graph, :embedding or
+                        :late-interaction) to a finite number: a floor. A signal's
+                        candidates scoring below its floor are dropped before fusion, using
+                        the score that signal ranks by (its :signal-scores entry). A score
+                        equal to the floor stays. A signal without an entry has no floor.
+                        An unknown signal name, or a value that is not a finite number, is
+                        incorrect, naming :min-scores.
+    :windows            Map of signal name to a positive integer: a window. Only the
+                        signal's top n candidates, by its own rank, enter fusion; a candidate
+                        ranked below n gets no contribution from that signal. A signal
+                        without an entry has no window. Validation is as for :min-scores,
+                        naming :windows.
+                        Within a signal the order is: :classes, then the floor, then the
+                        window, then fusion. :graph-options :min-activation keeps its
+                        meaning: it prunes during the walk; a graph floor filters the walk's
+                        results. A candidate a floor or window drops from a signal carries no
+                        :signal-scores entry for it.
     :ontology-id        Accepted and ignored, as for the commands: the positional
                         ontology-id controls.
 

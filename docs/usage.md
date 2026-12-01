@@ -224,6 +224,15 @@ What is written:
                                :graph-options {:properties ["urn:near"] :direction :outgoing :decay 0.8}})
 ```
 
+`:min-scores` gives a signal a floor and `:windows` gives it a window, each a map of signal name (`:lexical`, `:graph`, `:embedding` or `:late-interaction`) to a number. A floor drops the signal's candidates that score below it, by the score the signal ranks by (its `:signal-scores` entry); a score equal to the floor stays. A window keeps only the signal's top n candidates by its own rank. Both act before fusion, so a dropped candidate gets no contribution from that signal. A signal without an entry has no floor or window. Within a signal the order is the class filter, then the floor, then the window, then fusion. The graph signal's `:min-activation` still prunes during the walk; a graph floor filters the walk's results. A floor must be a finite number and a window a positive integer; an unknown signal name or a bad value is rejected naming the option.
+
+```clojure
+(ontology/search ctx graph-id {:query-text "timber" :seed-uris ["urn:oak"]
+                               :signals #{:graph :late-interaction}
+                               :min-scores {:late-interaction 0.0}
+                               :windows {:graph 20 :late-interaction 20}})
+```
+
 By default a signal that fails fails the search. With `:on-signal-failure :partial` the search returns a map instead: the `:results` fused from the signals that worked, and the `:signals` status of each.
 
 ```clojure
@@ -302,13 +311,13 @@ A host index keeps your own per-concept data current as the graph changes, witho
 
 ## Score texts in memory
 
-`ai.obney.ontology.late-interaction/score-texts` scores texts against a query with any `LateInteractionModel`, with no index. It encodes the query once and the texts in one `encode-documents` call, and scores each text as `score` does. It returns `{:scores [double ...]}`, aligned with the texts. When the model's query encoding carries a `:truncation` report (`{:query-token-count :maximum-query-tokens :truncated? :discarded-token-count}`), the result carries it as `:truncation`.
+`ai.obney.ontology.late-interaction/score-texts` scores texts against a query with any `LateInteractionModel`, with no index. It encodes the query once and the texts in one `encode-documents` call, and scores each text as `score` does. It returns `{:scores [double ...] :query-rows n}`: `:scores` is aligned with the texts, and `:query-rows` is the number of rows in the query's encoding, which is the ceiling of every score when the model's vectors are normalised. When the model's query encoding carries a `:truncation` report (`{:query-token-count :maximum-query-tokens :truncated? :discarded-token-count}`), the result carries it as `:truncation`.
 
 ```clojure
 (require '[ai.obney.ontology.late-interaction :as li])
 
 (li/score-texts model "a green living thing" ["A photosynthetic organism." "Bake the loaf."])
-;; => {:scores [<MaxSim of the first text> <MaxSim of the second text>]}
+;; => {:scores [<MaxSim of the first text> <MaxSim of the second text>] :query-rows <rows in the query's encoding>}
 ```
 
 ## Companions

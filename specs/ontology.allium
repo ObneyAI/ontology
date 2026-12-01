@@ -71,6 +71,8 @@ value SearchRequest {
     freshness: Any?
     classes: List<String>?
     graph_options: Any?
+    min_scores: Any?
+    windows: Any?
 }
 
 value ResolutionMatch {
@@ -515,7 +517,8 @@ contract ScopedConceptLookup {
         -- tenant, definition and model, and stored without loss of precision.
         -- The same MaxSim is offered alone, over a query's rows and a text's
         -- passages, so an application scores texts in memory exactly as the
-        -- index does.
+        -- index does, and learns how many rows the query's encoding has: the
+        -- ceiling of every score when the model normalises its rows.
 
     @invariant ColbertCompanion
         -- An optional companion provides a ColBERT late-interaction model and a
@@ -587,8 +590,14 @@ contract ScopedConceptLookup {
         -- the same options. Without graph options no hidden candidate cap or
         -- activation cutoff removes otherwise reachable concepts. A request's
         -- classes restrict every signal's candidates to instances of those classes
-        -- and their sub-classes before fusion and the limit. Unknown or foreign
-        -- seeds are ignored.
+        -- and their sub-classes before fusion and the limit. A request may set,
+        -- per signal, a floor (candidates scoring below it leave that signal)
+        -- and a window (only that signal's top candidates enter fusion). Within
+        -- a signal the class filter applies first, then the floor, then the
+        -- window, then fusion. A candidate that leaves a signal takes no part in
+        -- its fusion and reports no score for it. A floor or window naming an
+        -- unknown signal, or with an invalid value, is rejected by name.
+        -- Unknown or foreign seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
         -- override the default weight independently for lexical, graph and embedding.
         -- A vector index's embedder is called only with supplied query text.

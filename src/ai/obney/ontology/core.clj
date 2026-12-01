@@ -423,6 +423,17 @@
              (errors/require! (empty? unknown)
                               (str "Weights name signals; unknown: " (str/join ", " (map pr-str (sort-by pr-str unknown)))
                                    ". Signals: " (str/join ", " (map pr-str (sort search-signals)))))))
+         (doseq [[option ok? expected] [[:min-scores (fn [v] (and (number? v) (Double/isFinite (double v)))) "a finite number"]
+                                        [:windows pos-int? "a positive integer"]]
+                 :when (contains? request option)]
+           (let [m (get request option)]
+             (errors/require! (map? m) (str "Search " option " must be a map of signal name to " expected))
+             (let [unknown (remove search-signals (keys m))]
+               (errors/require! (empty? unknown)
+                                (str "Search " option " names signals; unknown: " (str/join ", " (map pr-str (sort-by pr-str unknown)))
+                                     ". Signals: " (str/join ", " (map pr-str (sort search-signals))))))
+             (errors/require! (every? ok? (vals m))
+                              (str "Search " option " must map each signal to " expected))))
          (when (contains? request :classes)
            (errors/require! (let [c (:classes request)]
                               (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c)))

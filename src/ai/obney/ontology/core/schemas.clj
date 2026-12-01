@@ -561,7 +561,9 @@
     [:rerank {:optional true} :keyword]
     [:rerank-depth {:optional true} pos-int?]
     [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
-    [:graph-options {:optional true} ::api/search-graph-options]]})
+    [:graph-options {:optional true} ::api/search-graph-options]
+    [:min-scores {:optional true} [:map-of ::api/search-signal number?]]
+    [:windows {:optional true} [:map-of ::api/search-signal pos-int?]]]})
 
 (defschemas records
   {::api/index-status-result
