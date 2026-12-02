@@ -70,6 +70,9 @@ value SearchRequest {
     on_signal_failure: Any?
     freshness: Any?
     classes: List<String>?
+    exclude_classes: List<String>?
+    related: Any?
+    attributes: Any?
     graph_options: Any?
     min_scores: Any?
     windows: Any?
@@ -590,11 +593,23 @@ contract ScopedConceptLookup {
         -- the same options. Without graph options no hidden candidate cap or
         -- activation cutoff removes otherwise reachable concepts. A request's
         -- classes restrict every signal's candidates to instances of those classes
-        -- and their sub-classes before fusion and the limit. A request may set,
+        -- and their sub-classes before fusion and the limit, and its excluded
+        -- classes remove instances of those classes and their sub-classes, so a
+        -- request can name a class while leaving out one of its sub-classes. A
+        -- request may require relationships: each requirement names a property,
+        -- a direction (the candidate as subject or as object) and optionally the
+        -- concepts at the other end, and a candidate stays only when it has such
+        -- a relationship through that property or one of its sub-properties, as
+        -- reads see relationships. A request may require attribute values: each
+        -- requirement names a path into a candidate's attributes and the values
+        -- allowed there, and a candidate stays only when its value is one of
+        -- them; an absent value counts as nil. A request may set,
         -- per signal, a floor (candidates scoring below it leave that signal)
         -- and a window (only that signal's top candidates enter fusion). Within
-        -- a signal the class filter applies first, then the floor, then the
-        -- window, then fusion. A candidate that leaves a signal takes no part in
+        -- a signal the class, relationship and attribute filters apply first,
+        -- then the floor, then the window, then fusion. A filter naming an
+        -- unknown class or property, or with an invalid value, is rejected by
+        -- name. A candidate that leaves a signal takes no part in
         -- its fusion and reports no score for it. A floor or window naming an
         -- unknown signal, or with an invalid value, is rejected by name.
         -- Unknown or foreign seeds are ignored.
