@@ -1093,6 +1093,35 @@
                         reranking and :limit. A seed of another class still seeds the graph
                         signal's walk; it is not itself a result. An empty or invalid value
                         is incorrect, naming :classes. Absent, nothing is filtered.
+    :exclude-classes    Nonempty collection of nonblank class names the ontology declares.
+                        An instance of one of them, or of a sub-class of one, is not a
+                        candidate in any signal. It composes with :classes (include, then
+                        exclude), so a request can name a class and leave out one of its
+                        sub-classes. An undeclared class, or an empty or invalid value, is
+                        incorrect, naming :exclude-classes.
+    :related            Nonempty vector of relationship requirements, each a closed map
+                        {:property p :direction d :concepts [uri ...]}. :property names a
+                        property the ontology declares (or a built-in one); :direction is
+                        :outgoing (the candidate is the subject) or :incoming (the candidate
+                        is the object); :concepts, optional and nonempty, names the concepts
+                        at the other end. A candidate stays only when it has a relationship
+                        through the property or one of its sub-properties, in that direction,
+                        to one of the concepts when they are named, as get-relationships
+                        reports it (an inverse or symmetric property counts in the direction
+                        reads report). Every requirement must hold. The candidates'
+                        relationships are read in one batch per requirement, so the number of
+                        store checks does not grow with the number of candidates. An unknown
+                        property, an invalid direction, an empty collection or a malformed
+                        requirement is incorrect, naming :related.
+    :attributes         Nonempty vector of attribute requirements, each a closed map
+                        {:path [k ...] :values [v ...]}. :path is a nonempty vector of keys
+                        (keywords or nonblank strings; either form names the same key) into
+                        the concept's :attributes; :values is the nonempty collection of
+                        values allowed there, compared by =. A candidate stays only when its
+                        value at every requirement's path is one of the values; an absent
+                        value (including one under a missing step) is nil, so it matches only
+                        when nil is among the values. An invalid requirement is incorrect,
+                        naming :attributes.
     :graph-options      A closed map of options for the graph signal, with the meaning the
                         same keys have for expand: :properties (vector of properties to
                         follow, with their refinements), :direction (:both, :outgoing or
@@ -1119,9 +1148,11 @@
                         ranked below n gets no contribution from that signal. A signal
                         without an entry has no window. Validation is as for :min-scores,
                         naming :windows.
-                        Within a signal the order is: :classes, then the floor, then the
-                        window, then fusion. :graph-options :min-activation keeps its
-                        meaning: it prunes during the walk; a graph floor filters the walk's
+                        Within a signal the order is: :classes, :exclude-classes, :related
+                        and :attributes, then the floor, then the window, then fusion, so
+                        ranks are 1..k among the filtered candidates. :graph-options
+                        :min-activation keeps its meaning: it prunes during the walk; a
+                        graph floor filters the walk's
                         results. A candidate a floor or window drops from a signal carries no
                         :signal-scores entry for it.
     :ontology-id        Accepted and ignored, as for the commands: the positional

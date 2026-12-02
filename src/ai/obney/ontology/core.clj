@@ -409,6 +409,29 @@
   (doseq [[k v] options :let [[ok? expected] (graph-option-checks k)]]
     (errors/require! (and (some? v) (ok? v)) (str "Search :graph-options " k " must be " expected))))
 
+(defn- related-requirements! [requirements]
+  (errors/require! (and (vector? requirements) (seq requirements) (every? map? requirements))
+                   "Search :related must be a nonempty vector of {:property :direction} requirements")
+  (doseq [r requirements]
+    (errors/reject-unsupported! r #{:property :direction :concepts} "search :related requirement")
+    (errors/require! (nonblank? (:property r)) "Search :related requirement :property must be a nonblank property name")
+    (errors/require! (#{:outgoing :incoming} (:direction r))
+                     (str "Search :related requirement :direction must be :outgoing or :incoming, not " (pr-str (:direction r))))
+    (when (contains? r :concepts)
+      (let [c (:concepts r)]
+        (errors/require! (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c))
+                         "Search :related requirement :concepts must be a nonempty collection of nonblank concept URIs")))))
+
+(defn- attribute-requirements! [requirements]
+  (errors/require! (and (vector? requirements) (seq requirements) (every? map? requirements))
+                   "Search :attributes must be a nonempty vector of {:path :values} requirements")
+  (doseq [r requirements]
+    (errors/reject-unsupported! r #{:path :values} "search :attributes requirement")
+    (errors/require! (let [p (:path r)] (and (vector? p) (seq p) (every? #(or (keyword? %) (nonblank? %)) p)))
+                     "Search :attributes requirement :path must be a nonempty vector of keys (keywords or nonblank strings)")
+    (errors/require! (let [v (:values r)] (and (coll? v) (not (map? v)) (seq v)))
+                     "Search :attributes requirement :values must be a nonempty collection of the values allowed")))
+
 (def ^:private search-signals #{:graph :lexical :embedding :late-interaction})
 (def ^:private search-fields (delay (schema-keys ::api/search-request)))
 (defn search [ctx ontology-id request]
@@ -438,6 +461,14 @@
            (errors/require! (let [c (:classes request)]
                               (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c)))
                             "Search :classes must be a nonempty collection of nonblank class names"))
+         (when (contains? request :exclude-classes)
+           (errors/require! (let [c (:exclude-classes request)]
+                              (and (coll? c) (not (map? c)) (seq c) (every? nonblank? c)))
+                            "Search :exclude-classes must be a nonempty collection of nonblank class names"))
+         (when (contains? request :related)
+           (related-requirements! (:related request)))
+         (when (contains? request :attributes)
+           (attribute-requirements! (:attributes request)))
          (when (contains? request :graph-options)
            (graph-options! (:graph-options request)))
          (when (contains? request :on-signal-failure)

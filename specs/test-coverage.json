@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "70951d55ecf7877f3328eb3c1abf0545e2aebd58ed2a0de1f4a6dd16bdcb4e16",
+  "spec_sha256": "2dcf059a4636c8564897649a091cc365480540ade9f4e2d4121c49fa77c541d6",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -889,9 +889,16 @@
         "ai.obney.ontology.search-test/weighted-fusion-controls-ranking",
         "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before",
         "ai.obney.ontology.signals-test/the-graph-signal-follows-every-property",
-        "ai.obney.ontology.signals-test/unknown-search-options-are-rejected-by-name"
+        "ai.obney.ontology.signals-test/unknown-search-options-are-rejected-by-name",
+        "ai.obney.ontology.search-filters-test/excluded-classes-remove-instances-of-those-classes-and-their-subclasses",
+        "ai.obney.ontology.search-filters-test/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named",
+        "ai.obney.ontology.search-filters-test/a-relationship-requirement-may-name-the-concepts-at-the-other-end",
+        "ai.obney.ontology.search-filters-test/an-attribute-requirement-keeps-candidates-whose-value-at-the-path-is-allowed",
+        "ai.obney.ontology.search-filters-test/filters-apply-in-every-signal-before-the-floor-the-window-and-fusion",
+        "ai.obney.ontology.search-filters-test/every-invalid-filter-is-rejected-by-name",
+        "ai.obney.ontology.bounded-reads-test/a-filtered-search-checks-the-store-the-same-number-of-times-on-a-graph-ten-times-larger"
       ],
-      "review": "Tests exercise each ranking signal, graph depths, weights, ties, case, limits, dimensions, model identity and numerical validity. Graph candidate discovery has no hidden size/activation limit, including depth 69 with numeric underflow. URI breaks equal graph-score ties; public limits are applied after fusion. Generated hierarchy/related graphs are compared with independent breadth-first reachability; seed permutations preserve ranking and smaller limits preserve result prefixes. The lexical method defaults to overlap. BM25 uses graph-local term statistics and deterministically orders ties by URI."
+      "review": "Tests exercise each ranking signal, graph depths, weights, ties, case, limits, dimensions, model identity and numerical validity. Graph candidate discovery has no hidden size/activation limit, including depth 69 with numeric underflow. URI breaks equal graph-score ties; public limits are applied after fusion. Generated hierarchy/related graphs are compared with independent breadth-first reachability; seed permutations preserve ranking and smaller limits preserve result prefixes. The lexical method defaults to overlap. BM25 uses graph-local term statistics and deterministically orders ties by URI. A search's :exclude-classes, :related (property, direction, optional far-end concepts, through sub-properties, symmetric as reads report) and :attributes (path and allowed values, absent is nil) filter every signal's candidates before its floor, window, fusion and limit, so ranks run 1..k among the filtered candidates; the relationship filter reads the candidates' relationships in one batch per requirement, so store checks do not grow with the candidates. An undeclared excluded class or required property, an invalid direction, an empty collection or a malformed requirement is rejected by name. Evidence runs on the in-memory, SQLite and Postgres stores. Divergence: :classes naming an undeclared class still returns no candidates rather than rejecting, as search-options-test asserts."
     },
     "prose.ScopedSearchAndExport": {
       "tests": [

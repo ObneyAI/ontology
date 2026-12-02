@@ -5,6 +5,9 @@
          '[ai.obney.ontology.core.lifecycle :as lifecycle]
          '[ai.obney.ontology.rdf-test :as rdf-tests]
          '[ai.obney.ontology.search-test :as search-tests]
+         '[ai.obney.ontology.search-filters-test :as filter-tests]
+         '[ai.obney.ontology.bounded-reads-test :as bounded-tests]
+         '[ai.obney.ontology.core.operations :as operations]
          '[ai.obney.ontology.footprint-test :as footprint-tests]
          '[ai.obney.ontology.prepare-test :as prepare-tests]
          '[ai.obney.ontology.immutability-test :as immutability-tests]
@@ -34,6 +37,9 @@
       merge-guards prepare-ns/merge-guards
       prepare lifecycle/prepare
       name->iri lossless/name->iri
+      related-filter @#'operations/related-filter
+      attribute-lookup @#'operations/attribute-lookup
+      get-relationships operations/get-relationships
       mutants [{:name :discard-lifecycle-rdf-changes
                 :test #'lifecycle-tests/imported-identities-rdf-and-schema-survive-edits
                 :replace {#'lifecycle/prepare
@@ -58,6 +64,42 @@
                 :replace {#'commands/command-result (fn [& args] (dissoc (apply command-result args) :command-result/cas))}}
                {:name :footprint-covers-nothing :test #'footprint-tests/overlapping-writes-conflict
                 :replace {#'footprint/overlaps? (fn [& _] false)}}
+               {:name :exclusion-keeps-everything
+                :test #'filter-tests/excluded-classes-remove-instances-of-those-classes-and-their-subclasses
+                :replace {#'operations/without-classes (fn [_ _ concepts] concepts)}}
+               {:name :related-requirement-ignored
+                :test #'filter-tests/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named
+                :replace {#'operations/related-filter (fn [_ _ _ concepts] concepts)}}
+               {:name :related-direction-flipped
+                :test #'filter-tests/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts]
+                            (related-filter ctx oid (mapv #(update % :direction {:outgoing :incoming :incoming :outgoing}) related) concepts))}}
+               {:name :related-far-end-ignored
+                :test #'filter-tests/a-relationship-requirement-may-name-the-concepts-at-the-other-end
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts] (related-filter ctx oid (mapv #(dissoc % :concepts) related) concepts))}}
+               {:name :related-sub-properties-not-followed
+                :test #'filter-tests/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named
+                :replace {#'operations/get-relationships
+                          (fn [ctx oid selection]
+                            (filterv #(= (:property selection) (:predicate %)) (get-relationships ctx oid selection)))}}
+               {:name :attribute-requirement-ignored
+                :test #'filter-tests/an-attribute-requirement-keeps-candidates-whose-value-at-the-path-is-allowed
+                :replace {#'operations/attributes-filter (fn [_ concepts] concepts)}}
+               {:name :absent-attribute-never-matches
+                :test #'filter-tests/an-attribute-requirement-keeps-candidates-whose-value-at-the-path-is-allowed
+                :replace {#'operations/attribute-lookup
+                          (fn [attributes path] (let [v (attribute-lookup attributes path)] (if (nil? v) ::absent v)))}}
+               {:name :unknown-filter-names-accepted
+                :test #'filter-tests/every-invalid-filter-is-rejected-by-name
+                :replace {#'operations/validate-search-filters! (fn [& _] nil)}}
+               {:name :related-reads-once-per-candidate
+                :test #'bounded-tests/a-filtered-search-checks-the-store-the-same-number-of-times-on-a-graph-ten-times-larger
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts]
+                            (doseq [c (take 3000 concepts)] (get-relationships ctx oid {:property (:property (first related)) :concepts [(:uri c)] :direction :incoming}))
+                            (related-filter ctx oid related concepts))}}
                {:name :merge-keeps-one-guard :test #'prepare-tests/merged-guards-reject-exactly-when-any-input-would
                 :replace {#'prepare-ns/merge-guards (fn [& guards] (merge-guards (first guards)))}}
                {:name :write-once-never-binds :test #'immutability-tests/a-write-once-value-is-set-once-and-never-changed

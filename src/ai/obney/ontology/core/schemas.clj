@@ -544,6 +544,17 @@
     [:max-depth {:optional true} nat-int?]
     [:min-activation {:optional true} ::api/nonnegative-weight]]
 
+   ::api/search-related-requirement
+   [:map {:closed true}
+    [:property ::api/nonblank-string]
+    [:direction [:enum :outgoing :incoming]]
+    [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]]
+
+   ::api/search-attribute-requirement
+   [:map {:closed true}
+    [:path [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:values [:and coll? [:fn {:error/message "must not be empty"} seq]]]]
+
    ::api/search-signal [:enum :graph :lexical :embedding :late-interaction]
 
    ::api/search-request
@@ -561,6 +572,9 @@
     [:rerank {:optional true} :keyword]
     [:rerank-depth {:optional true} pos-int?]
     [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+    [:exclude-classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+    [:related {:optional true} [:vector {:min 1} ::api/search-related-requirement]]
+    [:attributes {:optional true} [:vector {:min 1} ::api/search-attribute-requirement]]
     [:graph-options {:optional true} ::api/search-graph-options]
     [:min-scores {:optional true} [:map-of ::api/search-signal number?]]
     [:windows {:optional true} [:map-of ::api/search-signal pos-int?]]]})

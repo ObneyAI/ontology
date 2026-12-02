@@ -17,7 +17,11 @@
                                 obneyai/grain-event-store-sqlite-v3
                                 {:git/url "https://github.com/ObneyAI/grain.git"
                                  :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
-                                 :deps/root "projects/grain-event-store-sqlite-v3"}}
+                                 :deps/root "projects/grain-event-store-sqlite-v3"}
+                                obneyai/grain-event-store-postgres-v3
+                                {:git/url "https://github.com/ObneyAI/grain.git"
+                                 :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
+                                 :deps/root "projects/grain-event-store-postgres-v3"}}
                    :main-opts ["scripts/mutation_audit.clj"]}
            :profile {:main-opts ["-m" "ai.obney.ontology.profile"]}
            :test {:extra-paths ["test" "bench"]

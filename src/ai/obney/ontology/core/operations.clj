@@ -199,9 +199,17 @@
                               (dissoc :definition)) (:concepts parsed))]
       (import-contribution! ctx ontology-id (merge (dissoc request :content) parsed {:concepts concepts})))))
 
+(defn- without-classes
+  "The concepts that are not instances of an excluded class or of a sub-class of one."
+  [s exclude-classes concepts]
+  (let [unwanted (into #{} (map constraints/class-name) exclude-classes)]
+    (filterv #(not-any? unwanted (constraints/closure (constraints/classes-of s (:ontology-id %))
+                                                      (constraints/concept-class %)))
+             concepts)))
+
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes uris order limit]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes exclude-classes uris order limit]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
                    ontology-id #{(state/normalize-id ontology-id)})]
      (let [s (if uris
@@ -214,6 +222,7 @@
                     #(boolean (some (constraints/closure (constraints/classes-of s (:ontology-id %))
                                                          (constraints/concept-class %))
                                     wanted))))
+         (seq exclude-classes) (without-classes s exclude-classes)
          limit (into [] (take limit)))))))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
@@ -713,10 +722,68 @@
                            (remove (comp (some-fn seen excluded) :uri))
                            candidates)}))))
 
+(defn- attribute-lookup
+  "The value at path in attributes, or nil when any step is absent. A step names a key as a
+   keyword or a string, whichever form the attributes carry."
+  [attributes path]
+  (reduce (fn [m k]
+            (if (map? m)
+              (let [alt (if (keyword? k) (name k) (keyword k))]
+                (cond (contains? m k) (get m k) (contains? m alt) (get m alt) :else (reduced nil)))
+              (reduced nil)))
+          attributes path))
+
+(defn- validate-search-filters!
+  "Reject by name an excluded class or a required property the ontology does not declare."
+  [ctx ontology-id {:keys [exclude-classes related]}]
+  (when (or (seq exclude-classes) (seq related))
+    (let [oid (state/normalize-id ontology-id)
+          s (state/schema-state ctx oid)]
+      (commands/require-ontology! s oid)
+      (let [declared (set (map constraints/class-name (keys (get-in s [:ontologies oid :classes]))))
+            unknown (remove (comp declared constraints/class-name) exclude-classes)]
+        (errors/require! (empty? unknown)
+                         (str "Search :exclude-classes names classes the ontology does not declare: "
+                              (str/join ", " (map pr-str (sort-by pr-str unknown))))))
+      (let [policies (get-in s [:ontologies oid :predicate-policies])
+            unknown (remove #(contains? policies %) (distinct (map :property related)))]
+        (errors/require! (empty? unknown)
+                         (str "Search :related names properties the ontology does not declare: "
+                              (str/join ", " (map pr-str (sort unknown)))))))))
+
+(defn- related-filter
+  "The concepts that satisfy every relationship requirement. Each requirement is one batched read
+   of the relationships of all the candidates, so the reads do not grow with their number."
+  [ctx ontology-id related concepts]
+  (let [oid (state/normalize-id ontology-id)]
+    (reduce
+      (fn [remaining {:keys [property direction concepts] :as _requirement}]
+        (if (empty? remaining)
+          remaining
+          (let [others (some-> concepts set)
+                views (get-relationships ctx oid {:property property :direction direction
+                                                  :concepts (mapv :uri remaining)})
+                [mine theirs] (if (= direction :outgoing)
+                                [[:source-ontology-id :source-uri] [:target-ontology-id :target-uri]]
+                                [[:target-ontology-id :target-uri] [:source-ontology-id :source-uri]])
+                satisfied (into #{} (keep (fn [v]
+                                            (when (and (= oid (get v (first mine)))
+                                                       (or (nil? others) (contains? others (get v (second theirs)))))
+                                              (get v (second mine)))))
+                                views)]
+            (filterv (comp satisfied :uri) remaining))))
+      concepts related)))
+
+(defn- attributes-filter [attributes concepts]
+  (filterv (fn [c] (every? (fn [{:keys [path values]}]
+                             (contains? (set values) (attribute-lookup (:attributes c) path)))
+                           attributes))
+           concepts))
+
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes graph-options
+  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes exclude-classes related attributes graph-options
                            min-scores windows signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
@@ -744,7 +811,13 @@
   (let [selected (if signals
                    (filter signals [:lexical :graph :embedding :late-interaction])
                    (remove #(signal-unservable % request index-id li-index-id) [:lexical :graph :embedding :late-interaction]))
-        cs (get-concepts ctx (cond-> {:ontology-id ontology-id} classes (assoc :classes classes)))
+        _ (validate-search-filters! ctx ontology-id request)
+        cs (cond->> (get-concepts ctx (cond-> {:ontology-id ontology-id}
+                                        classes (assoc :classes classes)
+                                        exclude-classes (assoc :exclude-classes exclude-classes)))
+             (seq related) (related-filter ctx ontology-id related)
+             (seq attributes) (attributes-filter attributes))
+        filtered? (boolean (or classes exclude-classes related attributes))
         by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
         q (set (tokenize query-text))
@@ -764,10 +837,10 @@
                        (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
                  :embedding
                  #(cond->> (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
-                    classes (filter (comp by-uri :uri)))
+                    filtered? (filter (comp by-uri :uri)))
                  :late-interaction
                  #(cond->> (index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)
-                    classes (filter (comp by-uri :uri)))}
+                    filtered? (filter (comp by-uri :uri)))}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (cond->> (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))

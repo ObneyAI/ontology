@@ -607,9 +607,11 @@ contract ScopedConceptLookup {
         -- per signal, a floor (candidates scoring below it leave that signal)
         -- and a window (only that signal's top candidates enter fusion). Within
         -- a signal the class, relationship and attribute filters apply first,
-        -- then the floor, then the window, then fusion. A filter naming an
-        -- unknown class or property, or with an invalid value, is rejected by
-        -- name. A candidate that leaves a signal takes no part in
+        -- then the floor, then the window, then fusion. An included class the
+        -- ontology does not declare has no instances, so it matches nothing; an
+        -- excluded class or a required property the ontology does not declare,
+        -- or a filter with an invalid value, is rejected by name, since it would
+        -- otherwise silently filter nothing. A candidate that leaves a signal takes no part in
         -- its fusion and reports no score for it. A floor or window naming an
         -- unknown signal, or with an invalid value, is rejected by name.
         -- Unknown or foreign seeds are ignored.

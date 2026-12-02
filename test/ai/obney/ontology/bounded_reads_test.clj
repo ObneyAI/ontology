@@ -216,3 +216,24 @@
                   data (state/event-data event)]
               (is (= (expected-tags before after data) (set (:event/tags event))) (pr-str (:event/type event)))
               (recur after more (inc checked)))))))))
+
+(deftest a-filtered-search-checks-the-store-the-same-number-of-times-on-a-graph-ten-times-larger
+  (let [search (fn [request] (fn [ctx {:keys [oid]} measure]
+                               (measure #(is (seq (o/search ctx oid (merge {:query-text "claim" :signals #{:lexical} :limit 10} request)))
+                                             "the search found candidates"))))
+        reads (fn [{:keys [small large]}] [(:store-reads small) (:store-reads large)])
+        filtered {:related [{:property "urn:fixture:hasClaim" :direction :incoming}]
+                  :attributes [{:path [:support] :values [1 2]}]}
+        cost (fn [request] (reads (scaling (fn [ctx _] ctx) (search request))))]
+    (testing "a relationship requirement and an attribute requirement"
+      (let [[small large] (cost filtered)]
+        (println (str "  " (test/testing-contexts-str) " store reads: small " small ", large " large))
+        (is (pos? small))
+        (is (= small large) "the store is checked as often on a graph ten times larger")))
+    (testing "several relationship requirements, one naming the concepts at the other end"
+      (let [[small large] (cost {:related [{:property "urn:fixture:hasClaim" :direction :incoming}
+                                           {:property "urn:fixture:hasClaim" :direction :incoming :concepts ["urn:fixture:t0" "urn:fixture:t1"]}]})]
+        (is (= small large))))
+    (testing "the checks do not grow with the number of candidates the requirements consider"
+      (let [[plain-small plain-large] (cost {})]
+        (is (= plain-small plain-large))))))
