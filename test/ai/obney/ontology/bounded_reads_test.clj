@@ -234,6 +234,11 @@
       (let [[small large] (cost {:related [{:property "urn:fixture:hasClaim" :direction :incoming}
                                            {:property "urn:fixture:hasClaim" :direction :incoming :concepts ["urn:fixture:t0" "urn:fixture:t1"]}]})]
         (is (= small large))))
+    (testing "several properties in one requirement cost the checks of one"
+      (let [[small large] (cost {:related [{:properties ["urn:fixture:hasClaim" "skos:related" "skos:broader" "skos:narrower"] :direction :incoming}]})
+            [one-small _] (cost {:related [{:property "urn:fixture:hasClaim" :direction :incoming}]})]
+        (is (= small large))
+        (is (= small one-small) "as many store checks as one property")))
     (testing "the checks do not grow with the number of candidates the requirements consider"
       (let [[plain-small plain-large] (cost {})]
         (is (= plain-small plain-large))))))

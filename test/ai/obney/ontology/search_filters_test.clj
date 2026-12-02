@@ -274,3 +274,43 @@
         (is (rejects {:attributes [{:path [:grade] :values []}]} "attributes" "values") "empty values")
         (is (rejects {:attributes [{:path [:grade] :values [1] :extra 1}]} "attributes" "extra") "an unknown key")
         (is (nil? (category (refused {:attributes [{:path [:grade] :values [nil]}]}))))))))
+
+(deftest a-relationship-requirement-may-name-several-properties-any-of-which-counts
+  (on-every-store [ctx]
+    (let [graph (workshop ctx)
+          search (fn [related] (uris (o/search ctx graph {:query-text "timber" :signals #{:embedding} :limit 10 :related related})))
+          any-of (fn [properties & {:as more}] [(merge {:properties properties :direction :outgoing} more)])]
+      (testing "a candidate with a relationship through any named property stays"
+        (is (= ["urn:saw" "urn:chisel"] (search (any-of ["urn:fixture:cuts" "urn:fixture:pairsWith"]))))
+        (is (= ["urn:drill" "urn:saw" "urn:chisel"] (search (any-of ["urn:fixture:pairsWith" "urn:fixture:works"])))
+            "the second property, and its sub-property, count too")
+        (is (= ["urn:drill" "urn:saw" "urn:chisel"] (search (any-of ["urn:fixture:works" "urn:fixture:cuts"]))) "in any order"))
+      (testing "one property in a collection is that property"
+        (is (= (search [{:property "urn:fixture:cuts" :direction :outgoing}])
+               (search (any-of ["urn:fixture:cuts"])))))
+      (testing "the direction and the far end apply to every property named"
+        (is (= ["urn:oak" "urn:pine"] (search (any-of ["urn:fixture:cuts" "urn:fixture:works"] :direction :incoming))))
+        (is (= ["urn:drill" "urn:saw"]
+               (search (any-of ["urn:fixture:cuts" "urn:fixture:works"] :concepts ["urn:oak"])))))
+      (testing "every requirement must still hold"
+        (is (= ["urn:saw" "urn:chisel"]
+               (search (into (any-of ["urn:fixture:cuts" "urn:fixture:works"])
+                             (any-of ["urn:fixture:pairsWith"])))))))))
+
+(deftest a-requirement-names-its-properties-in-one-way-and-every-name-must-be-declared
+  (on-every-store [ctx]
+    (let [graph (workshop ctx)
+          refused (fn [requirement] (o/search ctx graph {:query-text "timber" :signals #{:lexical} :related [requirement]}))
+          rejects (fn [requirement & fragments]
+                    (let [result (refused requirement)]
+                      (and (= :cognitect.anomalies/incorrect (category result))
+                           (every? #(str/includes? (pr-str result) %) fragments))))]
+      (is (rejects {:properties ["urn:fixture:cuts" "urn:fixture:unknown"] :direction :outgoing} "related" "urn:fixture:unknown")
+          "one unknown name among known ones")
+      (is (rejects {:properties [] :direction :outgoing} "related" "properties") "empty")
+      (is (rejects {:properties "urn:fixture:cuts" :direction :outgoing} "related" "properties") "not a collection")
+      (is (rejects {:properties [""] :direction :outgoing} "related" "properties") "blank name")
+      (is (rejects {:property "urn:fixture:cuts" :properties ["urn:fixture:works"] :direction :outgoing} "related" "property" "properties")
+          "both forms at once")
+      (is (rejects {:direction :outgoing} "related" "property") "neither form")
+      (is (nil? (category (refused {:properties ["urn:fixture:cuts" "skos:related"] :direction :outgoing}))) "declared and built-in names"))))

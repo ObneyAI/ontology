@@ -81,9 +81,28 @@
                           (fn [ctx oid related concepts] (related-filter ctx oid (mapv #(dissoc % :concepts) related) concepts))}}
                {:name :related-sub-properties-not-followed
                 :test #'filter-tests/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named
-                :replace {#'operations/get-relationships
-                          (fn [ctx oid selection]
-                            (filterv #(= (:property selection) (:predicate %)) (get-relationships ctx oid selection)))}}
+                :replace {#'constraints/refinements (fn [_ _ _] #{})}}
+               {:name :related-any-of-becomes-first-only
+                :test #'filter-tests/a-relationship-requirement-may-name-several-properties-any-of-which-counts
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts]
+                            (related-filter ctx oid (mapv #(cond-> % (:properties %) (update :properties (comp vector first))) related) concepts))}}
+               {:name :related-any-of-becomes-all-of
+                :test #'filter-tests/a-relationship-requirement-may-name-several-properties-any-of-which-counts
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts]
+                            (related-filter ctx oid (into [] (mapcat (fn [r] (if (:properties r)
+                                                                              (map #(-> r (dissoc :properties) (assoc :property %)) (:properties r))
+                                                                              [r])))
+                                                          related)
+                                            concepts))}}
+               {:name :related-reads-once-per-property
+                :test #'bounded-tests/a-filtered-search-checks-the-store-the-same-number-of-times-on-a-graph-ten-times-larger
+                :replace {#'operations/related-filter
+                          (fn [ctx oid related concepts]
+                            (doseq [r related p (or (:properties r) [(:property r)])]
+                              (get-relationships ctx oid {:property p :concepts ["urn:fixture:t0"] :direction (:direction r)}))
+                            (related-filter ctx oid related concepts))}}
                {:name :attribute-requirement-ignored
                 :test #'filter-tests/an-attribute-requirement-keeps-candidates-whose-value-at-the-path-is-allowed
                 :replace {#'operations/attributes-filter (fn [_ concepts] concepts)}}

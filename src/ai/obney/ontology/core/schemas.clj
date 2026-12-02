@@ -545,10 +545,14 @@
     [:min-activation {:optional true} ::api/nonnegative-weight]]
 
    ::api/search-related-requirement
-   [:map {:closed true}
-    [:property ::api/nonblank-string]
-    [:direction [:enum :outgoing :incoming]]
-    [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]]
+   [:and
+    [:map {:closed true}
+     [:property {:optional true} ::api/nonblank-string]
+     [:properties {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+     [:direction [:enum :outgoing :incoming]]
+     [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]]
+    [:fn {:error/message "names its properties with exactly one of :property and :properties"}
+     (fn [r] (not= (contains? r :property) (contains? r :properties)))]]
 
    ::api/search-attribute-requirement
    [:map {:closed true}

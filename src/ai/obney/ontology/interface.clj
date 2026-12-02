@@ -1101,16 +1101,19 @@
                         incorrect, naming :exclude-classes.
     :related            Nonempty vector of relationship requirements, each a closed map
                         {:property p :direction d :concepts [uri ...]}. :property names a
-                        property the ontology declares (or a built-in one); :direction is
+                        property the ontology declares (or a built-in one); instead of it,
+                        :properties names a nonempty collection of them, any of which counts
+                        (exactly one of the two is given); :direction is
                         :outgoing (the candidate is the subject) or :incoming (the candidate
                         is the object); :concepts, optional and nonempty, names the concepts
                         at the other end. A candidate stays only when it has a relationship
-                        through the property or one of its sub-properties, in that direction,
+                        through a named property or one of its sub-properties, in that direction,
                         to one of the concepts when they are named, as get-relationships
                         reports it (an inverse or symmetric property counts in the direction
                         reads report). Every requirement must hold. The candidates'
-                        relationships are read in one batch per requirement, so the number of
-                        store checks does not grow with the number of candidates. An unknown
+                        relationships are read in one batch, however many properties a requirement
+                        names, so the number of store checks does not grow with the number of
+                        candidates or properties. An unknown
                         property, an invalid direction, an empty collection or a malformed
                         requirement is incorrect, naming :related.
     :attributes         Nonempty vector of attribute requirements, each a closed map

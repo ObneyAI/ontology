@@ -733,6 +733,11 @@
               (reduced nil)))
           attributes path))
 
+(defn- requirement-properties
+  "The properties a requirement names, as one collection."
+  [{:keys [property properties]}]
+  (if property [property] (vec properties)))
+
 (defn- validate-search-filters!
   "Reject by name an excluded class or a required property the ontology does not declare."
   [ctx ontology-id {:keys [exclude-classes related]}]
@@ -746,32 +751,34 @@
                          (str "Search :exclude-classes names classes the ontology does not declare: "
                               (str/join ", " (map pr-str (sort-by pr-str unknown))))))
       (let [policies (get-in s [:ontologies oid :predicate-policies])
-            unknown (remove #(contains? policies %) (distinct (map :property related)))]
+            unknown (remove #(contains? policies %) (distinct (mapcat requirement-properties related)))]
         (errors/require! (empty? unknown)
                          (str "Search :related names properties the ontology does not declare: "
                               (str/join ", " (map pr-str (sort unknown)))))))))
 
 (defn- related-filter
-  "The concepts that satisfy every relationship requirement. Each requirement is one batched read
-   of the relationships of all the candidates, so the reads do not grow with their number."
+  "The concepts that satisfy every relationship requirement. The graph is read once for all the
+   requirements and all the candidates, however many properties a requirement names, so the reads
+   do not grow with their number. A requirement is met through a named property or one of its
+   sub-properties, in the views a read reports."
   [ctx ontology-id related concepts]
-  (let [oid (state/normalize-id ontology-id)]
+  (let [oid (state/normalize-id ontology-id)
+        s (state/read-state-for ctx #{oid})]
+    (commands/require-ontology! s oid)
     (reduce
-      (fn [remaining {:keys [property direction concepts] :as _requirement}]
-        (if (empty? remaining)
-          remaining
-          (let [others (some-> concepts set)
-                views (get-relationships ctx oid {:property property :direction direction
-                                                  :concepts (mapv :uri remaining)})
-                [mine theirs] (if (= direction :outgoing)
-                                [[:source-ontology-id :source-uri] [:target-ontology-id :target-uri]]
-                                [[:target-ontology-id :target-uri] [:source-ontology-id :source-uri]])
-                satisfied (into #{} (keep (fn [v]
-                                            (when (and (= oid (get v (first mine)))
-                                                       (or (nil? others) (contains? others (get v (second theirs)))))
-                                              (get v (second mine)))))
-                                views)]
-            (filterv (comp satisfied :uri) remaining))))
+      (fn [remaining {:keys [direction concepts] :as requirement}]
+        (let [others (some-> concepts set)
+              properties (into #{} (mapcat #(conj (constraints/refinements s oid %) %)) (requirement-properties requirement))
+              [mine theirs] (if (= direction :outgoing)
+                              [[:source-ontology-id :source-uri] [:target-ontology-id :target-uri]]
+                              [[:target-ontology-id :target-uri] [:source-ontology-id :source-uri]])
+              satisfied? (fn [concept]
+                           (some (fn [v]
+                                   (and (contains? properties (:predicate v))
+                                        (= oid (get v (first mine)))
+                                        (or (nil? others) (contains? others (get v (second theirs))))))
+                                 (views-at (concept-views s [oid (:uri concept)]) [oid (:uri concept)] direction)))]
+          (filterv satisfied? remaining)))
       concepts related)))
 
 (defn- attributes-filter [attributes concepts]
