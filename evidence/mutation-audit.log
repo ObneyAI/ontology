@@ -1,3 +1,7 @@
+  a relationship requirement and an attribute requirement store reads: small 4, large 4
+  a relationship requirement and an attribute requirement store reads: small 6, large 6
+  a relationship requirement and an attribute requirement store reads: small 4, large 4
+  a relationship requirement and an attribute requirement store reads: small 4004, large 6004
 {:mutation :discard-lifecycle-rdf-changes, :control {:test 1, :pass 29, :fail 0, :error 0}, :mutant {:test 1, :pass 24, :fail 5, :error 0}, :detected true}
 {:mutation :lose-merged-alternate-labels, :control {:test 1, :pass 6, :fail 0, :error 0}, :mutant {:test 1, :pass 5, :fail 1, :error 0}, :detected true}
 {:mutation :skip-graph-validation, :control {:test 1, :pass 5, :fail 0, :error 0}, :mutant {:test 1, :pass 3, :fail 2, :error 0}, :detected true}
@@ -7,6 +11,18 @@
 {:mutation :compare-invalid-vectors, :control {:test 1, :pass 6, :fail 0, :error 0}, :mutant {:test 1, :pass 0, :fail 6, :error 0}, :detected true}
 {:mutation :remove-append-cas, :control {:test 1, :pass 6, :fail 0, :error 0}, :mutant {:test 1, :pass 2, :fail 4, :error 0}, :detected true}
 {:mutation :footprint-covers-nothing, :control {:test 1, :pass 20, :fail 0, :error 0}, :mutant {:test 1, :pass 8, :fail 12, :error 0}, :detected true}
+{:mutation :exclusion-keeps-everything, :control {:test 1, :pass 16, :fail 0, :error 0}, :mutant {:test 1, :pass 8, :fail 8, :error 0}, :detected true}
+{:mutation :related-requirement-ignored, :control {:test 1, :pass 20, :fail 0, :error 0}, :mutant {:test 1, :pass 0, :fail 20, :error 0}, :detected true}
+{:mutation :related-direction-flipped, :control {:test 1, :pass 20, :fail 0, :error 0}, :mutant {:test 1, :pass 8, :fail 12, :error 0}, :detected true}
+{:mutation :related-far-end-ignored, :control {:test 1, :pass 10, :fail 0, :error 0}, :mutant {:test 1, :pass 2, :fail 8, :error 0}, :detected true}
+{:mutation :related-sub-properties-not-followed, :control {:test 1, :pass 20, :fail 0, :error 0}, :mutant {:test 1, :pass 16, :fail 4, :error 0}, :detected true}
+{:mutation :related-any-of-becomes-first-only, :control {:test 1, :pass 14, :fail 0, :error 0}, :mutant {:test 1, :pass 10, :fail 4, :error 0}, :detected true}
+{:mutation :related-any-of-becomes-all-of, :control {:test 1, :pass 14, :fail 0, :error 0}, :mutant {:test 1, :pass 8, :fail 6, :error 0}, :detected true}
+{:mutation :related-reads-once-per-property, :control {:test 1, :pass 26, :fail 0, :error 0}, :mutant {:test 1, :pass 25, :fail 1, :error 0}, :detected true}
+{:mutation :attribute-requirement-ignored, :control {:test 1, :pass 18, :fail 0, :error 0}, :mutant {:test 1, :pass 0, :fail 18, :error 0}, :detected true}
+{:mutation :absent-attribute-never-matches, :control {:test 1, :pass 18, :fail 0, :error 0}, :mutant {:test 1, :pass 12, :fail 6, :error 0}, :detected true}
+{:mutation :unknown-filter-names-accepted, :control {:test 1, :pass 58, :fail 0, :error 0}, :mutant {:test 1, :pass 52, :fail 6, :error 0}, :detected true}
+{:mutation :related-reads-once-per-candidate, :control {:test 1, :pass 26, :fail 0, :error 0}, :mutant {:test 1, :pass 23, :fail 3, :error 0}, :detected true}
 {:mutation :merge-keeps-one-guard, :control {:test 1, :pass 20, :fail 0, :error 0}, :mutant {:test 1, :pass 12, :fail 8, :error 0}, :detected true}
 {:mutation :write-once-never-binds, :control {:test 1, :pass 7, :fail 0, :error 0}, :mutant {:test 1, :pass 4, :fail 3, :error 0}, :detected true}
 {:mutation :checkpoint-moves-backwards, :control {:test 1, :pass 2, :fail 0, :error 0}, :mutant {:test 1, :pass 0, :fail 2, :error 0}, :detected true}
@@ -15,4 +31,4 @@
 {:mutation :language-tags-unchecked, :control {:test 1, :pass 10, :fail 0, :error 0}, :mutant {:test 1, :pass 6, :fail 4, :error 0}, :detected true}
 {:mutation :names-at-one-iri-merge, :control {:test 1, :pass 6, :fail 0, :error 0}, :mutant {:test 1, :pass 4, :fail 2, :error 0}, :detected true}
 {:mutation :turtle-abbreviates-any-local-part, :control {:test 1, :pass 76, :fail 0, :error 0}, :mutant {:test 1, :pass 76, :fail 1, :error 0}, :detected true}
-{:detected 17, :total 17}
+{:detected 29, :total 29}
