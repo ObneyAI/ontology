@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "078e10d881a965186c7bab0af2d6141b2d67c15c196d47592011e39b8bbe9e70",
+  "spec_sha256": "20362d6866eaf8efd44cf58cbd7e17d9d555a72126fb2679a465241086378a1a",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -2255,6 +2255,65 @@
         "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
       ],
       "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "contract-signature.CustomOntologyMutation.create_ontology": {
+      "tests": [
+        "ai.obney.ontology.identity-test/caller-chosen-ontology-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default"
+      ],
+      "review": "An ontology is created under a chosen or a generated identifier."
+    },
+    "contract-signature.CustomOntologyMutation.prepare_vocabulary": {
+      "tests": [
+        "ai.obney.ontology.grain-test/prepare-vocabulary-validates-and-commits-with-host"
+      ],
+      "review": "A vocabulary is prepared idempotently and commits with the host's events."
+    },
+    "contract-signature.ScopedConceptLookup.export_turtle": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-turtle-rendering-holds-the-same-statements"
+      ],
+      "review": "The Turtle rendering holds the export's statements."
+    },
+    "contract-signature.ScopedConceptLookup.index_entries": {
+      "tests": [
+        "ai.obney.ontology.host-index-kinds-test/entries-are-the-covered-texts-mapped-through-the-indexer-on-every-store"
+      ],
+      "review": "An index's entries are its covered texts mapped through its indexer."
+    },
+    "contract-signature.ScopedConceptLookup.index_processor": {
+      "tests": [
+        "ai.obney.ontology.index-processor-test/a-processor-keeps-an-index-caught-up-as-the-graph-changes",
+        "ai.obney.ontology.index-processor-test/two-processes-keep-one-index-without-double-applying"
+      ],
+      "review": "The processor keeps the indexes it names caught up, once across processes."
+    },
+    "contract-signature.ScopedConceptLookup.index_status": {
+      "tests": [
+        "ai.obney.ontology.index-changes-test/a-catch-up-stores-only-what-changed",
+        "ai.obney.ontology.index-changes-test/every-process-sees-the-changes-another-wrote"
+      ],
+      "review": "An index reports its checkpoint, its indexed count and its model."
+    },
+    "contract-signature.ScopedConceptLookup.late_interaction_score": {
+      "tests": [
+        "ai.obney.ontology.late-interaction-score-test/the-maxsim-sums-each-query-rows-best-dot-over-the-best-passage",
+        "ai.obney.ontology.late-interaction-score-test/the-score-alone-equals-the-signals-own-score"
+      ],
+      "review": "The MaxSim of a query against one text's passages, as the index scores it."
+    },
+    "contract-signature.ScopedConceptLookup.score_texts": {
+      "tests": [
+        "ai.obney.ontology.late-interaction-score-texts-test/scores-equal-li-score-of-each-text-in-order",
+        "ai.obney.ontology.late-interaction-score-texts-test/the-truncation-report-passes-through-only-when-the-encoding-has-one"
+      ],
+      "review": "Texts scored against a query in order, with the query's rows and any truncation report."
+    },
+    "rule-failure.UpdateOntologyMetadata.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/an-ontology-update-naming-no-field-is-rejected"
+      ],
+      "review": "A metadata update that names no field, alone or in a batch, is rejected and records nothing."
     }
   }
 }

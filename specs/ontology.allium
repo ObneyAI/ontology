@@ -50,11 +50,16 @@ value ConceptSelection {
     scope: Any?
     broader_uri: String?
     class_name: String?
+    classes: List<String>?
+    uris: List<String>?
+    order: Any?
+    limit: Integer?
 }
 
 value RelationshipSelection {
     property: String?
-    concept_uri: String?
+    concept: String?
+    concepts: List<String>?
     direction: Any?
     transitive: Boolean?
 }
@@ -68,7 +73,11 @@ value SearchRequest {
     weights: Any?
     signals: Any?
     on_signal_failure: Any?
+    index: Any?
+    late_interaction_index: Any?
     freshness: Any?
+    rerank: Any?
+    rerank_depth: Integer?
     classes: List<String>?
     exclude_classes: List<String>?
     related: Any?
@@ -106,6 +115,8 @@ value ContributionRequest {
     rdf_triples: Any?
     producer: Any?
     resolution_policy: Any?
+    on_existing: Any?
+    on_deleted: Any?
 }
 
 contract CustomOntologyMutation {
@@ -117,7 +128,9 @@ contract CustomOntologyMutation {
     create_relationship: (source: Concept, target: Concept, predicate: String, metadata: RelationshipMetadata) -> ConceptRelationship
     update_relationship_metadata: (relationship: ConceptRelationship, metadata: RelationshipMetadata) -> ConceptRelationship
     retract_relationship: (relationship: ConceptRelationship) -> ConceptRelationship
+    create_ontology: (tenant_id: String, request: Any) -> Ontology
     prepare: (operations: List<Any>, prior: Any?) -> Any
+    prepare_vocabulary: (request: Any) -> Any
     merge_guards: (guards: List<Any>) -> Any
 
     @invariant AtomicValidatedMutation
@@ -366,10 +379,16 @@ contract ScopedConceptLookup {
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
+    export_turtle: (ontology: Ontology, revision: Integer?) -> String
     fuse: (ranked_lists: Any, options: Any?) -> List<Any>
     bm25_scores: (documents: List<Any>, query: String, options: Any?) -> List<Any>
     cosine_similarity: (left: List<Any>, right: List<Any>) -> Any?
     catch_up_index: (ontology: Ontology, index: Any) -> Any
+    index_status: (ontology: Ontology, index: Any) -> Any
+    index_entries: (ontology: Ontology, index: Any) -> List<Any>
+    index_processor: (options: Any?) -> Any
+    late_interaction_score: (query: Any, passages: List<Any>) -> Decimal
+    score_texts: (model: Any, query: String, texts: List<String>) -> Any
     neighbours: (ontology: Ontology, selection: Any) -> List<Any>
     expand: (ontology: Ontology, request: Any) -> List<Any>
     ancestors: (ontology: Ontology, selection: Any) -> List<Any>
@@ -404,8 +423,8 @@ contract ScopedConceptLookup {
         -- property's refinements, and symmetric and inverse views are
         -- followed. Neighbours are read outgoing, incoming or both.
         -- Spreading activation starts each seed at full activation and
-        -- decays it with depth, weighed by each property; it stops below a
-        -- minimum activation or beyond a maximum depth, keeps each concept's
+        -- decays it with depth, weighed by each property; it keeps only
+        -- activations above a minimum and stops beyond a maximum depth, keeps each concept's
         -- strongest activation, and ranks what it reaches. With the library's
         -- default weights it ranks a hierarchy exactly as the earlier
         -- concept-field expansion did. Ancestors and descendants follow the
@@ -531,7 +550,8 @@ contract ScopedConceptLookup {
         -- document is its tokens between the document markers. Punctuation
         -- positions of a document are skipped. A text longer than the passage
         -- size is split into overlapping passages that start and end on word
-        -- boundaries; a host may instead keep each text whole, cut at the
+        -- boundaries, except that a single word longer than a passage is cut
+        -- within it; a host may instead keep each text whole, cut at the
         -- model's document length. Each passage carries its text, verbatim from
         -- the document. A query longer than its rows is cut, and the
         -- model reports how many tokens it discarded. The model's identity
@@ -552,7 +572,8 @@ contract ScopedConceptLookup {
         -- that it failed. Each ranked candidate may carry annotations, a map
         -- the library returns on that result unchanged, so a reranker that
         -- judges, such as a decision model, keeps its verdicts. A reranker may
-        -- also name candidates to exclude, and those leave the results.
+        -- also name candidates to exclude, and those leave the results; the
+        -- results are not refilled from candidates beyond the stated depth.
         -- Candidates it neither ranks nor excludes keep their fused order after
         -- the ones it ranked; nothing is dropped unless the reranker excludes
         -- it. A failed rerank, including an answer of the wrong shape, fails
@@ -583,14 +604,16 @@ contract ScopedConceptLookup {
         -- Traversal depth is a nonnegative integer and the result limit is a
         -- positive integer. Signal weights are finite and nonnegative.
         -- Omitted lexical method uses overlap. BM25 uses document frequencies and
-        -- average document length within the requested ontology. Unknown methods reject.
+        -- average document length over the candidates the request's class,
+        -- relationship and attribute filters leave in the requested ontology. Unknown methods reject.
         -- Lexical matching is case-insensitive; equal ranking scores use URI
         -- order. Seeds and the concepts reachable from them over every property
         -- through the requested depth are candidates before the public result
         -- limit is applied, unless the request's graph options name the
         -- properties, direction, decay, depth, minimum activation or property
         -- weights, which then rank the graph signal exactly as expand ranks with
-        -- the same options. Without graph options no hidden candidate cap or
+        -- the same options; an option the request leaves out takes the search's
+        -- default (its depth, no minimum activation and no cap), not expand's. Without graph options no hidden candidate cap or
         -- activation cutoff removes otherwise reachable concepts. A request's
         -- classes restrict every signal's candidates to instances of those classes
         -- and their sub-classes before fusion and the limit, and its excluded
@@ -598,7 +621,8 @@ contract ScopedConceptLookup {
         -- request can name a class while leaving out one of its sub-classes. A
         -- request may require relationships: each requirement names a property,
         -- or several of which any counts, a direction (the candidate as subject
-        -- or as object) and optionally the concepts at the other end, and a
+        -- or as object) and optionally the concepts at the other end, named by
+        -- URI in whichever ontology holds them, and a
         -- candidate stays only when it has such a relationship through a named
         -- property or one of its sub-properties, as reads see relationships;
         -- every requirement must hold. A request may require attribute values: each
@@ -617,7 +641,8 @@ contract ScopedConceptLookup {
         -- unknown signal, or with an invalid value, is rejected by name.
         -- Unknown or foreign seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
-        -- override the default weight independently for lexical, graph and embedding.
+        -- override the default weight independently for lexical, graph, embedding
+        -- and late interaction.
         -- A vector index's embedder is called only with supplied query text.
         -- Ranking combines signal ranks, not probabilities. Unknown request options
         -- are rejected by name.
@@ -879,6 +904,9 @@ config {
 rule InitializeOntology {
     when: InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, version, license, creator, prefixes, predicate_policies)
     requires: nonblank(name)
+    -- Creation needs an untaken identifier; a request repeating an existing
+    -- identifier with the same definition creates nothing and replays the
+    -- original result (CallerChosenIdentifiers).
     requires: requested_ontology_id = null or not ontology_identifier_taken(consumer, requested_ontology_id)
     let ontology_id = requested_ontology_id ?? new_identifier()
     ensures:
@@ -1084,6 +1112,7 @@ rule UpdatePredicatePolicy {
 rule UpdateOntologyMetadata {
     when: OntologyUpdateRequested(ontology, name, description, scope, base_uri, version, license, creator, prefixes)
     requires: name = null or nonblank(name)
+    requires: name != null or description != null or scope != null or base_uri != null or version != null or license != null or creator != null or prefixes != null
     ensures: ontology.name = name ?? ontology.name
     ensures: ontology.description = description ?? ontology.description
     ensures: ontology.scope = scope ?? ontology.scope

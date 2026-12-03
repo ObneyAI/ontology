@@ -152,6 +152,17 @@
       (is (nil? (category (commit! ctx (grain/prepare ctx [[:update-ontology {:ontology-id graph :base-uri "urn:moved:"}]])))))
       (is (= "urn:moved:" (:base-uri (o/get-ontology ctx graph)))))))
 
+(deftest an-ontology-update-naming-no-field-is-rejected
+  (h/with-context [ctx]
+    (let [graph (h/graph ctx)
+          revision (o/get-revision ctx graph)]
+      (is (= :cognitect.anomalies/incorrect (category (o/update-ontology! ctx graph {}))))
+      (is (= :cognitect.anomalies/incorrect (category (o/update-ontology! ctx graph {:name nil :scope nil})))
+          "a field named as nil leaves it as it was, so the request names no change")
+      (is (= :cognitect.anomalies/incorrect (category (grain/prepare ctx [[:update-ontology {:ontology-id graph}]])))
+          "the batch form is rejected as the single form is")
+      (is (= revision (o/get-revision ctx graph)) "nothing is recorded"))))
+
 (deftest changes-conflict-with-concurrent-changes-to-their-ontology
   (h/with-context [ctx]
     (let [graph (catalogue ctx)]
