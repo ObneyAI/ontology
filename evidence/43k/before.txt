@@ -1,0 +1,103 @@
+== in-memory after-write 2000
+{:backend :in-memory,
+ :concepts 2000,
+ :l1-entries-after-reading-all 2001,
+ :point-read-after-write-same-concept
+ {:median-ms 0.162, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 0.176, :median-calls 2.0}}
+== in-memory after-write 20000
+{:backend :in-memory,
+ :concepts 20000,
+ :l1-entries-after-reading-all 10000,
+ :point-read-after-write-same-concept
+ {:median-ms 0.916, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 5.181, :median-calls 2.0}}
+== in-memory first-read 20000
+{:backend :in-memory,
+ :concepts 20000,
+ :cold-l1-empty-l2-ms 12.89,
+ :cold-l1-warm-l2-ms 8.313}
+== in-memory first-read 59000
+{:backend :in-memory,
+ :concepts 59000,
+ :cold-l1-empty-l2-ms 9.573,
+ :cold-l1-warm-l2-ms 12.606}
+== sqlite after-write 2000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :sqlite,
+ :concepts 2000,
+ :l1-entries-after-reading-all 2001,
+ :point-read-after-write-same-concept
+ {:median-ms 0.407, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 0.356, :median-calls 2.0}}
+== sqlite after-write 20000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :sqlite,
+ :concepts 20000,
+ :l1-entries-after-reading-all 10000,
+ :point-read-after-write-same-concept
+ {:median-ms 0.538, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 7.296, :median-calls 2.0}}
+== sqlite first-read 20000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :sqlite,
+ :concepts 20000,
+ :cold-l1-empty-l2-ms 19.73,
+ :cold-l1-warm-l2-ms 1.206}
+== sqlite first-read 59000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :sqlite,
+ :concepts 59000,
+ :cold-l1-empty-l2-ms 11.282,
+ :cold-l1-warm-l2-ms 1.984}
+== postgres after-write 2000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :postgres,
+ :concepts 2000,
+ :l1-entries-after-reading-all 2001,
+ :point-read-after-write-same-concept
+ {:median-ms 6.127, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 4.097, :median-calls 2.0}}
+== postgres after-write 20000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :postgres,
+ :concepts 20000,
+ :l1-entries-after-reading-all 10000,
+ :point-read-after-write-same-concept
+ {:median-ms 7.683, :median-calls 2.0},
+ :point-read-after-write-varied-concept
+ {:median-ms 21.295, :median-calls 2.0}}
+== postgres first-read 20000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :postgres,
+ :concepts 20000,
+ :cold-l1-empty-l2-ms 81.046,
+ :cold-l1-warm-l2-ms 27.226}
+== postgres first-read 59000
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+{:backend :postgres,
+ :concepts 59000,
+ :cold-l1-empty-l2-ms 187.888,
+ :cold-l1-warm-l2-ms 40.683}
+DONE

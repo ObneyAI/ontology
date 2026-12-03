@@ -53,12 +53,44 @@
     (reduce (fn [records [child parent]] (update-in records [child :broader] conj parent))
             (update-vals surviving #(assoc % :broader #{})) edges)))
 
+(defn survivor
+  "The URI an import naming uri reaches: uri itself while a live concept holds it, otherwise the
+   URI now held by the concept that left uri (by rename or merge) or that concept's merge
+   survivor, when it is still live. A concept that was deleted, or a URI nothing left, reaches
+   nothing. lineage tracks concept identity: :ids {uri id}, :left {uri id the concept that last
+   left uri}, :forward {id id the concept a merge folded it into}."
+  [model {:keys [ids left forward]} uri]
+  (if (contains? model uri)
+    uri
+    (loop [id (get left uri) seen #{}]
+      (cond (nil? id) nil
+            (seen id) nil
+            :else (or (some (fn [[u i]] (when (= i id) u)) ids)
+                      (recur (get forward id) (conj seen id)))))))
+
+(defn next-lineage
+  "The lineage after an operation that changed the model."
+  [{:keys [ids] :as lineage} op u parent]
+  (case op
+    (:add :import) (if (contains? ids u) lineage
+                       (-> (update lineage :counter (fnil inc 0))
+                           (assoc-in [:ids u] (inc (or (:counter lineage) 0)))
+                           (update :left dissoc u)))
+    :move (-> lineage (update :ids #(-> % (dissoc u) (assoc parent (get % u))))
+              (update :left dissoc parent) (assoc-in [:left u] (get ids u)))
+    :merge (-> lineage (update :ids dissoc u) (assoc-in [:left u] (get ids parent))
+               (assoc-in [:forward (get ids u)] (get ids parent)))
+    :delete (update lineage :ids dissoc u)
+    lineage))
+
 (defn exercise-sequence [operations]
   (h/with-context [ctx]
     (let [oid (h/graph ctx)]
-      (loop [ops operations model {} revision 1 prior nil snapshots {1 (o/export-snapshot ctx oid)}]
+      (loop [ops operations model {} revision 1 prior nil lineage {} snapshots {1 (o/export-snapshot ctx oid)}]
         (if-let [[op n p label] (first ops)]
-          (let [u (uri n) parent (uri p) existing (get model u)
+          (let [u (uri n) parent (uri p)
+                target (if (= op :import) (or (survivor model lineage u) u) u)
+                existing (get model target)
                 c (o/get-concept-by-uri ctx oid u)
                 id (or (:concept-id c) (random-uuid))
                 remapped (when (#{:move :merge :delete} op)
@@ -87,7 +119,7 @@
                 changes? (and allowed (not= op :retry))
                 expected (if changes?
                            (case op
-                             (:add :import) (assoc model u {:label label :broader (or (:broader existing) #{})})
+                             (:add :import) (assoc model target {:label label :broader (or (:broader existing) #{})})
                              (:move :merge :delete) remapped
                              :relabel (assoc-in model [u :label] label)
                              :parents (assoc-in model [u :broader] #{parent})) model)
@@ -101,7 +133,9 @@
                           (if (and (= op :retry) prior) (= (second prior) result) true))]
             (if good
               (recur (rest ops) expected next-revision
-                     (if (= op :import) [input result] prior) (assoc snapshots next-revision snapshot))
+                     (if (= op :import) [input result] prior)
+                     (if changes? (next-lineage lineage op target parent) lineage)
+                     (assoc snapshots next-revision snapshot))
               false))
           (and (every? (fn [[r snapshot]] (= snapshot (o/export-snapshot ctx oid r))) snapshots)
                (h/with-context [fresh]
@@ -144,7 +178,7 @@
                                     (h/with-context [ctx]
                                       (let [oid (h/graph ctx)]
                                         (doseq [c cs] (h/ok! (o/import-contribution! ctx oid (h/request ctx oid [c]))))
-                                        (select-keys (o/export-snapshot ctx oid) [:ttl-output :checksum :triple-count]))))
+                                        (h/stable-snapshot (o/export-snapshot ctx oid)))))
                                   [records (reverse records)])]
               (apply = snapshots)))))
 
@@ -168,14 +202,20 @@
 (deftest generated-resolution-scores-are-bounded
   (check! "resolution-scores"
     (prop/for-all [angle (gen/choose 0 1000) scale (gen/elements [1.0e-200 1.0 1.0e200])]
-      (let [theta (* Math/PI (/ angle 2000.0))
-            original {:uri "urn:original" :label "Original" :source-id "a" :entity-type "T" :embedding-model "m" :embedding [scale 0.0]}
-            incoming {:uri "urn:new" :label "New" :source-id "b" :entity-type "T" :embedding-model "m"
-                      :embedding [(* scale (Math/cos theta)) (* scale (Math/sin theta))]}
-            result (entity-resolver/resolve-incremental [incoming] [original] #{"urn:original"} {:similarity-threshold 0.0})]
-        (and (seq (:matches result))
-             (every? #(and (Double/isFinite (double (:similarity-score %))) (<= 0 (:similarity-score %) 1)) (:matches result))
-             (= "urn:original" (get (:canonical-map result) "urn:new")))))))
+      (h/with-context [base]
+        (let [theta (* Math/PI (/ angle 2000.0))
+              ctx (h/with-vector-index base {"Original" [scale 0.0]
+                                             "New" [(* scale (Math/cos theta)) (* scale (Math/sin theta))]}
+                                       :fallback [])
+              oid (h/graph ctx)
+              _ (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:original") :label "Original")))
+              result (h/ok! (o/import-contribution! ctx oid
+                              (assoc (h/request ctx oid [(assoc (h/concept "urn:new") :label "New")])
+                                     :resolution-policy {:match-labels? true :similarity-threshold 0.0})))
+              matches (mapcat #(get-in % [:resolution :matches]) (o/get-contributions ctx oid))]
+          (and (seq matches)
+               (every? #(and (Double/isFinite (double (:similarity-score %))) (<= 0 (:similarity-score %) 1)) matches)
+               (= "urn:original" (get (:canonical-map result) "urn:new"))))))))
 
 (defn reachable-within [edges seeds depth]
   (loop [seen (set seeds) frontier (set seeds) remaining depth]

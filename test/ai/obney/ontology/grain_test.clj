@@ -14,7 +14,7 @@
   (h/with-context [ctx]
     (let [definition {:name "Task families" :request-id (random-uuid)}
           request {:ontology definition
-                   :concepts [(h/concept "parent") (assoc (h/concept "child") :embedding [1.0] :embedding-model "fixture")]
+                   :concepts [(h/concept "parent") (assoc (h/concept "child") :attributes {:rank 1})]
                    :relationships [{:source-uri "child" :predicate "skos:broader" :target-uri "parent"}]}
           prepare #(grain/prepare-vocabulary ctx request)
           stale (prepare)
@@ -31,7 +31,7 @@
         (let [host-ctx (assoc ctx :command {:command/name :host/inspect})]
           (is (= 2 (count (graph/get-concepts host-ctx {:ontology-id graph-id}))))
           (is (= graph-id (:ontology-id (graph/export-snapshot host-ctx graph-id)))))
-        (is (= [1.0] (:embedding (graph/get-concept-by-uri ctx graph-id "child"))))
+        (is (= {:rank 1} (:attributes (graph/get-concept-by-uri ctx graph-id "child"))))
         (is (empty? (:command-result/events (prepare))))
         (is (= [] (:command-result/events (grain/prepare-vocabulary ctx
                             (assoc request :relationships [{:source-uri "parent" :predicate "skos:narrower"
@@ -39,6 +39,6 @@
       (let [failed (grain/prepare-vocabulary ctx
                      (update request :relationships conj {:source-uri "parent" :predicate "skos:broader" :target-uri "child"}))]
         (is (h/anomaly? failed))
-        (is (= 4 (graph/get-revision ctx graph-id))))
+        (is (= 2 (graph/get-revision ctx graph-id))))
       (is (h/anomaly? (grain/prepare-vocabulary ctx (assoc-in request [:ontology :name] "Another payload"))))
       (is (h/anomaly? (grain/prepare-vocabulary (dissoc ctx :tenant-id) request))))))

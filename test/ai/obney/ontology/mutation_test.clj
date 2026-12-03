@@ -25,7 +25,6 @@
       (is (= ["green"] (:indicators c)))
       (is (string? (:created-at c)))
       (is (nil? (:updated-at c)))
-      (is (nil? (:embedding c)))
       (is (= 3 (count (o/get-concept-map ctx))))
       (is (= 3 (count (o/get-concepts ctx {:ontology-ids [id other]}))))
       (is (= ["urn:c"] (mapv :uri (o/get-concepts ctx {:ontology-id id :scope :child :broader-uri "urn:p"}))))
@@ -169,7 +168,7 @@
   (h/with-context [ctx]
     (let [oid (h/graph ctx)
           result (o/create-concept! ctx oid
-                   (assoc (h/concept "urn:expected") :command/name :ontology/create-ontology :name "Unexpected"))]
+                   (assoc (h/concept "urn:expected") :command/name :ontology/create-ontology))]
       (is (not (h/anomaly? result)))
       (is (uuid? (:concept-id result)))
       (is (some? (o/get-concept-by-uri ctx oid "urn:expected")))
@@ -204,25 +203,23 @@
         (is (h/rejected? f))
         (is (= before (h/capture ctx oid)))))))
 
-(deftest optional-fields-and-independent-attribute-embedding-updates
+(deftest optional-fields-and-independent-field-updates
   (h/with-context [ctx]
     (let [oid (:ontology-id (h/ok! (o/create-ontology! ctx {:name "Minimal"})))
           c (:concept-id (h/ok! (o/create-concept! ctx oid {:uri "urn:min" :label "Minimal" :description "D"})))
           other (h/graph ctx)]
       (is (= [nil nil nil] ((juxt :description :base-uri :scope) (o/get-ontology ctx oid))))
-      (is (= [nil nil nil nil nil nil] ((juxt :embedding :embedding-model :provenance :scope :attributes :indicators) (o/get-concept-by-uri ctx oid "urn:min"))))
-      (doseq [change [{:attributes {:opaque [1 2]}} {:embedding [0.25 0.75]} {:embedding-model "fixture"}]]
+      (is (= [nil nil nil nil] ((juxt :provenance :scope :attributes :indicators) (o/get-concept-by-uri ctx oid "urn:min"))))
+      (doseq [change [{:attributes {:opaque [1 2]}} {:indicators ["fixture"]} {:provenance {:actor "fixture"}}]]
         (let [before (o/get-revision ctx oid)]
           (h/ok! (o/update-concept! ctx oid c {:changes change}))
           (is (= change (select-keys (o/get-concept-by-uri ctx oid "urn:min") (keys change))))
           (is (= (inc before) (o/get-revision ctx oid)))))
-      (h/ok! (o/update-concept! ctx oid c {:changes {:embedding nil :embedding-model nil}}))
-      (is (= [nil nil] ((juxt :embedding :embedding-model) (o/get-concept-by-uri ctx oid "urn:min"))))
       (let [before (h/capture ctx oid)]
         (is (h/anomaly? (o/update-concept! ctx other c {:changes {:label "Wrong graph"}})))
         (is (= before (h/capture ctx oid))))
-      (h/ok! (o/create-concept! ctx oid {:uri "urn:embedded" :label "Embedded" :description "D" :embedding [1.0] :embedding-model "fixture"}))
-      (is (= [[1.0] "fixture"] ((juxt :embedding :embedding-model) (o/get-concept-by-uri ctx oid "urn:embedded")))))))
+      (h/ok! (o/create-concept! ctx oid {:uri "urn:optional" :label "Optional" :description "D" :indicators ["fixture"] :provenance {:actor "fixture"}}))
+      (is (= [["fixture"] {:actor "fixture"}] ((juxt :indicators :provenance) (o/get-concept-by-uri ctx oid "urn:optional")))))))
 
 (deftest invalid-contribution-envelopes-are-atomic
   (h/with-context [ctx]
@@ -327,7 +324,7 @@
           defaults {"skos:broader" {:hierarchical? true :inverse "skos:narrower"}
                     "skos:narrower" {:inverse "skos:broader"}
                     "skos:related" {:symmetric? true}
-                    "owl:sameAs" {:symmetric? true}
+                    "owl:sameAs" {:symmetric? true :transitive? true}
                     "rdfs:subClassOf" {:hierarchical? true}}
           supplied {"skos:related" {:symmetric? false} "urn:custom" {:cross-ontology? true}}
           custom (:ontology-id (h/ok! (o/create-ontology! ctx {:name "Custom" :predicate-policies supplied})))]

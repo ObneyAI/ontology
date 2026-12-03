@@ -4,6 +4,7 @@
 external entity OntologyConsumer { tenant_id: String }
 
 value ConceptDefinition {
+    concept_id: String?
     uri: String
     label: String
     description: String
@@ -14,8 +15,10 @@ value ConceptDefinition {
     indicators: List<String>?
     provenance: Any?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
 }
 
 value ConceptChanges {
@@ -28,8 +31,10 @@ value ConceptChanges {
     broader_uris: List<String>?
     indicators: List<String>?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
 }
 
 value ConceptMutationResult {
@@ -44,6 +49,19 @@ value ConceptSelection {
     ontology_identifiers: List<String>?
     scope: Any?
     broader_uri: String?
+    class_name: String?
+    classes: List<String>?
+    uris: List<String>?
+    order: Any?
+    limit: Integer?
+}
+
+value RelationshipSelection {
+    property: String?
+    concept: String?
+    concepts: List<String>?
+    direction: Any?
+    transitive: Boolean?
 }
 
 value SearchRequest {
@@ -53,8 +71,20 @@ value SearchRequest {
     limit: Integer?
     max_depth: Integer?
     weights: Any?
-    embed_query: Any?
-    embedding_model: Any?
+    signals: Any?
+    on_signal_failure: Any?
+    index: Any?
+    late_interaction_index: Any?
+    freshness: Any?
+    rerank: Any?
+    rerank_depth: Integer?
+    classes: List<String>?
+    exclude_classes: List<String>?
+    related: Any?
+    attributes: Any?
+    graph_options: Any?
+    min_scores: Any?
+    windows: Any?
 }
 
 value ResolutionMatch {
@@ -85,6 +115,8 @@ value ContributionRequest {
     rdf_triples: Any?
     producer: Any?
     resolution_policy: Any?
+    on_existing: Any?
+    on_deleted: Any?
 }
 
 contract CustomOntologyMutation {
@@ -94,6 +126,12 @@ contract CustomOntologyMutation {
     rename_concept: (ontology: Ontology, concept: Concept, new_uri: String) -> ConceptMutationResult
     merge_concepts: (ontology: Ontology, source: Concept, target: Concept) -> ConceptMutationResult
     create_relationship: (source: Concept, target: Concept, predicate: String, metadata: RelationshipMetadata) -> ConceptRelationship
+    update_relationship_metadata: (relationship: ConceptRelationship, metadata: RelationshipMetadata) -> ConceptRelationship
+    retract_relationship: (relationship: ConceptRelationship) -> ConceptRelationship
+    create_ontology: (tenant_id: String, request: Any) -> Ontology
+    prepare: (operations: List<Any>, prior: Any?) -> Any
+    prepare_vocabulary: (request: Any) -> Any
+    merge_guards: (guards: List<Any>) -> Any
 
     @invariant AtomicValidatedMutation
         -- Authorize and validate the complete change before appending any events.
@@ -103,7 +141,57 @@ contract CustomOntologyMutation {
         -- forbidden context, missing resources or conflicting writes. Unexpected
         -- implementation exceptions retain their diagnostic information.
         -- Created entity identifiers are independent of command identifiers;
-        -- retries recover the originally generated entity identifiers.
+        -- retries recover the original entity identifiers.
+
+    @invariant CallerChosenIdentifiers
+        -- A caller may choose the identifier of an ontology it creates, unique
+        -- within its tenant, or of a concept it creates, unique within its
+        -- ontology. This includes a concept that an import creates. When the
+        -- caller chooses none, the library generates one.
+        -- A chosen identifier is entity identity, never request identity:
+        -- retries are matched by request identifier alone.
+        -- A creation whose chosen identifier names a live entity that was
+        -- created from the same definition returns the original result and
+        -- records nothing new. Any other reuse of an identifier is a conflict,
+        -- including the identifier of a deleted or merged-away concept.
+        -- An import entry that resolves to an existing concept with a different
+        -- identifier is a conflict.
+
+    @invariant UnsupportedFieldsAreRejected
+        -- A request carrying a field its operation does not support is rejected
+        -- as invalid input naming that field, and records nothing. Nested import
+        -- entries are checked the same way: a concept entry accepts the fields of
+        -- a concept creation. Opaque caller data belongs in attributes.
+        -- Fields in the command namespace are reserved for the command envelope:
+        -- the library sets them and replaces any that a caller supplies.
+
+    @invariant RelationshipLifecycle
+        -- Every relationship has an identifier, unique within every ontology
+        -- it connects, so either connected ontology can address it. This
+        -- includes relationships an import creates and the hierarchy
+        -- relationships that mirror a concept's parents.
+        -- A caller may choose the identifier of a relationship it creates,
+        -- directly or through an import entry, under the rules for concept
+        -- identifiers: the same identifier and definition replay the original
+        -- result, any other reuse is a conflict, and a retired identifier is
+        -- never reused. An import entry that matches an existing relationship,
+        -- directly or through its symmetric or inverse view, is that
+        -- relationship: it keeps its identifier, and a different chosen
+        -- identifier is a conflict.
+        -- Identifiers are fixed when a change is prepared and recorded with it,
+        -- so replaying history reproduces them. A relationship recorded before
+        -- identifiers existed receives a stable identifier derived from what
+        -- recorded it.
+        -- Updating a relationship's metadata replaces that metadata. Retracting
+        -- a relationship removes it and retires its identifier. Retracting a
+        -- relationship that mirrors a concept's parent removes that parent, as
+        -- a parent update would. Each records its own change, advances each
+        -- affected ontology once and replays its original result on retry.
+        -- Delete retires the identifiers of the relationships it removes.
+        -- Rename keeps every relationship identifier. Merge keeps the
+        -- identifiers of redirected relationships and retires those it drops as
+        -- self-links or collisions.
+        -- There is at most one relationship per source, predicate and target.
 
     @invariant ExplicitConceptLifecycle
         -- Delete removes the concept and all incident links from current views.
@@ -119,10 +207,156 @@ contract CustomOntologyMutation {
         -- delete rejects when a surviving schema record would lose its type.
         -- Built-in types and separately declared classes keep their own identity.
 
+    @invariant PreparedBatchesChain
+        -- A host may prepare any batch of library operations against current
+        -- state: ontology and concept creation, concept update, delete, rename
+        -- and merge, relationship creation, metadata update and retraction,
+        -- predicate registration and update, class declaration and update,
+        -- ontology metadata update and import. Each operation accepts the fields
+        -- of its single-operation form and is validated the same way.
+        -- Preparing validates the whole batch as one change and returns its
+        -- events, each operation's result and one guard, without recording
+        -- anything. Any invalid operation rejects the whole batch.
+        -- A batch may extend an earlier prepared batch: its operations see the
+        -- earlier ones, and the result carries the events of both and one guard
+        -- covering both.
+        -- Committing the events under the guard in the host's own append makes
+        -- the batch visible together with the host's events. A stale batch
+        -- fails as a unit.
+        -- The library's single operations behave as one-operation batches that
+        -- the library commits itself.
+
+    @invariant FootprintConflicts
+        -- A write conflicts only with concurrent changes to its footprint: the
+        -- concepts it read or changed, the relationships it touched, the
+        -- identifiers and URIs it claims, and the hierarchy it validated, which
+        -- is the outgoing hierarchical relationships of every ancestor it
+        -- visited. Concurrent writes with disjoint footprints in one ontology
+        -- both commit.
+        -- Predicate registration, schema changes, ontology metadata updates,
+        -- imports that resolve by label or by meaning or carry schema records or
+        -- raw statements, and any write pinned to an expected revision conflict
+        -- with every concurrent change to their ontologies. Every footprint also
+        -- conflicts with a concurrent predicate registration, schema change or
+        -- ontology metadata update.
+
+    @invariant OneRevisionPerAppend
+        -- An ontology's revision counts the appends that changed it, in commit
+        -- order. Every append advances each ontology it changed exactly once,
+        -- however many changes it holds, so revisions are dense. Writers never
+        -- stamp revisions: results and retries read the revision of their
+        -- append from the log. A snapshot at a revision contains every change
+        -- of the appends up to it and none of the later ones.
+        -- Deriving revisions costs work proportional to the appends that changed
+        -- the ontology, never to the tenant's other appends.
+
+    @invariant GuardsMerge
+        -- Guards combine into the single check one append allows. A merged guard
+        -- rejects exactly when at least one of its guards would reject, and it
+        -- can itself be merged again.
+        -- Every guard records the read position it was validated against. A
+        -- guard prepared against an empty history has no read position and
+        -- covers all history; so does a merged guard containing one.
+        -- Event types, tags, read positions, as-of bounds, read limits and
+        -- ordering apply to each guard's own view, never to the combined read.
+
+    @invariant ImportConflictOptions
+        -- An import chooses what happens when an entry's incoming value for a
+        -- field differs from a stored one: replace it, the default; keep every
+        -- stored value and fill only fields that have none; or fail the whole
+        -- import, recording nothing. A field's incoming value is the value
+        -- replacing would store.
+        -- It also chooses what happens when an entry names a deleted URI:
+        -- recreate it with a fresh identity, the default; or skip the entry,
+        -- together with the parent links and relationships that name it.
+        -- A URI that was renamed or merged away leads to the surviving concept
+        -- wherever the import names it, unless a live concept holds that URI
+        -- again. The way follows the survivor's own later renames and merges,
+        -- never a later concept at a URI it passed through. A URI whose
+        -- survivor was later deleted counts as deleted.
+        -- The result reports every field whose incoming value differs from the
+        -- stored one, with both values; every deleted URI the import named,
+        -- with the event that deleted it; and every redirected URI with its
+        -- survivor. A failed import reports its conflicts the same way. A
+        -- deletion prepared in the same batch has no recorded event yet, so the
+        -- report names that URI without one. A relationship's metadata is one
+        -- field.
+
     @invariant AtomicHostVocabulary
         -- A host may prepare missing concepts and relationships for a vocabulary.
         -- Readers see those changes together with the host record in one commit.
         -- A stale preparation fails as a unit. Retrying preserves existing identities.
+
+    @invariant SchemaConstraintsCheckedOnWrite
+        -- An ontology declares classes and properties through its own
+        -- commands, at any time, including in one batch with the data that
+        -- needs them. A concept's class is its entity type; a class's declared
+        -- superclasses make its instances instances of those too.
+        -- A property may refine more general properties, and may declare a
+        -- domain, a range, and that it is functional or inverse-functional. A
+        -- class may declare the classes it is disjoint with, and properties its
+        -- instances hold exactly once, outgoing or incoming.
+        -- The rules hold for every writer, checked against the graph as each
+        -- append leaves it, so one batch may create an instance together with
+        -- the relationship it requires. A property's rules cover its
+        -- refinements: a functional property allows one value across all of
+        -- them, and an exactly-once restriction counts all of them. They also
+        -- cover every relationship a read shows for the property, including
+        -- symmetric and inverse views. Initial predicate policies follow the
+        -- same rules as registration.
+        -- A relationship's subject is an instance of its property's domain and
+        -- its object of its range. No concept is an instance of two disjoint
+        -- classes, and a class that would make its instances so cannot be
+        -- declared. Class and property hierarchies have no cycles.
+        -- A declaration the existing graph already breaks is rejected.
+        -- Declarations conflict with every concurrent change to their
+        -- ontology. A write that checked a functional, inverse-functional or
+        -- exactly-once rule conflicts with a concurrent change to the
+        -- relationships it counted.
+        -- Schema records carried by imports describe and export the schema;
+        -- they are not checked.
+
+    @invariant WriteOnceProperties
+        -- A class may declare fields of its instances write-once: a concept
+        -- field, or one key of its attributes. Once an instance holds a value
+        -- for such a field, no write changes or removes it, whoever writes;
+        -- an instance without a value may gain one. The rule binds instances
+        -- of the class and of its subclasses, including instances that existed
+        -- before the declaration.
+
+    @invariant IdentityStableClasses
+        -- A class may declare its instances identity-stable. Such an instance
+        -- cannot be renamed, merged into another concept or deleted, whoever
+        -- writes, and its class cannot change to one whose instances are not
+        -- identity-stable. Merging another concept into it keeps its identity
+        -- and is allowed. The rule binds instances of the class and of its
+        -- subclasses.
+
+    @invariant UriStableClasses
+        -- A class may declare its instances URI-stable, for hosts whose URIs
+        -- encode identity. Such an instance cannot be renamed, whoever writes,
+        -- and its class cannot change to one whose instances are not
+        -- URI-stable; it may still be merged into another concept or deleted.
+        -- An identity-stable instance is also never renamed. The rule binds
+        -- instances of the class and of its subclasses, including instances
+        -- that existed before the declaration.
+
+    @invariant SchemaEvolutionValidated
+        -- A class declaration, a property's schema rules (its refinements,
+        -- equivalents, domain, range, functional and transitive rules, and
+        -- whether it is symmetric, hierarchical or cross-ontology and which
+        -- property is its inverse) and an ontology's metadata may change after
+        -- they are first written, alone or in one
+        -- batch with the data that needs the change. A change names only what
+        -- it changes, and at least one thing. It is checked against every rule the changed schema
+        -- implies, over the whole graph the append leaves, including
+        -- hierarchies that would cycle and classes whose instances would fall
+        -- under two disjoint classes. A change the graph breaks is rejected,
+        -- listing every violation, and records nothing. Changes conflict with
+        -- every concurrent change to their ontology. A property's symmetric,
+        -- inverse, hierarchical and cross-ontology rules shape how reads show
+        -- its relationships, so changing one changes how its existing
+        -- relationships read.
 
     @invariant HierarchyConsistency
         -- Broader and narrower are inverse views of one hierarchy. Updating
@@ -139,12 +373,71 @@ contract ScopedConceptLookup {
     get_concept_by_uri: (ontology: Ontology, uri: String) -> Concept?
     list_concepts: (tenant_id: String, selection: ConceptSelection?) -> List<Concept>
     get_concept_map: (tenant_id: String, selection: ConceptSelection?) -> Any
-    get_relationships: (ontology: Ontology) -> List<ConceptRelationship>
+    get_relationships: (ontology: Ontology, selection: RelationshipSelection?) -> List<ConceptRelationship>
     get_contributions: (ontology: Ontology) -> Any
     get_sources: (ontology: Ontology) -> List<RegisteredSource>
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
+    export_turtle: (ontology: Ontology, revision: Integer?) -> String
+    fuse: (ranked_lists: Any, options: Any?) -> List<Any>
+    bm25_scores: (documents: List<Any>, query: String, options: Any?) -> List<Any>
+    cosine_similarity: (left: List<Any>, right: List<Any>) -> Any?
+    catch_up_index: (ontology: Ontology, index: Any) -> Any
+    index_status: (ontology: Ontology, index: Any) -> Any
+    index_entries: (ontology: Ontology, index: Any) -> List<Any>
+    index_processor: (options: Any?) -> Any
+    late_interaction_score: (query: Any, passages: List<Any>) -> Decimal
+    score_texts: (model: Any, query: String, texts: List<String>) -> Any
+    neighbours: (ontology: Ontology, selection: Any) -> List<Any>
+    expand: (ontology: Ontology, request: Any) -> List<Any>
+    ancestors: (ontology: Ontology, selection: Any) -> List<Any>
+    descendants: (ontology: Ontology, selection: Any) -> List<Any>
+    paths: (ontology: Ontology, request: Any) -> List<Any>
+    subgraph: (ontology: Ontology, request: Any) -> Any
+
+    @invariant SchemaImplicationsAppliedOnRead
+        -- Reading a property's relationships returns those of the property and
+        -- of every property that refines it, each with its own property,
+        -- including the symmetric and inverse views a read shows. Reading a
+        -- class's instances returns the instances of the class and of its
+        -- subclasses. A transitive property's relationships may be read with
+        -- their transitive closure; each inferred relationship is marked as
+        -- inferred and is never stored. Asking for the closure of a property
+        -- that is not transitive is rejected. Equivalent classes have the
+        -- same instances, and equivalent properties the same relationships,
+        -- for every read and every rule: each includes the other's, with its
+        -- subclasses or refinements, and the rules of each bind both. An
+        -- equivalence holds both ways whichever side declares it. Declaring
+        -- one that the existing graph breaks, or one that makes a class
+        -- equivalent to a class it is disjoint with, is rejected. Same-as
+        -- links never merge, rename or change the concepts they link.
+        -- Reads that name no property or
+        -- class return what they returned before.
+
+    @invariant TypedTraversal
+        -- Traversal reads the stored graph over every property, never only the
+        -- hierarchy, and returns ontology-qualified identities, including
+        -- concepts in other ontologies reached through permitted links. It
+        -- applies the implying rules: a property filter includes the
+        -- property's refinements, and symmetric and inverse views are
+        -- followed. Neighbours are read outgoing, incoming or both.
+        -- Spreading activation starts each seed at full activation and
+        -- decays it with depth, weighed by each property; it keeps only
+        -- activations above a minimum and stops beyond a maximum depth, keeps each concept's
+        -- strongest activation, and ranks what it reaches. With the library's
+        -- default weights it ranks a hierarchy exactly as the earlier
+        -- concept-field expansion did. Ancestors and descendants follow the
+        -- hierarchical properties transitively. Paths between two concepts are
+        -- the simple routes over the same relationships, never visiting a
+        -- concept twice, shortest first, within a maximum length and a maximum
+        -- count. A subgraph is the concepts within a depth of seed concepts,
+        -- nearest first within a maximum count, saying when that count cut it,
+        -- with the stored relationships of the followed properties among them,
+        -- each once. A subgraph may instead rank by spreading activation, as
+        -- expansion scores it: the count then keeps the most strongly activated
+        -- concepts, and each carries its activation. Every traversal terminates on cycles and never changes the
+        -- graph.
 
     @invariant QualifiedIdentityRequired
         -- Individual concept lookups require tenant and ontology identity, plus
@@ -164,27 +457,240 @@ contract ScopedConceptLookup {
         -- those concepts affected.
         -- Repeated reads reuse prior projection progress and consume only new
         -- relevant events. Committed updates are visible on the next read.
-        -- Projection progress is isolated by store, tenant and query scope;
-        -- historical reads never advance beyond the requested revision.
-        -- A committed retry reads its request stream without rebuilding the graph.
+        -- Projection progress is isolated by store, tenant and query scope, and
+        -- by the library's projection generation, so progress cached by an
+        -- earlier library is never reused; historical reads never advance
+        -- beyond the requested revision.
+        -- A committed retry reads its request stream and, for its revision, the
+        -- ontology's own append history, without rebuilding the graph.
+
+    @invariant DerivedIndexes
+        -- An index is derived data, never a fact about a concept. A host
+        -- defines each index: which fields of which classes it covers, and what
+        -- turns their text into the index's values: an embedder's vectors, a
+        -- late-interaction model's passages, or a host indexer's own values. A
+        -- field is one of a
+        -- concept's fields, or a path from one of them through the keys of its
+        -- value, such as a value held in the concept's attributes; a value
+        -- absent at a field gives no text. Building, catching up
+        -- or rebuilding an index never writes a graph event and never changes a
+        -- revision or a guard. A change of embedding model builds a new index
+        -- from the concepts' text, with no event written to any concept.
+        -- Indexes are isolated by store, tenant, definition and model. A
+        -- concept carries no vector: a request that names one is rejected by
+        -- name, and history recorded when concepts carried vectors reads
+        -- without them.
+
+    @invariant CheckpointedCatchUp
+        -- Each index records the last graph change it absorbed, stored with
+        -- the index itself so the two change together. Catching up applies the
+        -- changes since that point, including deletions and renames, and is
+        -- idempotent: a change is never applied twice and the recorded point
+        -- never moves backwards, even when several processes catch up the same
+        -- index. A new generation becomes visible all at once. A search catches
+        -- its indexes up before reading by default, so a concept written before
+        -- the search is found; a search that asks for what is available reads
+        -- the index as it stands. Index work needs a stable store identity.
+        -- A host may also keep an index caught up continuously with a processor
+        -- that reacts to graph changes. It runs the same catch-up, so a change
+        -- it receives twice, or one that another process absorbs first, is
+        -- applied once. A failed catch-up leaves the index where it was, and a
+        -- later catch-up absorbs what it missed.
+
+    @invariant BoundedReads
+        -- The work a read or a write does is proportional to what it reads,
+        -- returns or changes, not to the size of the graph. A point read, a
+        -- concept's relationships, a one-hop traversal, a write of one concept
+        -- or relationship, and an index catch-up after one change each cost
+        -- about the same on a graph ten times larger. A read that returns n
+        -- items does work proportional to n. A host that needs n named
+        -- concepts of one or several of its ontologies reads them in one read, each as a point
+        -- read returns it, rather than in n reads. Reading a set of named
+        -- concepts reuses what earlier reads of those concepts stored: the
+        -- events it replays and the cache it writes follow the concepts not
+        -- read before, not the size of the set. A read checks the store
+        -- for changes a fixed number of times, whatever the number of
+        -- concepts it names, on every supported event store. A point read
+        -- costs about the same however many of the ontology's concepts the
+        -- process has read before. The first read
+        -- of a projection in a new process may replay its events once.
+
+    @invariant OptionalCompanions
+        -- Model-backed capabilities, such as a text embedder or a
+        -- late-interaction index, ship as optional companions with their own
+        -- dependencies. A host that uses only the core library carries none of
+        -- their dependencies. A companion implements the core's protocols and
+        -- changes nothing about how the core searches, stores or keeps indexes
+        -- fresh; what it adds describes its own model. When a companion's model
+        -- fails, the failure surfaces as an error, never as a missing, empty or
+        -- substitute result.
+
+    @invariant LateInteractionIndexes
+        -- An index may hold, for each covered concept, the token-level rows a
+        -- host-supplied late-interaction model gives its text, split into
+        -- passages the model chooses. The late-interaction signal ranks such an
+        -- index by exact MaxSim: for each query row, the best dot product over a
+        -- passage's rows, with positions the model marks skipped counting zero,
+        -- summed over the query rows; a concept scores its best passage. Ties
+        -- break by URI. Each result the signal ranks names its best passage, the
+        -- first of equal ones, by position and, when the model gives its
+        -- passages their text, by that text. Such an index is derived data like any other: kept fresh
+        -- by checkpointed catch-up, reusing rows by text, isolated by store,
+        -- tenant, definition and model, and stored without loss of precision.
+        -- The same MaxSim is offered alone, over a query's rows and a text's
+        -- passages, so an application scores texts in memory exactly as the
+        -- index does, and learns how many rows the query's encoding has: the
+        -- ceiling of every score when the model normalises its rows.
+
+    @invariant ColbertCompanion
+        -- An optional companion provides a ColBERT late-interaction model and a
+        -- reranker built on it. The model reproduces the reference ColBERT
+        -- implementation on its checkpoint: a query is its tokens between the
+        -- query markers, padded with mask rows to a fixed number of rows, and a
+        -- document is its tokens between the document markers. Punctuation
+        -- positions of a document are skipped. A text longer than the passage
+        -- size is split into overlapping passages that start and end on word
+        -- boundaries, except that a single word longer than a passage is cut
+        -- within it; a host may instead keep each text whole, cut at the
+        -- model's document length. Each passage carries its text, verbatim from
+        -- the document. A query longer than its rows is cut, and the
+        -- model reports how many tokens it discarded. The model's identity
+        -- names its checkpoint and its passage settings, so a change to either
+        -- builds a new index. The model's files come from a directory the host
+        -- names, or are downloaded once into a cache and each verified by size,
+        -- a truncated or mismatched download being an error naming the file. A
+        -- file missing from a directory the host names is an error naming it;
+        -- the host answers for the files it names. The
+        -- reranker scores each candidate's text against the query by the
+        -- core's MaxSim and ranks by that score; a candidate with no text is
+        -- left out of its ranking.
+
+    @invariant RerankerProtocol
+        -- A host may rerank a search's fused candidates with a reranker it
+        -- supplies. The reranker sees the query and the top candidates, up to a
+        -- stated depth, and returns its order with a score for each, or reports
+        -- that it failed. Each ranked candidate may carry annotations, a map
+        -- the library returns on that result unchanged, so a reranker that
+        -- judges, such as a decision model, keeps its verdicts. A reranker may
+        -- also name candidates to exclude, and those leave the results; the
+        -- results are not refilled from candidates beyond the stated depth.
+        -- Candidates it neither ranks nor excludes keep their fused order after
+        -- the ones it ranked; nothing is dropped unless the reranker excludes
+        -- it. A failed rerank, including an answer of the wrong shape, fails
+        -- the search unless partial results are chosen, in which case the fused
+        -- order stands and the result says the rerank failed.
+
+    @invariant SignalSelection
+        -- A search uses any subset of its signals, graph, lexical, embedding and
+        -- late-interaction, and fuses two or more by weighted reciprocal rank
+        -- fusion; one signal alone ranks by that signal. With no subset named, a
+        -- search uses every signal its request and configuration can serve, as
+        -- before. A named signal that cannot be served, because its input is
+        -- missing or its provider is not configured, is rejected naming it.
+        -- Fusion is also offered alone, over any ranked lists, and so are BM25
+        -- scoring and vector similarity, so applications combine signals the
+        -- same way the library does. Every result also reports, for each signal
+        -- that ranked it, that signal's own score (a term score, an activation,
+        -- a cosine similarity or a MaxSim), so an application can hold a
+        -- signal to its own threshold.
+
+    @invariant SignalFailureIsLoud
+        -- A signal that fails while a search runs fails the search, naming the
+        -- signal and the cause. A caller that chooses partial results receives
+        -- the ranking of the signals that succeeded together with a status for
+        -- every signal, so the gap is visible.
 
     @invariant SearchValidityAndDeterminism
         -- Traversal depth is a nonnegative integer and the result limit is a
         -- positive integer. Signal weights are finite and nonnegative.
         -- Omitted lexical method uses overlap. BM25 uses document frequencies and
-        -- average document length within the requested ontology. Unknown methods reject.
+        -- average document length over the candidates the request's class,
+        -- relationship and attribute filters leave in the requested ontology. Unknown methods reject.
         -- Lexical matching is case-insensitive; equal ranking scores use URI
-        -- order. Seeds and locally reachable broader, narrower and related
-        -- concepts through the requested depth are candidates before the public
-        -- result limit is applied. No hidden candidate cap or activation cutoff
-        -- removes otherwise reachable concepts. Unknown or foreign seeds are ignored.
+        -- order. Seeds and the concepts reachable from them over every property
+        -- through the requested depth are candidates before the public result
+        -- limit is applied, unless the request's graph options name the
+        -- properties, direction, decay, depth, minimum activation or property
+        -- weights, which then rank the graph signal exactly as expand ranks with
+        -- the same options; an option the request leaves out takes the search's
+        -- default (its depth, no minimum activation and no cap), not expand's. Without graph options no hidden candidate cap or
+        -- activation cutoff removes otherwise reachable concepts. A request's
+        -- classes restrict every signal's candidates to instances of those classes
+        -- and their sub-classes before fusion and the limit, and its excluded
+        -- classes remove instances of those classes and their sub-classes, so a
+        -- request can name a class while leaving out one of its sub-classes. A
+        -- request may require relationships: each requirement names a property,
+        -- or several of which any counts, a direction (the candidate as subject
+        -- or as object) and optionally the concepts at the other end, named by
+        -- URI in whichever ontology holds them, and a
+        -- candidate stays only when it has such a relationship through a named
+        -- property or one of its sub-properties, as reads see relationships;
+        -- every requirement must hold. A request may require attribute values: each
+        -- requirement names a path into a candidate's attributes and the values
+        -- allowed there, and a candidate stays only when its value is one of
+        -- them; an absent value counts as nil. A request may set,
+        -- per signal, a floor (candidates scoring below it leave that signal)
+        -- and a window (only that signal's top candidates enter fusion). Within
+        -- a signal the class, relationship and attribute filters apply first,
+        -- then the floor, then the window, then fusion. An included class the
+        -- ontology does not declare has no instances, so it matches nothing; an
+        -- excluded class or a required property the ontology does not declare,
+        -- or a filter with an invalid value, is rejected by name, since it would
+        -- otherwise silently filter nothing. A candidate that leaves a signal takes no part in
+        -- its fusion and reports no score for it. A floor or window naming an
+        -- unknown signal, or with an invalid value, is rejected by name.
+        -- Unknown or foreign seeds are ignored.
         -- Omitted limit and depth use configured defaults. Supplied signal weights
-        -- override the default weight independently for lexical, graph and embedding.
-        -- Optional query embedding providers are called only with supplied query text;
-        -- provider exceptions propagate. Ranking combines signal ranks, not probabilities.
+        -- override the default weight independently for lexical, graph, embedding
+        -- and late interaction.
+        -- A vector index's embedder is called only with supplied query text.
+        -- Ranking combines signal ranks, not probabilities. Unknown request options
+        -- are rejected by name.
         -- Vector comparison requires matching named models, equal dimensions,
         -- finite components and nonzero norms. Invalid vectors contribute no
         -- ranking signal; large finite vectors must not overflow comparison.
+
+    @invariant LosslessExport
+        -- An export holds everything the graph holds, one RDF statement per
+        -- line, in a deterministic order. A concept's description, scope,
+        -- entity type, alternative labels, indicators, parents, identifier and
+        -- attributes are all written; the label and description carry no
+        -- language tag, and the labels and comments given in a language carry
+        -- its tag. Its see-also and is-defined-by annotations are written, and
+        -- the header's version, license, creator and prefixes. A compact name
+        -- whose prefix the ontology declares is written in the namespace that
+        -- prefix abbreviates and reads back as the same compact name. An
+        -- export that would write two names of one kind (concepts, classes or
+        -- predicates) at the same IRI is refused, naming them. A scalar
+        -- attribute is a typed literal; a keyword or a nil is a literal of a
+        -- library datatype; a nested value is one JSON literal
+        -- when JSON represents it exactly and otherwise one literal of the
+        -- library's EDN datatype. Each relationship is a statement on a stable
+        -- IRI derived from its identifier, carrying its metadata. Declared
+        -- classes and predicate policies are written as OWL. Library fields use
+        -- one library vocabulary namespace. A statement the library holds
+        -- without understanding it is written so that it reads back as that
+        -- same statement, never as a concept field or anything else.
+        -- Importing an export into a fresh ontology with the same header
+        -- reproduces the same concepts, relationships, classes, policies and
+        -- such statements (a statement is its subject, predicate, object or
+        -- literal, language and datatype; a part that is absent and a part
+        -- that is empty are the same), and exporting it again yields the
+        -- identical text.
+
+    @invariant TaggedTextAndPrefixesAreChecked
+        -- A language tag is a well-formed BCP 47 tag, a prefix name a
+        -- well-formed Turtle prefix and its namespace an absolute IRI. A
+        -- prefix the library already uses (rdf, rdfs, owl, skos, xsd, dcterms)
+        -- cannot be declared with another namespace. A request that breaks
+        -- any of these is refused, naming it. Changing the prefixes replaces
+        -- the whole map.
+
+    @invariant TurtleHoldsTheSameStatements
+        -- The Turtle rendering of an export declares every prefix it uses and
+        -- holds exactly the statements of the N-Triples export, one per line;
+        -- a name whose local part Turtle cannot abbreviate is written as a
+        -- full IRI.
 
     @invariant ScopedSearchAndExport
         -- Reads never cross tenant boundaries. Concept collections follow the
@@ -206,6 +712,10 @@ contract GraphContributions {
     import_contribution: (ontology: Ontology, request: ContributionRequest) -> Contribution
     import_rdf: (ontology: Ontology, request: ContributionRequest, ntriples: String) -> Contribution
     register_predicate: (ontology: Ontology, policy: PredicatePolicy) -> PredicatePolicy
+    declare_class: (ontology: Ontology, declaration: ClassDeclaration) -> ClassDeclaration
+    update_class: (declaration: ClassDeclaration, changes: Any) -> ClassDeclaration
+    update_predicate: (policy: PredicatePolicy, changes: Any) -> PredicatePolicy
+    update_ontology: (ontology: Ontology, changes: Any) -> Ontology
 
     @invariant ContributionIdentity
         -- Idempotency is tenant and ontology scoped. Same key and same request
@@ -217,6 +727,11 @@ contract GraphContributions {
         -- Content hash identifies source bytes, not every interpretation of them:
         -- a new key may re-extract unchanged content under another producer.
         -- Imports are additive upserts, not implicit deletion of older knowledge.
+        -- An imported concept's provenance names the import's source and
+        -- producer. An import entry without an entity type takes its scope,
+        -- else Concept, so replacing a stored concept from such an entry replaces
+        -- its entity type too (an export's own import keeps a missing entity
+        -- type missing).
 
     @invariant ResolvedContributionChanges
         -- Each accepted contribution records only changed resolved records and
@@ -234,8 +749,14 @@ contract GraphContributions {
     @invariant DeterministicResolutionAndMerge
         -- Explicit resolution policy combines exact identity, normalized labels
         -- and type-compatible matching. Both normalized-label and semantic matching
-        -- require the same entity type; semantic comparisons require comparable
-        -- supplied embeddings. Existing manual identities remain canonical.
+        -- require the same entity type. Semantic matching embeds each incoming
+        -- concept's text with a vector index the host defines and compares it
+        -- with that index, caught up to the import; with several vector indexes
+        -- the policy names one, and a similarity threshold with no vector index
+        -- is rejected, while label matching works as before. Resolution runs
+        -- only when the policy asks for label matching; a similarity threshold
+        -- adds matching by meaning to it. Existing manual identities remain
+        -- canonical.
         -- A supplied similarity threshold must be finite and between zero and one.
         -- Rewrite all edges to canonical identities, upsert changed concepts,
         -- retain mappings and bounded match scores, and validate the merged
@@ -273,10 +794,16 @@ entity Ontology {
     scope: Any?
     description: String?
     base_uri: String?
+    version: String?
+    license: String?
+    creator: String?
+    -- prefixes maps a prefix name to the namespace IRI it abbreviates.
+    prefixes: Any?
     revision: Integer
     created_at: Timestamp
     concepts: Concept with ontology = this
     predicate_policies: PredicatePolicy with ontology = this
+    classes: ClassDeclaration with ontology = this
 }
 
 entity Concept {
@@ -292,8 +819,12 @@ entity Concept {
     broader_uris: List<String>
     indicators: List<String>?
     attributes: Any?
-    embedding: Any?
-    embedding_model: Any?
+    -- labels and comments map a language tag to text in that language;
+    -- label and description stay the concept's untagged text.
+    labels: Any?
+    comments: Any?
+    see_also: List<String>?
+    is_defined_by: String?
     created_at: Timestamp
     updated_at: Timestamp?
 
@@ -302,6 +833,7 @@ entity Concept {
 }
 
 entity ConceptRelationship {
+    relationship_id: String
     source: Concept
     target: Concept
     predicate: String
@@ -322,6 +854,25 @@ entity PredicatePolicy {
     symmetric: Boolean
     inverse: String?
     hierarchical: Boolean
+    refines: List<String>
+    domain: String?
+    range: String?
+    functional: Boolean
+    inverse_functional: Boolean
+    transitive: Boolean
+    equivalent_to: List<String>
+}
+
+entity ClassDeclaration {
+    ontology: Ontology
+    name: String
+    superclasses: List<String>
+    disjoint_with: List<String>
+    exactly_once: List<Any>
+    write_once: List<Any>
+    identity_stable: Boolean
+    equivalent_to: List<String>
+    uri_stable: Boolean
 }
 
 entity RegisteredSource {
@@ -351,9 +902,13 @@ config {
 }
 
 rule InitializeOntology {
-    when: InitializeOntologyRequested(consumer, name, scope, description, base_uri, predicate_policies)
+    when: InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, version, license, creator, prefixes, predicate_policies)
     requires: nonblank(name)
-    let ontology_id = new_identifier()
+    -- Creation needs an untaken identifier; a request repeating an existing
+    -- identifier with the same definition creates nothing and replays the
+    -- original result (CallerChosenIdentifiers).
+    requires: requested_ontology_id = null or not ontology_identifier_taken(consumer, requested_ontology_id)
+    let ontology_id = requested_ontology_id ?? new_identifier()
     ensures:
         let ontology = Ontology.created(
             tenant_id: consumer.tenant_id,
@@ -362,6 +917,10 @@ rule InitializeOntology {
             scope: scope,
             description: description,
             base_uri: base_uri,
+            version: version,
+            license: license,
+            creator: creator,
+            prefixes: prefixes,
             revision: 1,
             created_at: now
         )
@@ -372,8 +931,9 @@ rule InitializeOntology {
     @guidance
         -- Initial policies combine supplied policies with defaults. skos:broader
         -- is hierarchical with inverse skos:narrower; skos:narrower has inverse
-        -- skos:broader. skos:related and owl:sameAs are symmetric;
-        -- rdfs:subClassOf is hierarchical. Supplied policies override defaults.
+        -- skos:broader. skos:related is symmetric, and owl:sameAs is symmetric
+        -- and transitive; rdfs:subClassOf is hierarchical. Supplied policies
+        -- override defaults.
 }
 
 rule AddConcept {
@@ -384,9 +944,10 @@ rule AddConcept {
     requires: ontology.concepts.none(concept => concept.uri = definition.uri)
     requires: definition.broader_uris = null or definition.broader_uris.all(uri => ontology.concepts.any(concept => concept.uri = uri))
     requires: hierarchy_definition_is_valid(ontology, definition)
+    requires: definition.concept_id = null or not concept_identifier_taken(ontology, definition.concept_id)
 
     ensures: Concept.created(
-        concept_id: new_identifier(),
+        concept_id: definition.concept_id ?? new_identifier(),
         ontology: ontology,
         uri: definition.uri,
         label: definition.label,
@@ -398,8 +959,10 @@ rule AddConcept {
         broader_uris: definition.broader_uris ?? [],
         indicators: definition.indicators,
         attributes: definition.attributes,
-        embedding: definition.embedding,
-        embedding_model: definition.embedding_model,
+        labels: definition.labels,
+        comments: definition.comments,
+        see_also: definition.see_also,
+        is_defined_by: definition.is_defined_by,
         created_at: now,
         updated_at: null
     )
@@ -433,10 +996,14 @@ rule UpdateConcept {
             concept.indicators = changes.indicators
         if changes.attributes != null:
             concept.attributes = changes.attributes
-        if embedding_change_supplied(changes):
-            concept.embedding = changes.embedding
-        if embedding_model_change_supplied(changes):
-            concept.embedding_model = changes.embedding_model
+        if changes.labels != null:
+            concept.labels = changes.labels
+        if changes.comments != null:
+            concept.comments = changes.comments
+        if changes.see_also != null:
+            concept.see_also = changes.see_also
+        if changes.is_defined_by != null:
+            concept.is_defined_by = changes.is_defined_by
         concept.updated_at = now
     ensures: ontology.revision = ontology.revision + 1
     @guidance
@@ -474,16 +1041,91 @@ rule MergeConcepts {
 }
 
 rule RegisterPredicate {
-    when: PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical)
+    when: PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
+        refines, domain, range, functional, inverse_functional, transitive, equivalent_to)
     requires: nonblank(predicate)
     requires: registered_policy(ontology, predicate) = null
+    requires: refines.all(general => registered_policy(ontology, general) != null)
+    requires: domain = null or declared_class(ontology, domain) != null
+    requires: range = null or declared_class(ontology, range) != null
+    requires: equivalent_to.all(other => registered_policy(ontology, other) != null)
+    requires: graph_satisfies_policy(ontology, predicate, domain, range, functional,
+        inverse_functional, equivalent_to)
     ensures: PredicatePolicy.created(ontology: ontology, predicate: predicate,
-        cross_ontology: cross_ontology, symmetric: symmetric, inverse: inverse, hierarchical: hierarchical)
+        cross_ontology: cross_ontology, symmetric: symmetric, inverse: inverse, hierarchical: hierarchical,
+        refines: refines, domain: domain, range: range, functional: functional,
+        inverse_functional: inverse_functional, transitive: transitive, equivalent_to: equivalent_to)
+    ensures: ontology.revision = ontology.revision + 1
+}
+
+rule DeclareClass {
+    when: ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
+        write_once, identity_stable, equivalent_to, uri_stable)
+    requires: nonblank(name)
+    requires: declared_class(ontology, name) = null
+    requires: superclasses.all(general => declared_class(ontology, general) != null)
+    requires: disjoint_with.all(other => declared_class(ontology, other) != null)
+    requires: equivalent_to.all(other => declared_class(ontology, other) != null)
+    requires: restricted_properties_registered(ontology, exactly_once)
+    requires: write_once_fields_valid(write_once)
+    requires: graph_satisfies_class(ontology, name, superclasses, disjoint_with, exactly_once,
+        equivalent_to)
+    ensures: ClassDeclaration.created(ontology: ontology, name: name, superclasses: superclasses,
+        disjoint_with: disjoint_with, exactly_once: exactly_once, write_once: write_once,
+        identity_stable: identity_stable, equivalent_to: equivalent_to,
+        uri_stable: uri_stable)
+    ensures: ontology.revision = ontology.revision + 1
+}
+
+rule UpdateClassDeclaration {
+    when: ClassUpdateRequested(declaration, changes)
+    requires: class_changes_valid(declaration, changes)
+    requires: graph_satisfies_schema_after(declaration.ontology, changes)
+    ensures: declaration.superclasses = updated_superclasses(declaration, changes)
+    ensures: declaration.disjoint_with = updated_disjoint_with(declaration, changes)
+    ensures: declaration.exactly_once = updated_exactly_once(declaration, changes)
+    ensures: declaration.write_once = updated_write_once(declaration, changes)
+    ensures: declaration.identity_stable = updated_identity_stable(declaration, changes)
+    ensures: declaration.equivalent_to = updated_equivalent_to(declaration, changes)
+    ensures: declaration.uri_stable = updated_uri_stable(declaration, changes)
+    ensures: declaration.ontology.revision = declaration.ontology.revision + 1
+}
+
+rule UpdatePredicatePolicy {
+    when: PredicateUpdateRequested(policy, changes)
+    requires: predicate_changes_valid(policy, changes)
+    requires: graph_satisfies_schema_after(policy.ontology, changes)
+    ensures: policy.refines = updated_refines(policy, changes)
+    ensures: policy.domain = updated_domain(policy, changes)
+    ensures: policy.range = updated_range(policy, changes)
+    ensures: policy.functional = updated_functional(policy, changes)
+    ensures: policy.inverse_functional = updated_inverse_functional(policy, changes)
+    ensures: policy.transitive = updated_transitive(policy, changes)
+    ensures: policy.equivalent_to = updated_equivalent_to(policy, changes)
+    ensures: policy.symmetric = updated_symmetric(policy, changes)
+    ensures: policy.inverse = updated_inverse(policy, changes)
+    ensures: policy.hierarchical = updated_hierarchical(policy, changes)
+    ensures: policy.cross_ontology = updated_cross_ontology(policy, changes)
+    ensures: policy.ontology.revision = policy.ontology.revision + 1
+}
+
+rule UpdateOntologyMetadata {
+    when: OntologyUpdateRequested(ontology, name, description, scope, base_uri, version, license, creator, prefixes)
+    requires: name = null or nonblank(name)
+    requires: name != null or description != null or scope != null or base_uri != null or version != null or license != null or creator != null or prefixes != null
+    ensures: ontology.name = name ?? ontology.name
+    ensures: ontology.description = description ?? ontology.description
+    ensures: ontology.scope = scope ?? ontology.scope
+    ensures: ontology.base_uri = base_uri ?? ontology.base_uri
+    ensures: ontology.version = version ?? ontology.version
+    ensures: ontology.license = license ?? ontology.license
+    ensures: ontology.creator = creator ?? ontology.creator
+    ensures: ontology.prefixes = prefixes ?? ontology.prefixes
     ensures: ontology.revision = ontology.revision + 1
 }
 
 rule LinkConcepts {
-    when: RelationshipCreationRequested(source, target, predicate, metadata)
+    when: RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
     let policy = registered_policy(source.ontology, predicate)
     requires: source != target
     requires: policy != null
@@ -491,12 +1133,34 @@ rule LinkConcepts {
     requires: policy.cross_ontology or source.ontology = target.ontology
     requires: source.outgoing.none(edge => edge.target = target and edge.predicate = predicate)
     requires: hierarchy_remains_valid(source, target, policy)
-    ensures: ConceptRelationship.created(source: source, target: target,
+    requires: requested_relationship_id = null or not (relationship_identifier_taken(source.ontology, requested_relationship_id) or relationship_identifier_taken(target.ontology, requested_relationship_id))
+    ensures: ConceptRelationship.created(relationship_id: requested_relationship_id ?? new_identifier(),
+        source: source, target: target,
         predicate: predicate, metadata: metadata, created_at: now)
     ensures: source.ontology.revision = source.ontology.revision + 1
     ensures:
         if target.ontology != source.ontology:
             target.ontology.revision = target.ontology.revision + 1
+}
+
+rule UpdateRelationshipMetadata {
+    when: RelationshipMetadataUpdateRequested(relationship, metadata)
+    requires: exists relationship
+    ensures: relationship.metadata = metadata
+    ensures: relationship.source.ontology.revision = relationship.source.ontology.revision + 1
+    ensures:
+        if relationship.target.ontology != relationship.source.ontology:
+            relationship.target.ontology.revision = relationship.target.ontology.revision + 1
+}
+
+rule RetractRelationship {
+    when: RelationshipRetractionRequested(relationship)
+    requires: exists relationship
+    ensures: not exists relationship
+    ensures: relationship.source.ontology.revision = relationship.source.ontology.revision + 1
+    ensures:
+        if relationship.target.ontology != relationship.source.ontology:
+            relationship.target.ontology.revision = relationship.target.ontology.revision + 1
 }
 
 rule ImportContribution {
@@ -586,14 +1250,22 @@ invariant SourceVersionsAreScoped {
 surface OntologyGraph {
     facing consumer: OntologyConsumer
     provides:
-        InitializeOntologyRequested(consumer, name, scope, description, base_uri, predicate_policies)
+        InitializeOntologyRequested(consumer, requested_ontology_id, name, scope, description, base_uri, version, license, creator, prefixes, predicate_policies)
         ConceptCreationRequested(ontology, definition)
         ConceptUpdateRequested(ontology, concept, changes)
         ConceptDeletionRequested(ontology, concept)
         ConceptRenameRequested(ontology, concept, new_uri)
         ConceptMergeRequested(ontology, source, target)
-        RelationshipCreationRequested(source, target, predicate, metadata)
-        PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical)
+        RelationshipCreationRequested(source, target, predicate, metadata, requested_relationship_id)
+        RelationshipMetadataUpdateRequested(relationship, metadata)
+        RelationshipRetractionRequested(relationship)
+        PredicateRegistrationRequested(ontology, predicate, cross_ontology, symmetric, inverse, hierarchical,
+            refines, domain, range, functional, inverse_functional, transitive, equivalent_to)
+        ClassDeclarationRequested(ontology, name, superclasses, disjoint_with, exactly_once,
+            write_once, identity_stable, equivalent_to, uri_stable)
+        ClassUpdateRequested(declaration, changes)
+        PredicateUpdateRequested(policy, changes)
+        OntologyUpdateRequested(ontology, name, description, scope, base_uri, version, license, creator, prefixes)
         ContributionImportRequested(ontology, request)
         GraphSearchRequested(ontology, request)
         GraphExportRequested(ontology, revision)
@@ -603,6 +1275,7 @@ surface OntologyGraph {
         Concept
         ConceptRelationship
         PredicatePolicy
+        ClassDeclaration
         RegisteredSource
         for contribution in Contributions where contribution.ontology.tenant_id = consumer.tenant_id:
             contribution.idempotency_key

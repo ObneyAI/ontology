@@ -1,0 +1,26 @@
+
+Testing ai.obney.ontology.point-reads-one-model-test
+
+FAIL in (reading-many-concepts-keeps-a-fixed-number-of-cache-entries-on-every-store) (point_reads_one_model_test.clj:55)
+in-memory
+reading 300 concepts by URI and by id adds a fixed number of cache entries: 599
+expected: (<= grown 4)
+  actual: (not (<= 599 4))
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+
+FAIL in (reading-many-concepts-keeps-a-fixed-number-of-cache-entries-on-every-store) (point_reads_one_model_test.clj:55)
+sqlite
+reading 300 concepts by URI and by id adds a fixed number of cache entries: 599
+expected: (<= grown 4)
+  actual: (not (<= 599 4))
+
+FAIL in (reading-many-concepts-keeps-a-fixed-number-of-cache-entries-on-every-store) (point_reads_one_model_test.clj:55)
+postgres
+reading 300 concepts by URI and by id adds a fixed number of cache entries: 599
+expected: (<= grown 4)
+  actual: (not (<= 599 4))
+
+Ran 1 tests containing 9 assertions.
+3 failures, 0 errors.

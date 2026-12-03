@@ -1,6 +1,7 @@
 {:paths ["src" "resources"]
  :deps {metosin/malli {:mvn/version "0.17.0"}
         org.clojure/clojure {:mvn/version "1.12.0"}
+        org.clojure/data.fressian {:mvn/version "1.1.0"}
         obneyai/grain-core-v2
         {:git/url "https://github.com/ObneyAI/grain.git"
          :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
@@ -11,11 +12,26 @@
                                  :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
                                  :deps/root "projects/grain-event-store-sqlite-v3"}}
                    :main-opts ["-m" "ai.obney.ontology.benchmark"]}
+           :audit {:extra-paths ["test"]
+                   :extra-deps {org.clojure/test.check {:mvn/version "1.1.3"}
+                                obneyai/grain-event-store-sqlite-v3
+                                {:git/url "https://github.com/ObneyAI/grain.git"
+                                 :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
+                                 :deps/root "projects/grain-event-store-sqlite-v3"}
+                                obneyai/grain-event-store-postgres-v3
+                                {:git/url "https://github.com/ObneyAI/grain.git"
+                                 :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
+                                 :deps/root "projects/grain-event-store-postgres-v3"}}
+                   :main-opts ["scripts/mutation_audit.clj"]}
            :profile {:main-opts ["-m" "ai.obney.ontology.profile"]}
            :test {:extra-paths ["test" "bench"]
                   :extra-deps {org.clojure/test.check {:mvn/version "1.1.3"}
                                obneyai/grain-event-store-sqlite-v3
                                {:git/url "https://github.com/ObneyAI/grain.git"
                                 :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
-                                :deps/root "projects/grain-event-store-sqlite-v3"}}
+                                :deps/root "projects/grain-event-store-sqlite-v3"}
+                               obneyai/grain-event-store-postgres-v3
+                               {:git/url "https://github.com/ObneyAI/grain.git"
+                                :git/sha "dbf5b5229aad09785e40f71e96adf65c90f971d5"
+                                :deps/root "projects/grain-event-store-postgres-v3"}}
                   :main-opts ["-m" "ai.obney.ontology.test-runner"]}}}

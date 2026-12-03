@@ -80,7 +80,7 @@
     (try
       (let [oid (h/graph ctx)
             a (dissoc (h/request ctx oid [(h/concept "urn:a")]) :expected-revision)
-            b (dissoc (h/request ctx oid [(h/concept "urn:b")]) :expected-revision)
+            b (dissoc (h/request ctx oid [(assoc (h/concept "urn:a") :label "Other")]) :expected-revision)
             barrier (java.util.concurrent.CyclicBarrier. 2)
             read-state #'state/read-state
             original @read-state

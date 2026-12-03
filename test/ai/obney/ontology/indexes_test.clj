@@ -25,18 +25,15 @@
   (h/with-context [ctx]
     (let [oid (h/graph ctx) _ (h/add! ctx oid "urn:a") _ (h/add! ctx oid "urn:b")
           child (h/ok! (o/create-concept! ctx oid (assoc (h/concept "urn:child") :label "Old_Label"
-                                                       :alt-labels ["Alias"] :broader ["urn:a"]
-                                                       :embedding-model "m" :embedding [1 0])))]
+                                                       :alt-labels ["Alias"] :broader ["urn:a"])))]
       (check-indexes (graph-state ctx oid))
       (h/ok! (o/update-concept! ctx oid (:concept-id child)
-                               {:changes {:label "New-Label" :broader ["urn:b"] :embedding [1 0 0]}}))
+                               {:changes {:label "New-Label" :broader ["urn:b"]}}))
       (let [s (graph-state ctx oid)]
         (check-indexes s)
         (is (= #{[oid "urn:child"]} (get-in s [:indexes :labels [oid :domain "new label"]])))
         (is (nil? (get-in s [:indexes :labels [oid :domain "old label"]])))
         (is (= #{[oid "urn:child"]} (get-in s [:indexes :labels [oid :domain "alias"]])))
-        (is (nil? (get-in s [:indexes :embeddings [oid :domain "m" 2]])))
-        (is (= #{[oid "urn:child"]} (get-in s [:indexes :embeddings [oid :domain "m" 3]])))
         (is (= #{(state/edge-key (state/edge oid "urn:child" "skos:broader" "urn:b"))}
                (state/parent-keys s oid "urn:child"))))
       (let [input (h/request ctx oid [(assoc (h/concept "urn:child") :broader [] :alt-labels ["Replacement"])])
@@ -79,10 +76,8 @@
 (def matching-record
   (gen/let [label (gen/elements ["Alpha" " alpha " "Beta" "New-Label" ""])
             alias (gen/elements [[] ["ALPHA"] ["new_label"]])
-            type (gen/elements [:domain "Other"])
-            model (gen/elements [nil "m" "other"])
-            embedding (gen/elements [nil [1 0] [0 1] [0 0] [1 0 0]])]
-    {:label label :alt-labels alias :entity-type type :embedding-model model :embedding embedding}))
+            type (gen/elements [:domain "Other"])]
+    {:label label :alt-labels alias :entity-type type}))
 (defn matching-result [result]
   (assoc (select-keys result [:canonical-map :exact-matches :semantic-matches]) :matches (set (:matches result))))
 (deftest indexed-resolution-agrees-with-unfiltered-resolution
@@ -324,7 +319,7 @@
     (let [oid (h/graph ctx)
           created (h/ok! (o/create-concept! ctx oid
                           (assoc (h/concept "urn:item") :alt-labels ["Old alias"]
-                                 :provenance {:old true} :embedding-model "m" :embedding [1 0])))
+                                 :provenance {:old true})))
           cid (:concept-id created)
           original (o/get-concept ctx oid cid)]
       (h/ok! (o/update-concept! ctx oid cid {:changes {:scope :new-scope}}))
@@ -347,8 +342,6 @@
         (is (nil? (get-in s [:indexes :labels [oid :new-scope "old alias"]])))
         (is (nil? (get-in s [:indexes :labels [oid "NewType" "old alias"]])))
         (is (= #{[oid "urn:item"]} (get-in s [:indexes :labels [oid "NewType" "new alias"]])))
-        (is (nil? (get-in s [:indexes :embeddings [oid :new-scope "m" 2]])))
-        (is (= #{[oid "urn:item"]} (get-in s [:indexes :embeddings [oid "NewType" "m" 2]])))
         (h/with-context [fresh]
           (h/replay! ctx fresh)
           (is (= current (o/get-concept fresh oid cid)))

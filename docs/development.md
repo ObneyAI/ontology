@@ -19,6 +19,15 @@ Update the behavioral specification and its test mappings when a public contract
 
 For full verification, run `bash scripts/verify-tests.sh` with Python 3, the Allium CLI, and the Clojure CLI on your path. It checks the specification and coverage checker, runs the suite and extended property tests, and audits mutations. It writes its results under `evidence/`.
 
+The script also runs each companion's tests from its own directory, because a companion has its own dependency root. Run one by hand the same way.
+
+```sh
+(cd companions/embed-djl && clojure -M:test)
+(cd companions/colbert && clojure -M:test)
+```
+
+The mutation audit (`scripts/mutation_audit.clj`) checks that the tests notice a broken rule. Each mutant replaces one function with a faulty version and names an existing test. The test must pass without the mutant and fail with it. Run it with `clojure -M:audit`. Add a mutant for a rule whose breakage no test would catch.
+
 ## Measure performance
 
 The storage benchmark runs each case in a fresh JVM against the in-memory and SQLite stores. Choose a new output directory for each run.

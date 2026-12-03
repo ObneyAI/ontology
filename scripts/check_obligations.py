@@ -24,7 +24,7 @@ def verify():
     rows = ledger['obligations']
     assert set(rows) == expected, f'Coverage mismatch: missing={expected-set(rows)}, obsolete={set(rows)-expected}'
     tests = {}
-    for path in (ROOT / 'test/ai/obney/ontology').glob('*_test.clj'):
+    for path in [*(ROOT / 'test/ai/obney/ontology').glob('*_test.clj'), *ROOT.glob('companions/*/test/ai/obney/ontology/*_test.clj')]:
         source = path.read_text()
         ns = re.search(r'\(ns\s+(\S+)', source)[1]
         for match in re.finditer(r'\(deftest\s+(\S+)', source):

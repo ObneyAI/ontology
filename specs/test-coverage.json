@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "4c06c7ea27b9facbcfc8970700977d6f826ba4ee9fdeb4a80807fd901a7b41fc",
+  "spec_sha256": "20362d6866eaf8efd44cf58cbd7e17d9d555a72126fb2679a465241086378a1a",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -11,7 +11,7 @@
     "value-equality.ConceptDefinition": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/typed-mutation-fields-are-validated",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.boundary-test/concept-id-lookup-is-scoped-and-returns-current-views"
@@ -21,7 +21,7 @@
     "entity-fields.ConceptDefinition": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/typed-mutation-fields-are-validated",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.boundary-test/concept-id-lookup-is-scoped-and-returns-current-views"
@@ -31,7 +31,7 @@
     "value-equality.ConceptChanges": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.mutation-test/typed-mutation-fields-are-validated",
@@ -43,7 +43,7 @@
     "entity-fields.ConceptChanges": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.mutation-test/typed-mutation-fields-are-validated",
@@ -85,7 +85,7 @@
     "contract-signature.CustomOntologyMutation.create_concept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -94,7 +94,7 @@
     "contract-signature.CustomOntologyMutation.update_concept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -111,28 +111,28 @@
     "contract-signature.ScopedConceptLookup.get_ontology": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "contract-signature.ScopedConceptLookup.list_ontologies": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "contract-signature.ScopedConceptLookup.ontology_exists": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "contract-signature.ScopedConceptLookup.get_concept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.boundary-test/concept-id-lookup-is-scoped-and-returns-current-views",
         "ai.obney.ontology.structural-test/uuid-point-streams-are-scoped-incremental-and-replayable",
         "ai.obney.ontology.api-schemas-test/public-schemas-cover-real-command-and-read-results",
@@ -143,7 +143,7 @@
     "contract-signature.ScopedConceptLookup.list_concepts": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/concept-map-shares-list-scoping-and-error-contract",
         "ai.obney.ontology.api-schemas-test/public-schemas-cover-real-command-and-read-results",
         "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay"
@@ -197,42 +197,42 @@
     "entity-fields.Ontology": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "entity-optional.Ontology.scope": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "entity-optional.Ontology.description": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "entity-optional.Ontology.base_uri": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "entity-relationship.Ontology.concepts": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Public ontology map exposes UUID ontology-id, name, optional domain scope/description/base-uri, integer revision and ISO timestamp. Tenant is supplied by the read context rather than repeated on the returned map."
     },
     "entity-fields.Concept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.boundary-test/concept-id-lookup-is-scoped-and-returns-current-views"
       ],
@@ -241,63 +241,49 @@
     "entity-optional.Concept.scope": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-optional.Concept.provenance": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-optional.Concept.indicators": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-optional.Concept.attributes": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
-      ],
-      "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
-    },
-    "entity-optional.Concept.embedding": {
-      "tests": [
-        "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
-      ],
-      "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
-    },
-    "entity-optional.Concept.embedding_model": {
-      "tests": [
-        "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-optional.Concept.updated_at": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-relationship.Concept.outgoing": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
     "entity-relationship.Concept.incoming": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Read map exposes ontology-id and URI, strings label/description, optional scope/provenance/indicators/attributes/embedding/model and ISO timestamps. :broader is a set of parent URIs, not a stored ordered list."
     },
@@ -363,7 +349,7 @@
     "rule-success.InitializeOntology": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.mutation-test/ontology-initializes-default-and-supplied-predicate-policies"
       ],
@@ -372,7 +358,7 @@
     "rule-failure.InitializeOntology.1": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.mutation-test/ontology-initializes-default-and-supplied-predicate-policies"
       ],
@@ -381,7 +367,7 @@
     "rule-success.AddConcept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -390,7 +376,7 @@
     "rule-failure.AddConcept.1": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -399,7 +385,7 @@
     "rule-failure.AddConcept.2": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -408,7 +394,7 @@
     "rule-failure.AddConcept.3": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -417,7 +403,7 @@
     "rule-failure.AddConcept.4": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -426,7 +412,7 @@
     "rule-failure.AddConcept.5": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -435,7 +421,7 @@
     "rule-failure.AddConcept.6": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -444,7 +430,7 @@
     "rule-entity-creation.AddConcept.1": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles"
       ],
@@ -453,7 +439,7 @@
     "rule-success.UpdateConcept": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -466,7 +452,7 @@
     "rule-failure.UpdateConcept.1": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -478,7 +464,7 @@
     "rule-failure.UpdateConcept.2": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -490,7 +476,7 @@
     "rule-failure.UpdateConcept.3": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -502,7 +488,7 @@
     "rule-failure.UpdateConcept.4": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -514,7 +500,7 @@
     "rule-failure.UpdateConcept.5": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -526,7 +512,7 @@
     "rule-failure.UpdateConcept.6": {
       "tests": [
         "ai.obney.ontology.mutation-test/lifecycle-fields-and-query-filters",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates",
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates",
         "ai.obney.ontology.mutation-test/invalid-manual-mutations-are-atomic",
         "ai.obney.ontology.boundary-test/manual-hierarchy-maintains-inverses-and-rejects-cycles",
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
@@ -863,7 +849,8 @@
         "ai.obney.ontology.property-test/generated-mutation-sequences-match-independent-model-and-replay",
         "ai.obney.ontology.indexes-test/indexes-follow-manual-and-contribution-updates-and-replay",
         "ai.obney.ontology.indexes-test/hierarchy-and-connections-survive-removing-one-of-parallel-edges",
-        "ai.obney.ontology.indexes-test/connected-indexes-preserve-cross-ontology-cycle-validation"
+        "ai.obney.ontology.indexes-test/connected-indexes-preserve-cross-ontology-cycle-validation",
+        "ai.obney.ontology.narrower-link-validation-test/a-narrower-link-is-refused-wherever-its-broader-link-would-be"
       ],
       "review": "Manual and imported hierarchy changes share validation; generated model checks inverse parent/child sets and rejects reachable cycles at each step. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract."
     },
@@ -880,19 +867,40 @@
     },
     "prose.SearchValidityAndDeterminism": {
       "tests": [
-        "ai.obney.ontology.search-test/graph-search-obeys-depth-and-scoped-seeds",
-        "ai.obney.ontology.search-test/lexical-search-is-case-insensitive-and-stable-on-ties",
-        "ai.obney.ontology.search-test/weighted-fusion-controls-ranking",
-        "ai.obney.ontology.search-test/invalid-search-arguments-are-rejected",
-        "ai.obney.ontology.search-test/unusable-vectors-do-not-participate-in-ranking",
-        "ai.obney.ontology.search-test/finite-large-vectors-cannot-produce-nan-scores",
-        "ai.obney.ontology.boundary-test/absent-vector-models-are-not-comparable",
-        "ai.obney.ontology.search-test/graph-search-honors-large-limits-and-deep-traversal",
+        "ai.obney.ontology.search-signal-floors-windows-test/a-floor-drops-a-signals-candidates-below-it-and-keeps-one-equal-to-it",
+        "ai.obney.ontology.search-signal-floors-windows-test/a-window-keeps-a-signals-top-candidates-and-the-rest-get-no-contribution-from-it",
+        "ai.obney.ontology.search-signal-floors-windows-test/a-search-with-a-floor-and-a-window-agrees-with-composing-expand-late-interaction-and-fuse-by-hand",
+        "ai.obney.ontology.search-signal-floors-windows-test/every-rejection-names-the-option",
+        "ai.obney.ontology.search-options-test/classes-limit-every-signal-to-those-classes-and-their-subclasses-before-the-limit-on-every-store",
+        "ai.obney.ontology.search-options-test/a-class-filter-leaves-searches-without-one-unchanged",
+        "ai.obney.ontology.search-options-test/the-graph-signal-with-options-ranks-exactly-as-expand-with-the-same-options",
+        "ai.obney.ontology.search-options-test/invalid-class-and-graph-options-are-rejected-naming-the-option",
+        "ai.obney.ontology.search-options-test/get-concepts-and-get-concept-map-take-classes-as-the-plural-of-class",
+        "ai.obney.ontology.no-concept-vectors-test/a-search-reads-vectors-only-from-a-vector-index",
         "ai.obney.ontology.property-test/generated-search-agrees-with-independent-reachability",
         "ai.obney.ontology.search-test/bm25-scopes-term-statistics-and-preserves-the-overlap-default",
-        "ai.obney.ontology.search-test/bm25-uses-term-frequency-and-document-length"
+        "ai.obney.ontology.search-test/bm25-uses-term-frequency-and-document-length",
+        "ai.obney.ontology.search-test/finite-large-vectors-cannot-produce-nan-scores",
+        "ai.obney.ontology.search-test/graph-search-honors-large-limits-and-deep-traversal",
+        "ai.obney.ontology.search-test/graph-search-obeys-depth-and-scoped-seeds",
+        "ai.obney.ontology.search-test/invalid-search-arguments-are-rejected",
+        "ai.obney.ontology.search-test/lexical-search-is-case-insensitive-and-stable-on-ties",
+        "ai.obney.ontology.search-test/unusable-vectors-do-not-participate-in-ranking",
+        "ai.obney.ontology.search-test/weighted-fusion-controls-ranking",
+        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before",
+        "ai.obney.ontology.signals-test/the-graph-signal-follows-every-property",
+        "ai.obney.ontology.signals-test/unknown-search-options-are-rejected-by-name",
+        "ai.obney.ontology.search-filters-test/excluded-classes-remove-instances-of-those-classes-and-their-subclasses",
+        "ai.obney.ontology.search-filters-test/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named",
+        "ai.obney.ontology.search-filters-test/a-relationship-requirement-may-name-the-concepts-at-the-other-end",
+        "ai.obney.ontology.search-filters-test/an-attribute-requirement-keeps-candidates-whose-value-at-the-path-is-allowed",
+        "ai.obney.ontology.search-filters-test/filters-apply-in-every-signal-before-the-floor-the-window-and-fusion",
+        "ai.obney.ontology.search-filters-test/every-invalid-filter-is-rejected-by-name",
+        "ai.obney.ontology.bounded-reads-test/a-filtered-search-checks-the-store-the-same-number-of-times-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.search-filters-test/a-relationship-requirement-may-name-several-properties-any-of-which-counts",
+        "ai.obney.ontology.search-filters-test/a-requirement-names-its-properties-in-one-way-and-every-name-must-be-declared"
       ],
-      "review": "Tests exercise each ranking signal, graph depths, weights, ties, case, limits, dimensions, model identity and numerical validity. Graph candidate discovery has no hidden size/activation limit, including depth 69 with numeric underflow. URI breaks equal graph-score ties; public limits are applied after fusion. Generated hierarchy/related graphs are compared with independent breadth-first reachability; seed permutations preserve ranking and smaller limits preserve result prefixes. The lexical method defaults to overlap. BM25 uses graph-local term statistics and deterministically orders ties by URI."
+      "review": "Tests exercise each ranking signal, graph depths, weights, ties, case, limits, dimensions, model identity and numerical validity. Graph candidate discovery has no hidden size/activation limit, including depth 69 with numeric underflow. URI breaks equal graph-score ties; public limits are applied after fusion. Generated hierarchy/related graphs are compared with independent breadth-first reachability; seed permutations preserve ranking and smaller limits preserve result prefixes. The lexical method defaults to overlap. BM25 uses graph-local term statistics and deterministically orders ties by URI. A search's :exclude-classes, :related (a property or a :properties collection of which any counts, direction, optional far-end concepts, through sub-properties, symmetric as reads report) and :attributes (path and allowed values, absent is nil) filter every signal's candidates before its floor, window, fusion and limit, so ranks run 1..k among the filtered candidates; the relationship filter reads the candidates' relationships in one batch per requirement, so store checks do not grow with the candidates. An undeclared excluded class or required property, an invalid direction, an empty collection or a malformed requirement is rejected by name. Evidence runs on the in-memory, SQLite and Postgres stores. An included class the ontology does not declare matches nothing. A requirement's several properties cost the same single read of the graph as one."
     },
     "prose.ScopedSearchAndExport": {
       "tests": [
@@ -926,18 +934,21 @@
     },
     "prose.DeterministicResolutionAndMerge": {
       "tests": [
+        "ai.obney.ontology.boundary-test/canonical-resolution-rewrites-schema-instance-and-rdf-references",
+        "ai.obney.ontology.boundary-test/resolution-does-not-collapse-established-identities",
+        "ai.obney.ontology.indexes-test/enabled-import-resolution-receives-indexed-candidates",
+        "ai.obney.ontology.indexes-test/indexed-resolution-agrees-with-unfiltered-resolution",
+        "ai.obney.ontology.no-concept-vectors-test/import-resolution-compares-meaning-through-a-vector-index",
+        "ai.obney.ontology.no-concept-vectors-test/import-resolution-names-its-index-when-there-are-several",
+        "ai.obney.ontology.no-concept-vectors-test/without-a-vector-index-resolution-matches-labels-alone",
+        "ai.obney.ontology.property-test/generated-resolution-scores-are-bounded",
         "ai.obney.ontology.resolution-test/aliases-normalization-types-and-thresholds",
         "ai.obney.ontology.resolution-test/canonical-selection-is-stable-for-permuted-candidates",
-        "ai.obney.ontology.boundary-test/resolution-does-not-collapse-established-identities",
-        "ai.obney.ontology.boundary-test/canonical-resolution-rewrites-schema-instance-and-rdf-references",
-        "ai.obney.ontology.resolution-test/imported-entities-retain-creation-and-update-times",
-        "ai.obney.ontology.resolution-test/invalid-resolution-thresholds-are-atomic",
-        "ai.obney.ontology.property-test/generated-resolution-scores-are-bounded",
         "ai.obney.ontology.resolution-test/duplicate-uri-candidate-order-is-deterministic",
-        "ai.obney.ontology.indexes-test/indexed-resolution-agrees-with-unfiltered-resolution",
-        "ai.obney.ontology.indexes-test/enabled-import-resolution-receives-indexed-candidates"
+        "ai.obney.ontology.resolution-test/imported-entities-retain-creation-and-update-times",
+        "ai.obney.ontology.resolution-test/invalid-resolution-thresholds-are-atomic"
       ],
-      "review": "Exact/semantic type compatibility, canonical identity retention, reference rewriting, permutation, bounded scores and timestamp retention are checked against observable graph/provenance. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract."
+      "review": "Exact/semantic type compatibility, canonical identity retention, reference rewriting, permutation, bounded scores and timestamp retention are checked against observable graph/provenance. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. Semantic matching embeds incoming concept text with a host vector index caught up to the import; several vector indexes need :index in the policy; a threshold with no vector index is rejected; label matching works without one."
     },
     "prose.DeterministicRdfImport": {
       "tests": [
@@ -990,9 +1001,13 @@
         "ai.obney.ontology.indexes-test/sqlite-reopen-reconstructs-command-indexes",
         "ai.obney.ontology.indexes-test/indexes-follow-manual-and-contribution-updates-and-replay",
         "ai.obney.ontology.structural-test/uuid-point-streams-are-scoped-incremental-and-replayable",
-        "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay"
+        "ai.obney.ontology.property-test/generated-metadata-updates-preserve-qualified-views-and-replay",
+        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends",
+        "ai.obney.ontology.projection-generation-test/a-raised-generation-never-reads-the-earlier-generations-cache",
+        "ai.obney.ontology.schema-constraints-more-test/projections-cached-before-class-declarations-are-never-served",
+        "ai.obney.ontology.immutability-test/projections-cached-before-write-once-defaults-are-never-served"
       ],
-      "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay."
+      "review": "Observed event-store queries and consumed events verify scoped cold reads, incremental freshness, request-only retries, endpoint tags, source policy dependencies, store isolation and bounded historical reads on in-memory and SQLite stores. Mutation-index regression witnesses verify incremental index freshness and command behavior without changing this contract. UUID reads use existing ontology and concept-ID event tags; tests observe consumed events and watermarks on both stores, with manual/imported identities, updates, removed parents and replay. Generated metadata replacements across graphs with overlapping URIs agree with an independent qualified-record model, filters, UUID/URI projections and fresh-store replay. A persistent cache is never read across projection generations, while reads within one generation reuse it."
     },
     "prose.ResolvedContributionChanges": {
       "tests": [
@@ -1138,7 +1153,7 @@
       "tests": [
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.api-schemas-test/public-schemas-cover-real-command-and-read-results",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Creation may omit this field. Supplied alternate labels or entity type persist through updates and replay, replace prior values, and refresh resolution indexes. Absence maps to nil on read; explicit invalid update values are rejected."
     },
@@ -1146,7 +1161,7 @@
       "tests": [
         "ai.obney.ontology.indexes-test/concept-metadata-updates-replace-values-and-refresh-indexes",
         "ai.obney.ontology.api-schemas-test/public-schemas-cover-real-command-and-read-results",
-        "ai.obney.ontology.mutation-test/optional-fields-and-independent-attribute-embedding-updates"
+        "ai.obney.ontology.mutation-test/optional-fields-and-independent-field-updates"
       ],
       "review": "Creation may omit this field. Supplied alternate labels or entity type persist through updates and replay, replace prior values, and refresh resolution indexes. Absence maps to nil on read; explicit invalid update values are rejected."
     },
@@ -1289,6 +1304,1016 @@
         "ai.obney.ontology.lifecycle-test/edits-update-qualified-views-history-and-retries"
       ],
       "review": "Each command returns a schema-checked result containing the qualified UUID, URI and committed revision. A retry after replay returns an equal result."
+    },
+    "prose.CallerChosenIdentifiers": {
+      "tests": [
+        "ai.obney.ontology.identity-test/caller-chosen-ontology-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/caller-chosen-concept-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default",
+        "ai.obney.ontology.identity-test/same-identifier-and-request-replays-the-original-result",
+        "ai.obney.ontology.identity-test/same-identifier-and-definition-under-a-new-request-replays",
+        "ai.obney.ontology.identity-test/chosen-identifier-is-never-a-request-identifier",
+        "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused",
+        "ai.obney.ontology.identity-test/concept-identifiers-are-unique-within-their-ontology",
+        "ai.obney.ontology.identity-test/import-honours-a-chosen-concept-identifier",
+        "ai.obney.ontology.identity-test/import-entry-with-a-conflicting-identifier-is-a-conflict",
+        "ai.obney.ontology.identity-test/import-entry-with-a-retired-identifier-is-a-conflict"
+      ],
+      "review": "Chosen ontology and concept identifiers are honoured, including by imports; generation stays the default. A chosen identifier is never a request identifier. The same identifier and definition replays under any request identifier; deleted and merged-away identifiers are never reused; concept identifiers are unique within their ontology; an import entry that conflicts with an existing identity is a conflict."
+    },
+    "prose.UnsupportedFieldsAreRejected": {
+      "tests": [
+        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected",
+        "ai.obney.ontology.mutation-test/payload-cannot-change-the-invoked-operation",
+        "ai.obney.ontology.identity-test/unsupported-fields-are-rejected-by-every-mutation"
+      ],
+      "review": "Every mutation (create, update, delete, rename, merge, relationship, predicate registration), every import (including nested entries and RDF import) and vocabulary preparation rejects an unsupported field as incorrect input naming it, and records nothing. Command-namespace fields are reserved and replaced by the library."
+    },
+    "rule-failure.InitializeOntology.2": {
+      "tests": [
+        "ai.obney.ontology.identity-test/chosen-ontology-identifier-already-taken-is-a-conflict"
+      ],
+      "review": "A chosen ontology identifier that already identifies a different ontology in the tenant is a conflict; the existing ontology is unchanged."
+    },
+    "rule-failure.AddConcept.7": {
+      "tests": [
+        "ai.obney.ontology.identity-test/chosen-concept-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused"
+      ],
+      "review": "A chosen concept identifier already used in the ontology, by a live, deleted or merged-away concept, is a conflict; nothing is created."
+    },
+    "prose.RelationshipLifecycle": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/every-relationship-carries-a-stable-identifier",
+        "ai.obney.ontology.relationship-test/caller-chosen-relationship-identifier-is-honoured",
+        "ai.obney.ontology.relationship-test/chosen-relationship-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.relationship-test/same-relationship-identifier-and-definition-replays",
+        "ai.obney.ontology.relationship-test/a-second-identifier-cannot-duplicate-a-relationship",
+        "ai.obney.ontology.relationship-test/import-honours-and-guards-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it",
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/retracting-a-parent-relationship-removes-the-parent",
+        "ai.obney.ontology.relationship-test/cross-ontology-retraction-advances-both-ontologies",
+        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/merge-keeps-the-identifier-of-a-redirected-relationship",
+        "ai.obney.ontology.relationship-test/symmetric-and-inverse-imports-resolve-to-the-existing-relationship",
+        "ai.obney.ontology.relationship-test/either-connected-ontology-addresses-a-relationship",
+        "ai.obney.ontology.relationship-test/relationship-identifier-is-unique-in-every-connected-ontology"
+      ],
+      "review": "Direct, hierarchy and imported relationships carry identifiers that are stable across reads and replay. Chosen relationship identifiers follow the concept rules, including imports. Metadata update replaces metadata; retraction removes and retires, and removes a mirrored parent. Each advances every affected ontology once and replays on retry. Rename keeps identifiers; merge keeps redirected ones and retires dropped collisions; delete retires incident ones. Uniqueness per source, predicate and target holds."
+    },
+    "contract-signature.CustomOntologyMutation.update_relationship_metadata": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it",
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found",
+        "ai.obney.ontology.relationship-test/relationship-operations-reject-unsupported-fields"
+      ],
+      "review": "update-relationship! replaces a relationship's metadata by identifier and returns the relationship; missing relationships are not-found; unsupported fields are rejected."
+    },
+    "contract-signature.CustomOntologyMutation.retract_relationship": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found",
+        "ai.obney.ontology.relationship-test/relationship-operations-reject-unsupported-fields"
+      ],
+      "review": "retract-relationship! removes a relationship by identifier and returns it; missing relationships are not-found; unsupported fields are rejected."
+    },
+    "rule-failure.LinkConcepts.7": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/chosen-relationship-identifier-already-taken-is-a-conflict",
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/lifecycle-keeps-or-retires-relationship-identifiers",
+        "ai.obney.ontology.relationship-test/relationship-identifier-is-unique-in-every-connected-ontology"
+      ],
+      "review": "A chosen relationship identifier already used in either connected ontology, live or retired, is a conflict."
+    },
+    "rule-success.UpdateRelationshipMetadata": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/updating-metadata-replaces-it"
+      ],
+      "review": "Metadata is replaced and the source ontology advances once."
+    },
+    "rule-failure.UpdateRelationshipMetadata.1": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found"
+      ],
+      "review": "Updating a missing relationship is not-found."
+    },
+    "rule-success.RetractRelationship": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/retracting-removes-and-retires",
+        "ai.obney.ontology.relationship-test/cross-ontology-retraction-advances-both-ontologies"
+      ],
+      "review": "The relationship is removed; each affected ontology advances once."
+    },
+    "rule-failure.RetractRelationship.1": {
+      "tests": [
+        "ai.obney.ontology.relationship-test/missing-relationships-are-not-found"
+      ],
+      "review": "Retracting a missing relationship is not-found."
+    },
+    "prose.PreparedBatchesChain": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/prepared-batch-commits-with-host-events-in-one-append",
+        "ai.obney.ontology.prepare-test/chained-batch-sees-earlier-operations",
+        "ai.obney.ontology.prepare-test/stale-prepared-batch-fails-as-a-unit",
+        "ai.obney.ontology.prepare-test/prepare-validates-the-whole-batch",
+        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation",
+        "ai.obney.ontology.prepare-validation-test/invalid-value-shapes-are-rejected-in-a-batch-as-in-the-single-form"
+      ],
+      "review": "Any batch of library operations is validated as one change and returned as events, results and one guard without recording anything; it commits with host events in one append on in-memory and SQLite stores; chained batches see earlier operations and carry both; an invalid operation or unsupported field rejects the batch; a stale batch fails as a unit. Every batch operation is validated against the same command schema as its single form, so invalid values are rejected as incorrect and nothing throws."
+    },
+    "prose.GuardsMerge": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/merged-guards-reject-exactly-when-any-input-would",
+        "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read",
+        "ai.obney.ontology.prepare-test/every-guard-records-its-read-position",
+        "ai.obney.ontology.prepare-test/merged-guards-respect-each-guards-own-view",
+        "ai.obney.ontology.prepare-test/a-guard-without-a-read-position-sees-all-history-in-a-merge"
+      ],
+      "review": "Merged and re-merged guards reject exactly when one input would, on both stores, including partial type overlap, differing read positions and as-of bounds; the combined read carries no limit or ordering and starts at the earliest read position; an empty-history guard has no read position, and a merge containing it covers all history and is appendable."
+    },
+    "contract-signature.CustomOntologyMutation.prepare": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/prepared-batch-commits-with-host-events-in-one-append",
+        "ai.obney.ontology.prepare-test/chained-batch-sees-earlier-operations",
+        "ai.obney.ontology.prepare-test/prepare-accepts-every-library-operation"
+      ],
+      "review": "grain/prepare takes operations and an optional earlier batch and returns events, per-operation results and a guard."
+    },
+    "contract-signature.CustomOntologyMutation.merge_guards": {
+      "tests": [
+        "ai.obney.ontology.prepare-test/merged-guards-reject-exactly-when-any-input-would",
+        "ai.obney.ontology.prepare-test/merged-guards-never-limit-the-combined-read"
+      ],
+      "review": "grain/merge-guards combines guards, including merged ones, into one guard."
+    },
+    "prose.FootprintConflicts": {
+      "tests": [
+        "ai.obney.ontology.footprint-test/unrelated-concurrent-writes-both-commit",
+        "ai.obney.ontology.footprint-test/overlapping-writes-conflict",
+        "ai.obney.ontology.footprint-test/a-concurrent-hierarchy-cycle-is-caught",
+        "ai.obney.ontology.footprint-test/whole-ontology-guards-remain-where-required",
+        "ai.obney.ontology.structural-footprint-test/a-concurrent-link-to-a-removed-concept-rejects-the-removal"
+      ],
+      "review": "On both stores, writes with disjoint footprints in one ontology both commit; overlapping concept updates, URI claims, chosen-identifier claims and deleted endpoints conflict; a concurrent hierarchy cycle is caught; predicate registration, pinned writes and resolving imports keep the whole-ontology guard, and every footprint conflicts with a concurrent predicate registration."
+    },
+    "prose.OneRevisionPerAppend": {
+      "tests": [
+        "ai.obney.ontology.footprint-test/revisions-advance-once-per-append",
+        "ai.obney.ontology.footprint-test/snapshots-never-show-half-an-append",
+        "ai.obney.ontology.footprint-test/results-and-retries-read-their-revision-from-the-log",
+        "ai.obney.ontology.revision-scope-test/deriving-revisions-reads-only-the-ontologys-own-appends"
+      ],
+      "review": "A multi-change append is one revision, revisions are dense, each changed ontology advances once; snapshots contain whole appends; racing disjoint writes get distinct revisions from the log and a retry reads its original append's revision."
+    },
+    "prose.ImportConflictOptions": {
+      "tests": [
+        "ai.obney.ontology.import-options-test/replacing-is-the-default-and-every-conflict-is-reported",
+        "ai.obney.ontology.import-options-test/keeping-keeps-stored-values-and-fills-empty-fields",
+        "ai.obney.ontology.import-options-test/failing-rejects-the-import-and-records-nothing",
+        "ai.obney.ontology.import-options-test/deleted-uris-are-recreated-by-default-or-skipped-and-always-reported",
+        "ai.obney.ontology.import-options-test/renamed-and-merged-uris-land-on-the-surviving-concept",
+        "ai.obney.ontology.import-options-test/relationship-metadata-is-one-field",
+        "ai.obney.ontology.import-options-test/unknown-option-values-are-rejected",
+        "ai.obney.ontology.import-options-test/redirects-follow-the-survivor-never-a-later-holder-of-a-passed-uri",
+        "ai.obney.ontology.import-options-test/a-uri-whose-survivor-was-deleted-counts-as-deleted",
+        "ai.obney.ontology.import-options-test/redirects-and-skips-apply-wherever-the-import-names-a-uri",
+        "ai.obney.ontology.import-options-more-test/a-deletion-in-the-same-batch-is-reported-without-an-event",
+        "ai.obney.ontology.import-options-more-test/a-recorded-deletion-in-a-prepared-batch-names-its-event",
+        "ai.obney.ontology.import-options-more-test/redirects-and-deletions-are-reported-on-every-store",
+        "ai.obney.ontology.import-options-more-test/a-concurrent-rename-of-the-survivor-conflicts-with-a-redirected-import",
+        "ai.obney.ontology.import-options-more-test/a-concurrent-change-to-a-skipped-uri-conflicts",
+        "ai.obney.ontology.import-options-more-test/options-are-part-of-the-request-a-retry-repeats",
+        "ai.obney.ontology.import-options-more-test/imports-are-supported-by-rdf-and-the-report-is-sorted",
+        "ai.obney.ontology.import-options-more-test/keeping-leaves-an-unchanged-concept-out-of-the-delta",
+        "ai.obney.ontology.import-options-more-test/keeping-a-gained-field-keeps-the-stored-bookkeeping",
+        "ai.obney.ontology.import-options-more-test/a-failed-import-reports-its-redirects-and-deletions-too",
+        "ai.obney.ontology.import-options-more-test/relationship-metadata-conflicts-fail-an-import-in-its-stored-orientation",
+        "ai.obney.ontology.import-options-more-test/keeping-fills-relationship-metadata-that-has-none",
+        "ai.obney.ontology.import-options-more-test/rdf-imports-accept-the-options",
+        "ai.obney.ontology.import-options-more-test/a-merge-then-a-rename-of-the-survivor-still-redirects"
+      ],
+      "review": "Replace (default), keep and fail behave as specified, with every field whose incoming value (what replacing would store) differs reported with both values, also on a failed import; deleted URIs are recreated by default or skipped with the parent links and relationships naming them, and reported with the deleting event; renamed and merged URIs lead to the survivor wherever the import names them, following the survivor's later renames and merges, never a later holder of a passed URI, unless a live concept holds the URI again; a URI whose survivor was deleted counts as deleted; relationship metadata is one field; unknown option values are rejected."
+    },
+    "contract-signature.GraphContributions.declare_class": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+      ],
+      "review": "declare-class! records a class declaration and returns it; prepare accepts :declare-class."
+    },
+    "entity-fields.ClassDeclaration": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable",
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
+      ],
+      "review": "A declaration reads back with its class, superclasses, disjoint classes and exactly-once restrictions."
+    },
+    "entity-optional.PredicatePolicy.domain": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "A policy reads back with or without a domain."
+    },
+    "entity-optional.PredicatePolicy.range": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "A policy reads back with or without a range."
+    },
+    "entity-relationship.Ontology.classes": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable"
+      ],
+      "review": "get-ontology returns the ontology's class declarations by name."
+    },
+    "rule-success.DeclareClass": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.schema-constraints-test/a-batch-may-declare-the-schema-its-data-needs"
+      ],
+      "review": "A consistent declaration commits, alone or in a batch with its data."
+    },
+    "rule-entity-creation.DeclareClass.1": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
+      ],
+      "review": "The created declaration carries the requested fields."
+    },
+    "rule-failure.DeclareClass.1": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "A blank class name is rejected."
+    },
+    "rule-failure.DeclareClass.2": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "A class is declared once; a second declaration conflicts."
+    },
+    "rule-failure.DeclareClass.3": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "An undeclared superclass is rejected."
+    },
+    "rule-failure.DeclareClass.4": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked"
+      ],
+      "review": "An undeclared disjoint class is rejected."
+    },
+    "rule-failure.DeclareClass.5": {
+      "tests": [
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties"
+      ],
+      "review": "An equivalent class that is not declared is rejected."
+    },
+    "rule-failure.DeclareClass.6": {
+      "tests": [
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable"
+      ],
+      "review": "A restriction naming an unregistered property, or an unknown direction, is rejected."
+    },
+    "rule-failure.RegisterPredicate.3": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "A refined property that is not registered is rejected."
+    },
+    "rule-failure.RegisterPredicate.4": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "An undeclared domain class is rejected."
+    },
+    "rule-failure.RegisterPredicate.5": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked"
+      ],
+      "review": "An undeclared range class is rejected."
+    },
+    "prose.SchemaConstraintsCheckedOnWrite": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/declared-classes-and-properties-are-readable",
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.schema-constraints-test/property-registrations-are-checked",
+        "ai.obney.ontology.schema-constraints-test/relationships-respect-domain-and-range-across-refinements",
+        "ai.obney.ontology.schema-constraints-test/functional-properties-allow-one-value-across-refinements",
+        "ai.obney.ontology.schema-constraints-test/inverse-functional-properties-allow-one-subject",
+        "ai.obney.ontology.schema-constraints-test/a-batch-may-declare-the-schema-its-data-needs",
+        "ai.obney.ontology.schema-constraints-test/concurrent-writes-that-break-a-rule-together-conflict",
+        "ai.obney.ontology.schema-constraints-test/imported-schema-records-are-not-checked",
+        "ai.obney.ontology.exactly-once-test/exactly-once-restrictions-are-declared-and-readable",
+        "ai.obney.ontology.exactly-once-test/an-instance-is-created-together-with-its-required-relationship",
+        "ai.obney.ontology.exactly-once-test/a-second-or-a-missing-relationship-is-rejected",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.exactly-once-test/a-concurrent-relationship-that-breaks-a-restriction-conflicts",
+        "ai.obney.ontology.schema-constraints-more-test/a-merge-that-gives-a-subject-two-values-of-a-functional-property-is-rejected",
+        "ai.obney.ontology.schema-constraints-more-test/a-keyword-entity-type-is-an-instance-of-the-class-of-its-name",
+        "ai.obney.ontology.schema-constraints-more-test/a-cross-ontology-relationship-checks-the-object-against-its-own-ontology",
+        "ai.obney.ontology.schema-constraints-more-test/an-ontology-that-declares-nothing-accepts-what-it-always-accepted",
+        "ai.obney.ontology.schema-constraints-more-test/a-functional-symmetric-property-rejects-a-second-value-in-either-direction",
+        "ai.obney.ontology.schema-constraints-more-test/a-functional-property-declared-as-an-inverse-counts-the-stored-edges-of-its-inverse",
+        "ai.obney.ontology.schema-constraints-more-test/a-symmetric-propertys-domain-is-checked-on-both-endpoints",
+        "ai.obney.ontology.schema-constraints-more-test/a-change-of-class-checks-the-views-of-the-concepts-relationships",
+        "ai.obney.ontology.schema-constraints-more-test/concurrent-writes-in-opposite-directions-of-a-symmetric-functional-property-conflict",
+        "ai.obney.ontology.schema-constraints-more-test/initial-predicate-policies-follow-the-registration-rules",
+        "ai.obney.ontology.exactly-once-more-test/a-chained-batch-is-checked-as-its-own-append",
+        "ai.obney.ontology.exactly-once-more-test/an-incoming-restriction-over-a-symmetric-property-counts-both-directions",
+        "ai.obney.ontology.exactly-once-more-test/renaming-the-only-required-partner-keeps-the-restriction-satisfied",
+        "ai.obney.ontology.exactly-once-more-test/an-import-that-gives-an-instance-a-second-partner-is-rejected",
+        "ai.obney.ontology.exactly-once-more-test/an-ordinary-write-checks-only-the-concepts-it-affects",
+        "ai.obney.ontology.exactly-once-more-test/a-single-write-that-checked-a-restriction-conflicts-with-a-concurrent-relationship",
+        "ai.obney.ontology.exactly-once-test/a-subclass-instance-carries-its-superclass-restriction"
+      ],
+      "review": "Classes are entity types with declared superclasses; domain, range, functional and inverse-functional rules hold across refinements for every writer (single writes, batches, imports); disjoint classes share no instance; exactly-once restrictions count refinements and are checked as each append leaves the graph, so instance and relationship may arrive together; declarations the graph breaks are rejected; declarations take the whole-ontology guard and counted relationships conflict concurrently, on both stores; imported schema records stay descriptive. Hierarchies cannot cycle because superclasses and refined properties must already be declared, and each is declared once. Rules hold over symmetric and inverse views, initial policies follow registration rules, a merge cannot create a second functional value, keyword entity types match their class by name, and cross-ontology relationships check each endpoint in its own ontology. Exactly-once restrictions bind subclass instances, are checked per prepared batch (a chained batch as its own append), count symmetric views, survive renames, reject imports that add a second partner, and never scan the ontology on an ordinary write."
+    },
+    "rule-failure.DeclareClass.7": {
+      "tests": [
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable"
+      ],
+      "review": "A write-once field must be a mutable concept field or one attribute key; identity fields, bare or nested paths are rejected."
+    },
+    "prose.WriteOnceProperties": {
+      "tests": [
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable",
+        "ai.obney.ontology.immutability-test/a-write-once-value-is-set-once-and-never-changed",
+        "ai.obney.ontology.immutability-test/write-once-holds-for-every-writer",
+        "ai.obney.ontology.immutability-test/write-once-binds-subclass-instances-and-earlier-instances",
+        "ai.obney.ontology.immutability-more-test/a-rename-does-not-free-a-write-once-value",
+        "ai.obney.ontology.immutability-more-test/a-batch-that-sets-a-value-and-changes-it-is-rejected",
+        "ai.obney.ontology.immutability-more-test/a-concept-that-leaves-the-class-is-no-longer-bound",
+        "ai.obney.ontology.immutability-more-test/a-string-attribute-key-is-protected",
+        "ai.obney.ontology.immutability-more-test/a-merge-keeps-the-targets-write-once-value"
+      ],
+      "review": "A write-once value may be set once, never changed or removed, by updates, imports or batches; renames and merges into the concept keep it; the rule binds subclass instances and instances that existed before the declaration; other fields stay mutable. A rename does not free a value, a batch cannot set and then change it, leaving the class releases the rule, string attribute keys are protected, and a merge keeps the target's values."
+    },
+    "prose.IdentityStableClasses": {
+      "tests": [
+        "ai.obney.ontology.immutability-test/write-once-and-identity-stable-declarations-are-readable",
+        "ai.obney.ontology.immutability-test/identity-stable-instances-cannot-be-renamed-merged-or-deleted",
+        "ai.obney.ontology.immutability-test/identity-stability-holds-for-every-writer"
+      ],
+      "review": "Identity-stable instances, subclass instances included, cannot be renamed, merged away or deleted by any writer, nor change to a class without the rule; merging into them is allowed; a later declaration protects existing instances and conflicts with a concurrently prepared deletion."
+    },
+    "contract-signature.GraphContributions.update_class": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "update-class! changes the named keys of a declaration and returns it."
+    },
+    "contract-signature.GraphContributions.update_predicate": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change"
+      ],
+      "review": "update-predicate! changes the named schema rules of a policy."
+    },
+    "contract-signature.GraphContributions.update_ontology": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "update-ontology! changes the named metadata fields."
+    },
+    "rule-success.UpdateClassDeclaration": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "A valid change is recorded, keeps unnamed keys, and binds later writes."
+    },
+    "rule-failure.UpdateClassDeclaration.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change"
+      ],
+      "review": "An undeclared class is not found; an undeclared superclass is incorrect."
+    },
+    "rule-failure.UpdateClassDeclaration.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change"
+      ],
+      "review": "A class change the graph breaks (exactly-once instances, disjoint subclasses, cycles) is rejected listing every violation."
+    },
+    "rule-success.UpdatePredicatePolicy": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change",
+        "ai.obney.ontology.schema-evolution-test/a-batch-may-change-the-schema-and-fix-the-data-together"
+      ],
+      "review": "A valid rule change is recorded, nil removes a rule, unnamed rules stay, and the change binds later writes."
+    },
+    "rule-failure.UpdatePredicatePolicy.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change"
+      ],
+      "review": "View-shaping rules and unregistered refinements are rejected; an unregistered predicate is not found."
+    },
+    "rule-failure.UpdatePredicatePolicy.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change"
+      ],
+      "review": "A rule change the graph breaks (functional, domain, refinement cycles) is rejected listing every violation."
+    },
+    "rule-success.UpdateOntologyMetadata": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "Named metadata fields change, alone or through prepare; unnamed ones stay."
+    },
+    "rule-failure.UpdateOntologyMetadata.1": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change"
+      ],
+      "review": "A blank name is rejected."
+    },
+    "prose.SchemaEvolutionValidated": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/class-declarations-can-change",
+        "ai.obney.ontology.schema-evolution-test/property-rules-can-change",
+        "ai.obney.ontology.schema-evolution-test/a-change-the-graph-breaks-is-rejected-with-every-violation",
+        "ai.obney.ontology.schema-evolution-test/hierarchies-cannot-cycle-through-a-change",
+        "ai.obney.ontology.schema-evolution-test/a-batch-may-change-the-schema-and-fix-the-data-together",
+        "ai.obney.ontology.schema-evolution-test/ontology-metadata-can-change",
+        "ai.obney.ontology.schema-evolution-test/changes-conflict-with-concurrent-changes-to-their-ontology",
+        "ai.obney.ontology.schema-evolution-more-test/turning-identity-stability-off-lets-a-later-delete-commit",
+        "ai.obney.ontology.schema-evolution-more-test/removing-a-restriction-lets-an-instance-lose-its-relationship",
+        "ai.obney.ontology.schema-evolution-more-test/a-violation-lists-its-property-and-a-message",
+        "ai.obney.ontology.schema-evolution-more-test/a-replayed-log-reproduces-the-changed-schema",
+        "ai.obney.ontology.schema-evolution-more-test/an-ordinary-write-after-a-schema-change-does-not-scan-the-ontology",
+        "ai.obney.ontology.schema-evolution-more-test/a-batch-whose-schema-change-the-graph-still-breaks-is-rejected",
+        "ai.obney.ontology.schema-evolution-more-test/a-prepared-write-conflicts-with-a-concurrent-property-or-metadata-change",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-becomes-symmetric-after-its-relationships-land",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-gains-an-inverse-and-becomes-hierarchical",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-property-may-become-cross-ontology",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-characteristic-change-the-graph-breaks-is-refused",
+        "ai.obney.ontology.hierarchical-change-cycle-test/a-hierarchical-change-that-closes-a-cycle-is-refused-and-records-nothing"
+      ],
+      "review": "Declarations, property rules and metadata change after first writing, naming only what changes; changes are checked over the graph the append leaves, so a batch may change the schema before fixing the data; violations are all listed and nothing is recorded; cycles and unsatisfiable classes are rejected; view-shaping rules stay; changes conflict with concurrent changes to the ontology. A batch whose change the graph still breaks is rejected; prepared writes conflict with concurrent property and metadata changes; turning rules off frees later writes; violations carry the property and a message; replay reproduces the changed schema; ordinary writes never scan."
+    },
+    "prose.SchemaImplicationsAppliedOnRead": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reading-a-property-returns-its-refinements",
+        "ai.obney.ontology.schema-implications-test/property-reads-follow-symmetric-and-inverse-views",
+        "ai.obney.ontology.schema-implications-test/reading-a-class-returns-its-subclass-instances",
+        "ai.obney.ontology.schema-implications-test/a-transitive-property-reads-with-its-closure-on-request",
+        "ai.obney.ontology.schema-implications-test/transitivity-can-be-declared-later",
+        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged",
+        "ai.obney.ontology.schema-implications-more-test/a-selection-the-read-does-not-know-is-rejected",
+        "ai.obney.ontology.schema-implications-more-test/a-transitive-read-needs-a-property-and-a-concept",
+        "ai.obney.ontology.schema-implications-more-test/a-read-can-follow-both-directions-of-a-concept",
+        "ai.obney.ontology.schema-implications-more-test/a-property-read-takes-its-refinements-from-the-ontology-it-reads",
+        "ai.obney.ontology.schema-implications-more-test/a-class-read-uses-each-ontologys-own-declarations",
+        "ai.obney.ontology.schema-implications-more-test/a-concept-read-looks-at-the-concepts-relationships-only",
+        "ai.obney.ontology.schema-implications-more-test/a-closure-never-relates-a-concept-to-itself",
+        "ai.obney.ontology.equivalence-test/equivalent-classes-have-the-same-instances",
+        "ai.obney.ontology.equivalence-test/equivalent-properties-have-the-same-relationships",
+        "ai.obney.ontology.equivalence-test/the-rules-of-either-equivalent-bind-both",
+        "ai.obney.ontology.equivalence-test/an-equivalence-the-schema-or-the-graph-contradicts-is-rejected",
+        "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties",
+        "ai.obney.ontology.equivalence-test/same-as-links-never-merge-or-change-the-concepts-they-link",
+        "ai.obney.ontology.equivalence-test/declarations-read-with-equivalence-raised-the-projection-generation"
+      ],
+      "review": "Property reads return refinements transitively and their symmetric and inverse views, each with its own property, in the requested direction; class reads return subclass instances; a transitive property reads with its closure on request, inferred relationships marked and never stored, cycles terminating; closure of a non-transitive property is rejected; transitivity may be declared later; unfiltered reads are unchanged. Unknown selection keys and incomplete transitive selections are rejected; both directions read together; cross-ontology property reads use the queried ontology; class reads use each ontology's declarations; concept reads never scan every edge; a closure never relates a concept to itself."
+    },
+    "entity-fields.RelationshipSelection": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reading-a-property-returns-its-refinements",
+        "ai.obney.ontology.schema-implications-test/a-transitive-property-reads-with-its-closure-on-request"
+      ],
+      "review": "A selection names a property, a concept, a direction and whether to read the transitive closure."
+    },
+    "value-equality.RelationshipSelection": {
+      "tests": [
+        "ai.obney.ontology.schema-implications-test/reads-that-name-no-property-or-class-are-unchanged"
+      ],
+      "review": "An empty selection reads the same as no selection."
+    },
+    "contract-signature.ScopedConceptLookup.neighbours": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/neighbours-follow-every-property-in-both-directions",
+        "ai.obney.ontology.traversal-test/neighbours-filter-by-property-with-its-refinements"
+      ],
+      "review": "neighbours reads a concept's neighbours over every property, in a direction, with property filters."
+    },
+    "contract-signature.ScopedConceptLookup.expand": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-what-it-reaches",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-a-hierarchy-as-the-earlier-expansion-did"
+      ],
+      "review": "expand ranks the concepts reached from seeds by decayed, weighted activation."
+    },
+    "contract-signature.ScopedConceptLookup.ancestors": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy"
+      ],
+      "review": "ancestors follow hierarchical properties upward, nearest first."
+    },
+    "contract-signature.ScopedConceptLookup.descendants": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy"
+      ],
+      "review": "descendants follow hierarchical properties downward."
+    },
+    "prose.TypedTraversal": {
+      "tests": [
+        "ai.obney.ontology.traversal-test/neighbours-follow-every-property-in-both-directions",
+        "ai.obney.ontology.traversal-test/neighbours-filter-by-property-with-its-refinements",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-what-it-reaches",
+        "ai.obney.ontology.traversal-test/spreading-activation-ranks-a-hierarchy-as-the-earlier-expansion-did",
+        "ai.obney.ontology.traversal-test/ancestors-and-descendants-follow-the-hierarchy",
+        "ai.obney.ontology.traversal-test/traversal-crosses-permitted-links-with-qualified-identities",
+        "ai.obney.ontology.traversal-test/traversal-terminates-on-cycles-and-never-changes-the-graph",
+        "ai.obney.ontology.traversal-more-test/results-are-truncated-after-ranking",
+        "ai.obney.ontology.traversal-more-test/weights-override-the-defaults-per-predicate",
+        "ai.obney.ontology.traversal-more-test/an-unlisted-predicate-weighs-one-and-the-minimum-is-strict",
+        "ai.obney.ontology.traversal-more-test/activation-decays-with-depth",
+        "ai.obney.ontology.traversal-more-test/a-seed-keeps-its-full-activation-and-the-strongest-route-wins",
+        "ai.obney.ontology.traversal-more-test/a-hierarchical-property-includes-its-refinements-by-default",
+        "ai.obney.ontology.traversal-more-test/a-cycle-never-names-the-start-and-gives-each-concept-its-smallest-depth",
+        "ai.obney.ontology.traversal-more-test/invalid-traversal-requests-are-rejected",
+        "ai.obney.ontology.traversal-more-test/a-traversal-reads-the-concepts-edges-and-not-every-edge",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-list-the-simple-routes-shortest-first",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-follow-views-and-direction-as-neighbours-do",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-never-visits-a-concept-twice",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-reject-what-they-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-holds-the-concepts-near-its-seeds-and-the-relationships-among-them",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-follows-the-bounds-properties-and-direction-it-is-given",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-cut-by-its-bound-says-so",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-subgraph-ranked-by-activation-keeps-the-most-strongly-related",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/activation-options-belong-to-activation-ranking"
+      ],
+      "review": "Traversal covers every property with qualified identities, follows refinements and symmetric and inverse views, reads neighbours in each direction, ranks spreading activation by decayed weighted activation within depth and minimum bounds, matches the earlier concept-field expansion on hierarchies with default weights, follows hierarchical properties for ancestors and descendants, crosses permitted links, terminates on cycles and never writes. Results truncate, weights override and default to 1.0, the minimum is strict, decay applies per depth, the strongest route wins, hierarchical refinements are followed by default, invalid requests are rejected, and no traversal scans every edge."
+    },
+    "contract-signature.ScopedConceptLookup.fuse": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "fuse ranks items from any lists by weighted reciprocal rank fusion with a chosen constant, carrying each item's ranks."
+    },
+    "contract-signature.ScopedConceptLookup.bm25_scores": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "bm25-scores scores documents containing a query term."
+    },
+    "contract-signature.ScopedConceptLookup.cosine_similarity": {
+      "tests": [
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone"
+      ],
+      "review": "cosine-similarity compares equal-length nonzero vectors and returns nothing otherwise."
+    },
+    "prose.SignalSelection": {
+      "tests": [
+        "ai.obney.ontology.signals-test/a-search-uses-the-signals-it-is-given",
+        "ai.obney.ontology.signals-test/the-graph-signal-follows-every-property",
+        "ai.obney.ontology.signals-test/a-named-signal-that-cannot-be-served-is-rejected-naming-it",
+        "ai.obney.ontology.signals-test/fusion-weights-take-effect",
+        "ai.obney.ontology.signals-test/fusion-bm25-and-similarity-are-offered-alone",
+        "ai.obney.ontology.signals-test/default-search-ranks-exactly-as-before",
+        "ai.obney.ontology.signals-more-test/a-search-asking-only-for-late-interaction-is-rejected",
+        "ai.obney.ontology.signals-more-test/search-bm25-equals-bm25-scores-on-the-same-texts",
+        "ai.obney.ontology.signals-more-test/a-zero-weight-drops-that-lists-influence",
+        "ai.obney.ontology.signals-more-test/a-vector-indexs-embedder-is-called-only-for-a-served-embedding-signal",
+        "ai.obney.ontology.signals-more-test/a-concept-reached-by-two-signals-appears-once-with-the-summed-score",
+        "ai.obney.ontology.signal-scores-test/an-embedding-result-reports-its-cosine",
+        "ai.obney.ontology.signal-scores-test/a-fused-result-reports-every-signal-that-ranked-it",
+        "ai.obney.ontology.signal-scores-test/a-lexical-result-reports-its-term-score",
+        "ai.obney.ontology.signal-scores-test/a-signal-that-did-not-rank-a-result-is-absent"
+      ],
+      "review": "Signals are chosen alone or together and fused by weighted reciprocal rank fusion; with none named, every servable signal is used and default rankings are exactly as before; the graph signal follows every property; a named signal that cannot be served is rejected naming it; weights take effect; fusion, BM25 and similarity are offered alone. Every result reports :signal-scores, each ranking signal's own score (cosine for embedding, negative values included; activation for graph; the term score for lexical), absent for signals that did not rank it; the fused :score is unchanged."
+    },
+    "prose.SignalFailureIsLoud": {
+      "tests": [
+        "ai.obney.ontology.signals-test/a-failing-signal-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.signals-more-test/partial-results-report-every-signal-ok-when-all-succeed",
+        "ai.obney.ontology.signals-more-test/a-throwing-embedding-provider-fails-the-search-naming-signal-and-cause"
+      ],
+      "review": "A failing signal fails the search naming the signal and cause; partial results return the succeeding signals' ranking with a status for every signal."
+    },
+    "contract-signature.ScopedConceptLookup.catch_up_index": {
+      "tests": [
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/a-search-may-read-the-index-as-it-stands"
+      ],
+      "review": "catch-up-index! brings a defined index up to the latest graph change and reports its checkpoint."
+    },
+    "prose.DerivedIndexes": {
+      "tests": [
+        "ai.obney.ontology.host-index-kinds-test/entries-are-the-covered-texts-mapped-through-the-indexer-on-every-store",
+        "ai.obney.ontology.host-index-kinds-test/one-change-recomputes-only-the-touched-concept-and-a-delete-removes-its-entry",
+        "ai.obney.ontology.host-index-kinds-test/freshness-available-reads-the-index-as-it-stands",
+        "ai.obney.ontology.host-index-kinds-test/a-changed-indexer-id-builds-a-new-index",
+        "ai.obney.ontology.host-index-kinds-test/tenants-keep-separate-entries",
+        "ai.obney.ontology.host-index-kinds-test/a-catch-up-makes-a-fixed-number-of-store-calls-whatever-it-touches",
+        "ai.obney.ontology.index-field-paths-more-test/a-path-rooted-at-a-relationship-view-is-caught-up-when-a-relationship-changes",
+        "ai.obney.ontology.index-field-paths-more-test/a-path-to-a-collection-renders-its-elements-sorted",
+        "ai.obney.ontology.index-field-paths-more-test/the-error-names-the-ill-formed-field",
+        "ai.obney.ontology.index-field-paths-test/a-changed-value-at-a-path-is-caught-up",
+        "ai.obney.ontology.index-field-paths-test/a-concept-with-no-value-at-any-field-is-not-covered",
+        "ai.obney.ontology.index-field-paths-test/a-field-may-be-a-path-into-the-concept",
+        "ai.obney.ontology.index-field-paths-test/a-late-interaction-index-reads-a-path-too",
+        "ai.obney.ontology.index-field-paths-test/a-path-may-name-string-keys",
+        "ai.obney.ontology.index-field-paths-test/an-ill-formed-field-is-rejected",
+        "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
+        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots",
+        "ai.obney.ontology.index-layer-test/a-model-change-builds-a-new-index-without-touching-concepts",
+        "ai.obney.ontology.index-layer-test/an-index-covers-only-the-classes-it-names",
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-layer-test/tenants-have-isolated-indexes",
+        "ai.obney.ontology.no-concept-vectors-test/a-request-that-names-a-vector-is-rejected-by-name",
+        "ai.obney.ontology.no-concept-vectors-test/history-recorded-with-vectors-on-concepts-reads-without-them",
+        "ai.obney.ontology.no-concept-vectors-test/stripping-vectors-raised-the-projection-generation"
+      ],
+      "review": "Indexes are built from concept text by the host's embedder over defined fields and classes; building and catching up write no graph event and change no revision; a model change builds a new index with no concept events; indexes are isolated by store, tenant, definition and model. Field paths: a path from a concept field through keyword or string keys selects a value held in the attributes, for vector and late-interaction indexes alike; the fields' text is joined in order; a value absent or blank at a path gives no text, and a concept with none is not covered; a changed value at a path is caught up on the next search; an ill-formed field (an empty path, a root that is not a keyword, a key that is neither keyword nor string, a field that is neither keyword nor path) is rejected as incorrect by catch-up and search. A concept carries no vector: create, update, prepare and import requests naming :embedding or :embedding-model are rejected by name, and history recorded with vectors on concepts reads (concepts, exports) without them; the projection generation was raised."
+    },
+    "prose.CheckpointedCatchUp": {
+      "tests": [
+        "ai.obney.ontology.index-layer-test/search-finds-a-concept-written-just-before-it",
+        "ai.obney.ontology.index-layer-test/a-search-may-read-the-index-as-it-stands",
+        "ai.obney.ontology.index-layer-test/catch-up-is-idempotent-and-never-touches-the-graph",
+        "ai.obney.ontology.index-layer-test/deletions-renames-and-text-changes-reach-the-index",
+        "ai.obney.ontology.index-layer-test/index-work-needs-a-stable-store-identity-and-a-defined-index",
+        "ai.obney.ontology.index-layer-test/a-failing-embedder-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.index-layer-more-test/two-threads-catching-up-one-index-apply-each-change-once",
+        "ai.obney.ontology.index-layer-more-test/a-reader-during-a-catch-up-never-sees-a-half-written-generation",
+        "ai.obney.ontology.index-layer-more-test/only-the-newest-two-generations-are-kept",
+        "ai.obney.ontology.index-layer-more-test/a-class-redeclaration-changes-coverage",
+        "ai.obney.ontology.index-layer-more-test/tenants-sharing-an-ontology-id-keep-separate-snapshots",
+        "ai.obney.ontology.index-layer-test/a-later-catch-up-embeds-only-new-or-changed-texts",
+        "ai.obney.ontology.index-layer-test/a-deleted-concept-leaves-the-index",
+        "ai.obney.ontology.index-processor-test/a-processor-keeps-an-index-caught-up-as-the-graph-changes",
+        "ai.obney.ontology.index-processor-test/a-change-received-twice-is-absorbed-once",
+        "ai.obney.ontology.index-processor-test/two-processes-keep-one-index-without-double-applying",
+        "ai.obney.ontology.index-processor-test/a-failed-catch-up-is-made-up-by-a-later-change",
+        "ai.obney.ontology.index-processor-test/a-processor-catches-up-only-the-indexes-it-names",
+        "ai.obney.ontology.index-processor-test/a-change-outside-any-ontology-is-ignored",
+        "ai.obney.ontology.index-processor-more-test/a-failed-catch-up-throws-the-anomaly-so-grain-logs-it",
+        "ai.obney.ontology.index-processor-more-test/a-relationship-event-is-absorbed",
+        "ai.obney.ontology.index-processor-more-test/an-event-for-no-ontology-and-unknown-options",
+        "ai.obney.ontology.index-changes-test/a-catch-up-stores-only-what-changed",
+        "ai.obney.ontology.index-changes-test/every-process-sees-the-changes-another-wrote",
+        "ai.obney.ontology.index-changes-test/changes-are-folded-into-a-new-generation",
+        "ai.obney.ontology.index-changes-test/a-new-concept-whose-text-is-already-indexed-reuses-its-vector",
+        "ai.obney.ontology.index-changes-test/a-class-declaration-recomputes-coverage",
+        "ai.obney.ontology.index-changes-more-test/appended-changes-are-visible-to-a-new-snapshot-read",
+        "ai.obney.ontology.index-changes-more-test/appending-to-a-key-with-no-snapshot-creates-one",
+        "ai.obney.ontology.index-changes-more-test/a-checkpoint-behind-the-current-one-is-a-conflict",
+        "ai.obney.ontology.index-changes-more-test/a-reader-during-appends-sees-a-state-before-or-after-never-between",
+        "ai.obney.ontology.index-changes-more-test/a-fold-keeps-every-entry-and-only-the-newest-two-generations",
+        "ai.obney.ontology.index-changes-more-test/the-cache-notices-changes-another-instance-wrote",
+        "ai.obney.ontology.index-changes-more-test/a-text-held-by-another-entry-keeps-its-vector-after-a-removal",
+        "ai.obney.ontology.index-changes-more-test/a-relationship-change-recomputes-an-index-over-relationship-fields"
+      ],
+      "review": "Catch-up applies changes since the recorded point, including deletions, renames and text changes, idempotently; search catches up first by default and reads the index as it stands when asked; index work needs a stable store identity; a failing embedder fails the search unless partial results are chosen. Cross-process monotonicity was proven by prototype P-B and is made durable in slice 16. Two threads on two store instances apply each change once; a concurrent reader never sees a half-written generation; only the newest two generations are kept; a later catch-up embeds only new or changed texts; deleted concepts leave the index. A Grain todo processor runs the same catch-up as graph changes arrive: a change delivered twice is absorbed once; two processes on one SQLite store embed each text once and the checkpoint never moves backwards; a failed catch-up writes no graph event and a later change makes it up; the processor catches up only the indexes it names and ignores events outside any ontology. A catch-up stores only what changed since its checkpoint (one upsert for a new concept, an upsert and a removal for a rename, a removal for a deletion) and still records the checkpoint when no covered text changed; changes written by one process are read by another; changes fold into a new generation so a generation holds a bounded number of change files; a known text reuses its vector; a class declaration recomputes coverage."
+    },
+    "prose.OptionalCompanions": {
+      "tests": [
+        "ai.obney.ontology.colbert-test/a-checkpoint-that-cannot-load-is-an-error-naming-it-once",
+        "ai.obney.ontology.colbert-test/closing-the-encoder-releases-the-checkpoint",
+        "ai.obney.ontology.colbert-test/the-core-library-carries-no-onnx-runtime",
+        "ai.obney.ontology.embed-djl-more-test/a-java-error-propagates-unchanged",
+        "ai.obney.ontology.embed-djl-more-test/a-model-that-cannot-load-is-an-error-naming-the-model",
+        "ai.obney.ontology.embed-djl-more-test/an-injected-predictor-never-loads-a-model",
+        "ai.obney.ontology.embed-djl-test/a-batch-is-embedded-in-chunks-in-order",
+        "ai.obney.ontology.embed-djl-test/a-failed-load-names-the-model-once",
+        "ai.obney.ontology.embed-djl-test/a-model-failure-is-an-error-naming-the-model",
+        "ai.obney.ontology.embed-djl-test/a-search-finds-concepts-by-meaning-through-the-companion",
+        "ai.obney.ontology.embed-djl-test/a-wrong-number-of-vectors-is-an-error",
+        "ai.obney.ontology.embed-djl-test/closing-releases-the-model",
+        "ai.obney.ontology.embed-djl-test/the-core-library-carries-no-model-dependencies"
+      ],
+      "review": "The embed-djl companion has its own deps root; the core classpath resolves no DJL, PyTorch or ONNX. The companion implements the Embedder protocol only: batched prediction in chunks, one vector per text in order, texts capped before prediction. A model failure or a wrong vector count is thrown as a fault naming the model, with no per-text retry or substitute vector. A model that cannot load is a single fault naming the model, with the original as cause; a JVM Error propagates unchanged; an injected predictor never loads a model; a closed embedder no longer embeds."
+    },
+    "prose.BoundedReads": {
+      "tests": [
+        "ai.obney.ontology.point-reads-one-model-test/reading-many-concepts-keeps-a-fixed-number-of-cache-entries-on-every-store",
+        "ai.obney.ontology.read-options-test/uris-are-read-across-several-graphs",
+        "ai.obney.ontology.read-options-test/uris-still-need-a-graph-and-a-missing-graph-is-not-found",
+        "ai.obney.ontology.read-options-test/named-concepts-across-graphs-check-the-store-a-fixed-number-of-times-per-graph-on-every-store",
+        "ai.obney.ontology.read-options-test/concepts-order-by-uri-by-default-and-by-creation-on-request",
+        "ai.obney.ontology.read-options-test/creation-order-ties-break-by-graph-and-uri-in-both-directions",
+        "ai.obney.ontology.read-options-test/creation-order-spans-graphs-and-follows-the-concept-through-a-rename-and-a-recreation",
+        "ai.obney.ontology.read-options-test/a-limit-applies-after-every-filter-and-the-ordering",
+        "ai.obney.ontology.read-options-test/a-bad-ordering-or-limit-is-rejected-naming-it",
+        "ai.obney.ontology.read-options-test/concepts-read-the-relationships-of-each-of-them-once-and-in-sorted-order",
+        "ai.obney.ontology.read-options-test/concepts-and-concept-together-or-with-a-closure-are-rejected",
+        "ai.obney.ontology.one-check-per-read-test/a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store",
+        "ai.obney.ontology.concepts-by-uri-cache-test/a-growing-set-of-named-concepts-reuses-what-earlier-reads-stored",
+        "ai.obney.ontology.bounded-reads-test/a-write-costs-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.bounded-reads-test/point-reads-and-one-hop-traversals-cost-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.bounded-reads-test/every-event-is-tagged-with-exactly-what-it-changed",
+        "ai.obney.ontology.bounded-reads-more-test/a-new-relationship-conflicts-with-an-existing-one-seen-through-any-view",
+        "ai.obney.ontology.bounded-reads-more-test/tracking-what-an-event-touched-never-changes-the-reducer-output",
+        "ai.obney.ontology.bounded-reads-test/an-index-catch-up-after-one-change-costs-about-the-same-on-a-graph-ten-times-larger",
+        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-a-small-fraction-of-a-large-index-is-appended-not-rebuilt",
+        "ai.obney.ontology.index-changes-more-test/a-catch-up-touching-most-of-an-index-is-rebuilt",
+        "ai.obney.ontology.concepts-by-uri-test/uris-select-exactly-the-named-concepts",
+        "ai.obney.ontology.concepts-by-uri-test/a-concept-map-takes-the-same-uris",
+        "ai.obney.ontology.concepts-by-uri-test/no-uris-select-nothing",
+        "ai.obney.ontology.concepts-by-uri-test/uris-narrow-with-the-other-filters",
+        "ai.obney.ontology.concepts-by-uri-test/uris-are-read-from-named-ontologies"
+      ],
+      "review": "On a graph ten times larger (2k to 20k concepts, in-memory), the median cost of creating a concept, creating a relationship, updating a concept, a point read, a concept's relationships, one-hop neighbours and an index catch-up after one change each grows at most 2x. Event tags still name exactly the concepts and edges each event changed, compared with a whole-state diff over every kind of write. SQLite and 40k measurements are recorded by the E18 probe. A catch-up touching a small fraction of a large index appends changes (150 of 3000) rather than rebuilding; one touching more than a quarter rebuilds. A set of named concepts is read in one read (get-concepts / get-concept-map :uris)."
+    },
+    "prose.RerankerProtocol": {
+      "tests": [
+        "ai.obney.ontology.reranker-test/a-reranker-reorders-the-fused-top-candidates",
+        "ai.obney.ontology.reranker-test/candidates-the-reranker-leaves-out-keep-their-fused-order",
+        "ai.obney.ontology.reranker-test/a-failed-rerank-fails-the-search-unless-partial-results-are-chosen",
+        "ai.obney.ontology.reranker-test/a-partial-search-reports-a-successful-rerank",
+        "ai.obney.ontology.reranker-test/a-rerank-needs-a-defined-reranker-and-a-positive-depth",
+        "ai.obney.ontology.reranker-test/no-reranker-runs-unless-the-search-names-one",
+        "ai.obney.ontology.reranker-more-test/limit-applies-after-reranking",
+        "ai.obney.ontology.reranker-more-test/a-ranked-uri-that-was-not-a-candidate-is-ignored",
+        "ai.obney.ontology.reranker-more-test/a-ranked-uri-beyond-the-depth-is-ignored",
+        "ai.obney.ontology.reranker-more-test/a-rerank-combines-with-fused-signals",
+        "ai.obney.ontology.reranker-more-test/malformed-entries-are-a-failed-rerank",
+        "ai.obney.ontology.reranker-more-test/only-the-candidates-a-search-can-return-are-handed-on",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-annotates-what-it-ranks",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-reranker-may-exclude-candidates",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-malformed-annotation-or-exclusion-fails-the-rerank",
+        "ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test/a-partial-search-carries-annotations-and-exclusions"
+      ],
+      "review": "A reranker named by :rerank (from the context's :ontology/rerankers) receives the query and the fused top :rerank-depth candidates and returns {:status :ok :ranked [{:uri :score}]}; its order leads with :rerank-score on each ranked result, unranked candidates follow in fused order, nothing is dropped. A reported failure, a thrown exception or a malformed answer fails the search with a fault naming the rerank, or with :partial keeps the fused order and reports {:rerank {:status :failed :message}}. An undefined reranker or a nonpositive depth, or a depth without a reranker, is incorrect; no reranker runs unless named."
+    },
+    "prose.LateInteractionIndexes": {
+      "tests": [
+        "ai.obney.ontology.search-signal-floors-windows-test/score-texts-reports-the-rows-of-the-querys-encoding",
+        "ai.obney.ontology.late-interaction-score-texts-test/scores-equal-li-score-of-each-text-in-order",
+        "ai.obney.ontology.late-interaction-score-texts-test/one-query-encoding-and-one-document-encoding-per-call",
+        "ai.obney.ontology.late-interaction-score-texts-test/the-truncation-report-passes-through-only-when-the-encoding-has-one",
+        "ai.obney.ontology.late-interaction-score-texts-test/empty-texts-score-nothing-and-encode-no-documents",
+        "ai.obney.ontology.late-interaction-more-test/a-catch-up-after-one-change-encodes-and-writes-only-that-concept",
+        "ai.obney.ontology.late-interaction-more-test/a-vector-index-still-serves-the-embedding-signal-from-binary-storage",
+        "ai.obney.ontology.late-interaction-more-test/an-edn-era-directory-is-never-read",
+        "ai.obney.ontology.late-interaction-more-test/indexes-are-isolated-by-model",
+        "ai.obney.ontology.late-interaction-more-test/maxsim-compiles-without-reflection-or-boxing-warnings",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-mixed-width-and-a-misaligned-mask-are-faults",
+        "ai.obney.ontology.late-interaction-more-test/rows-of-the-wrong-width-fail-the-signal-loudly",
+        "ai.obney.ontology.late-interaction-more-test/rows-survive-the-store-bit-for-bit",
+        "ai.obney.ontology.late-interaction-more-test/tenants-sharing-an-ontology-id-keep-separate-late-interaction-indexes",
+        "ai.obney.ontology.late-interaction-more-test/the-embedding-signal-does-not-read-a-late-interaction-index",
+        "ai.obney.ontology.late-interaction-more-test/two-late-interaction-indexes-need-the-signal-to-name-one",
+        "ai.obney.ontology.late-interaction-more-test/vector-entries-are-stored-in-the-binary-form-too",
+        "ai.obney.ontology.late-interaction-passage-test/a-passage-text-that-is-not-a-string-is-a-fault",
+        "ai.obney.ontology.late-interaction-passage-test/a-reranked-result-keeps-its-best-passage",
+        "ai.obney.ontology.late-interaction-passage-test/a-result-names-its-best-passage-and-its-text",
+        "ai.obney.ontology.late-interaction-passage-test/only-results-the-signal-ranked-name-a-passage",
+        "ai.obney.ontology.late-interaction-passage-test/passage-texts-are-stored-with-the-index",
+        "ai.obney.ontology.late-interaction-passage-test/without-passage-texts-the-best-passage-is-named-by-position",
+        "ai.obney.ontology.late-interaction-score-test/rows-of-another-dimension-are-a-fault",
+        "ai.obney.ontology.late-interaction-score-test/skipped-positions-offer-zero-and-no-passages-score-zero",
+        "ai.obney.ontology.late-interaction-score-test/the-maxsim-sums-each-query-rows-best-dot-over-the-best-passage",
+        "ai.obney.ontology.late-interaction-score-test/the-score-alone-equals-the-signals-own-score",
+        "ai.obney.ontology.late-interaction-test/a-concept-scores-its-best-passage",
+        "ai.obney.ontology.late-interaction-test/a-late-interaction-index-needs-a-model-and-the-signal-needs-an-index",
+        "ai.obney.ontology.late-interaction-test/rows-are-encoded-once-per-text",
+        "ai.obney.ontology.late-interaction-test/skipped-positions-count-zero-and-an-empty-passage-scores-zero",
+        "ai.obney.ontology.late-interaction-test/stored-rows-keep-full-precision-across-processes",
+        "ai.obney.ontology.late-interaction-test/the-signal-fuses-and-fails-loudly",
+        "ai.obney.ontology.late-interaction-test/the-signal-fuses-with-lexical-ranking",
+        "ai.obney.ontology.late-interaction-test/the-signal-ranks-by-exact-maxsim-over-the-best-passage"
+      ],
+      "review": "A :late-interaction index holds the passages of token rows (with skip masks) a host LateInteractionModel gives each covered text. The signal ranks by exact MaxSim, matching a plainly written reference: per query row the best dot over a passage's rows, skipped positions offering 0.0, summed; a concept scores its best passage; ties by URI; an empty passage scores 0.0. Rows are encoded once per text and reused; another store instance reads identical scores (binary, lossless storage); the signal fuses with others and a model failure fails the search unless partial. A late-interaction index needs a model, and the signal needs an index. The MaxSim offered alone (late-interaction/score) is tested against the plain definition (best dot per query row, skipped positions offering 0.0, best passage, no passages 0.0, mismatched dimensions a fault) and shown equal to the signal's own score for the same model and text. Best passage: each result the signal ranks names its best passage by position (the first of equal ones) and, when the model gives passages their text, by that text; results the signal did not rank name none; a reranked result keeps it; the texts are stored with the index, read back by another store over the same directory without re-encoding and kept when rows are reused; a non-string passage text is a fault."
+    },
+    "prose.ColbertCompanion": {
+      "tests": [
+        "ai.obney.ontology.colbert-test/a-cached-file-of-the-wrong-size-is-fetched-again",
+        "ai.obney.ontology.colbert-test/a-candidate-without-text-is-left-out-of-the-ranking",
+        "ai.obney.ontology.colbert-test/a-checkpoint-that-cannot-load-is-an-error-naming-it-once",
+        "ai.obney.ontology.colbert-test/a-directory-holding-another-checkpoint-is-an-error",
+        "ai.obney.ontology.colbert-test/a-named-directory-must-hold-every-file-and-is-never-downloaded-into",
+        "ai.obney.ontology.colbert-test/a-search-names-the-passage-the-earlier-implementation-found-best",
+        "ai.obney.ontology.colbert-test/a-search-reranks-its-fused-candidates-through-the-companion",
+        "ai.obney.ontology.colbert-test/a-truncated-download-is-an-error-naming-the-file",
+        "ai.obney.ontology.colbert-test/closing-the-encoder-releases-the-checkpoint",
+        "ai.obney.ontology.colbert-test/concurrent-encodings-agree",
+        "ai.obney.ontology.colbert-test/documents-are-encoded-in-order-one-value-per-text",
+        "ai.obney.ontology.colbert-test/each-tenant-searches-only-its-own-concepts",
+        "ai.obney.ontology.colbert-test/model-files-are-downloaded-once-into-the-cache-and-verified",
+        "ai.obney.ontology.colbert-test/only-the-default-checkpoint-is-downloaded",
+        "ai.obney.ontology.colbert-test/passages-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/queries-and-their-truncation-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/truncation-starts-one-row-past-the-limit",
+        "ai.obney.ontology.colbert-test/scores-reproduce-the-earlier-implementation",
+        "ai.obney.ontology.colbert-test/scores-reproduce-the-reference-colbert-rerank",
+        "ai.obney.ontology.colbert-test/settings-the-checkpoint-cannot-carry-are-rejected-naming-the-setting",
+        "ai.obney.ontology.colbert-test/splitting-keeps-the-end-of-a-long-text-searchable",
+        "ai.obney.ontology.colbert-test/the-late-interaction-signal-ranks-concepts-through-the-companion",
+        "ai.obney.ontology.colbert-test/the-model-id-names-the-checkpoint-and-passage-settings",
+        "ai.obney.ontology.colbert-test/the-reranker-ranks-candidates-by-maxsim-against-the-query"
+      ],
+      "review": "The companion is held to two frozen fixtures: the reference Python ColBERT rerank of 3 queries over 6 documents (identical rankings, scores within 1e-3) and the earlier JVM implementation it replaces (passages, skipped positions, row sums, truncation reports and best-passage MaxSim for five texts, three queries, 32 and 464 query rows, split at 256 tokens and kept whole). Splitting is shown to keep a long text's ending searchable. The model id is shown to change with the passage settings and not with the query rows. Settings beyond the checkpoint's limits are rejected as incorrect, naming the setting. Download is through an injected fetch: once per file, verified by size, never into a named directory; a truncated file, a missing file and a directory of another checkpoint are faults naming them. The reranker reproduces the reference order, leaves out candidates with no text, and reorders a search's fused candidates by MaxSim. Tenant isolation and the late-interaction signal, alone and fused, run on the real model. Each passage carries its verbatim text (held to the earlier implementation's passage texts, split and whole), and a search names the passage the earlier implementation found best for every query, text and query-row setting."
+    },
+    "contract-signature.ScopedConceptLookup.paths": {
+      "tests": [
+        "ai.obney.ontology.paths-and-subgraph-test/paths-list-the-simple-routes-shortest-first",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-follow-views-and-direction-as-neighbours-do",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-never-visits-a-concept-twice",
+        "ai.obney.ontology.paths-and-subgraph-test/paths-reject-what-they-cannot-answer",
+        "ai.obney.ontology.paths-and-subgraph-test/a-path-takes-only-the-steps-the-other-traversals-take",
+        "ai.obney.ontology.paths-and-subgraph-test/routes-of-one-length-come-in-step-order"
+      ],
+      "review": "paths list the simple routes between two concepts, shortest first, within a length and count bound."
+    },
+    "contract-signature.ScopedConceptLookup.subgraph": {
+      "tests": [
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-holds-the-concepts-near-its-seeds-and-the-relationships-among-them",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-follows-the-bounds-properties-and-direction-it-is-given",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-cut-by-its-bound-says-so",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-reaches-across-permitted-links-and-changes-nothing",
+        "ai.obney.ontology.paths-and-subgraph-test/a-subgraph-rejects-what-it-cannot-answer"
+      ],
+      "review": "a subgraph holds the concepts within a depth of its seeds, nearest first within a count bound, and the stored relationships among them."
+    },
+    "rule-failure.DeclareClass.8": {
+      "tests": [
+        "ai.obney.ontology.schema-constraints-test/class-declarations-are-checked",
+        "ai.obney.ontology.exactly-once-test/declaring-a-restriction-the-graph-breaks-is-rejected",
+        "ai.obney.ontology.equivalence-test/an-equivalence-the-schema-or-the-graph-contradicts-is-rejected"
+      ],
+      "review": "A class whose instances would belong to two disjoint classes, or a restriction existing instances already break, including through a new subclass, is rejected and records nothing."
+    },
+    "rule-failure.RegisterPredicate.6": {
+      "tests": [
+        "ai.obney.ontology.equivalence-test/an-equivalence-names-declared-classes-and-registered-properties"
+      ],
+      "review": "An equivalent property that is not registered is rejected."
+    },
+    "rule-failure.RegisterPredicate.7": {
+      "tests": [
+        "ai.obney.ontology.equivalence-test/declaring-an-equivalence-the-graph-breaks-is-rejected"
+      ],
+      "review": "A new property whose rules its equivalent's relationships would break is rejected."
+    },
+    "prose.UriStableClasses": {
+      "tests": [
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/a-uri-stable-instance-is-never-renamed-but-may-be-merged-or-deleted",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/uri-stability-holds-for-every-writer-and-existing-instances",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/identity-stable-still-forbids-merge-and-delete",
+        "ai.obney.ontology.uri-stable-and-predicate-change-test/declarations-read-with-uri-stability-raised-the-projection-generation"
+      ],
+      "review": "A URI-stable instance is never renamed by any writer and cannot escape through a class change; it may be merged or deleted; existing and subclass instances are bound."
+    },
+    "prose.LosslessExport": {
+      "tests": [
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-writes-every-field",
+        "ai.obney.ontology.lossless-export-test/attribute-values-of-every-kind-return-exactly",
+        "ai.obney.ontology.lossless-export-test/a-concept-without-an-entity-type-returns-without-one",
+        "ai.obney.ontology.lossless-export-test/an-import-of-an-export-that-fails-applies-nothing",
+        "ai.obney.ontology.lossless-export-test/statements-the-library-did-not-understand-return-as-they-were",
+        "ai.obney.ontology.lossless-export-test/a-statement-stored-without-its-empty-parts-returns-as-it-was",
+        "ai.obney.ontology.lossless-export-test/a-value-an-export-cannot-write-exactly-is-refused-naming-it",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/a-compact-name-is-written-in-the-namespace-its-prefix-declares",
+        "ai.obney.ontology.rich-export-edges-test/names-that-do-not-read-back-from-their-iris-keep-their-exact-form",
+        "ai.obney.ontology.rich-export-edges-test/an-annotation-that-is-also-a-relationship-statement-is-kept-apart-from-it",
+        "ai.obney.ontology.rich-export-edges-test/statements-the-library-holds-without-understanding-stay-statements",
+        "ai.obney.ontology.rich-export-edges-test/header-values-read-back-as-the-same-text",
+        "ai.obney.ontology.rich-export-edges-test/two-names-written-at-one-iri-are-refused-by-name"
+      ],
+      "review": "An export writes every field and rule; importing it into a fresh ontology with the same header reproduces the graph and a second export is identical; attribute values of every kind return exactly. An import of an export commits its schema and data in one append; absent entity types stay absent; statements the library did not understand return as the same statements. Labels and comments in other languages carry their tags; see-also, is-defined-by and the header version, license, creator and prefixes return; compact names expand through declared prefixes and read back compact."
+    },
+    "prose.TaggedTextAndPrefixesAreChecked": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/malformed-tags-and-prefixes-are-refused-naming-them",
+        "ai.obney.ontology.rich-export-edges-test/every-write-path-checks-the-new-fields"
+      ],
+      "review": "Malformed language tags, prefix names, non-absolute namespaces and redeclared standard prefixes are refused by name."
+    },
+    "prose.TurtleHoldsTheSameStatements": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-turtle-rendering-holds-the-same-statements",
+        "ai.obney.ontology.rich-export-edges-test/turtle-of-a-past-revision-holds-that-revisions-statements"
+      ],
+      "review": "Expanded through its declarations, the Turtle rendering is exactly the N-Triples export, one statement per line, with full IRIs where Turtle cannot abbreviate."
+    },
+    "entity-optional.Concept.labels": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.comments": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.see_also": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Concept.is_defined_by": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-return-from-an-export-unchanged",
+        "ai.obney.ontology.rich-export-test/tagged-text-and-annotations-can-change"
+      ],
+      "review": "Creation may omit this field (the cart concept has none and returns without it). Supplied values persist, change through update-concept!, and return from an export unchanged."
+    },
+    "entity-optional.Ontology.version": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.license": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.creator": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "entity-optional.Ontology.prefixes": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-header-returns-from-an-export-unchanged",
+        "ai.obney.ontology.lossless-export-test/an-export-imports-into-a-fresh-ontology-unchanged"
+      ],
+      "review": "Creation may omit this field (the lossless fixture header has none). A supplied value persists, changes through update-ontology!, and returns from an export unchanged."
+    },
+    "contract-signature.CustomOntologyMutation.create_ontology": {
+      "tests": [
+        "ai.obney.ontology.identity-test/caller-chosen-ontology-identifier-is-honoured",
+        "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default"
+      ],
+      "review": "An ontology is created under a chosen or a generated identifier."
+    },
+    "contract-signature.CustomOntologyMutation.prepare_vocabulary": {
+      "tests": [
+        "ai.obney.ontology.grain-test/prepare-vocabulary-validates-and-commits-with-host"
+      ],
+      "review": "A vocabulary is prepared idempotently and commits with the host's events."
+    },
+    "contract-signature.ScopedConceptLookup.export_turtle": {
+      "tests": [
+        "ai.obney.ontology.rich-export-test/the-turtle-rendering-holds-the-same-statements"
+      ],
+      "review": "The Turtle rendering holds the export's statements."
+    },
+    "contract-signature.ScopedConceptLookup.index_entries": {
+      "tests": [
+        "ai.obney.ontology.host-index-kinds-test/entries-are-the-covered-texts-mapped-through-the-indexer-on-every-store"
+      ],
+      "review": "An index's entries are its covered texts mapped through its indexer."
+    },
+    "contract-signature.ScopedConceptLookup.index_processor": {
+      "tests": [
+        "ai.obney.ontology.index-processor-test/a-processor-keeps-an-index-caught-up-as-the-graph-changes",
+        "ai.obney.ontology.index-processor-test/two-processes-keep-one-index-without-double-applying"
+      ],
+      "review": "The processor keeps the indexes it names caught up, once across processes."
+    },
+    "contract-signature.ScopedConceptLookup.index_status": {
+      "tests": [
+        "ai.obney.ontology.index-changes-test/a-catch-up-stores-only-what-changed",
+        "ai.obney.ontology.index-changes-test/every-process-sees-the-changes-another-wrote"
+      ],
+      "review": "An index reports its checkpoint, its indexed count and its model."
+    },
+    "contract-signature.ScopedConceptLookup.late_interaction_score": {
+      "tests": [
+        "ai.obney.ontology.late-interaction-score-test/the-maxsim-sums-each-query-rows-best-dot-over-the-best-passage",
+        "ai.obney.ontology.late-interaction-score-test/the-score-alone-equals-the-signals-own-score"
+      ],
+      "review": "The MaxSim of a query against one text's passages, as the index scores it."
+    },
+    "contract-signature.ScopedConceptLookup.score_texts": {
+      "tests": [
+        "ai.obney.ontology.late-interaction-score-texts-test/scores-equal-li-score-of-each-text-in-order",
+        "ai.obney.ontology.late-interaction-score-texts-test/the-truncation-report-passes-through-only-when-the-encoding-has-one"
+      ],
+      "review": "Texts scored against a query in order, with the query's rows and any truncation report."
+    },
+    "rule-failure.UpdateOntologyMetadata.2": {
+      "tests": [
+        "ai.obney.ontology.schema-evolution-test/an-ontology-update-naming-no-field-is-rejected"
+      ],
+      "review": "A metadata update that names no field, alone or in a batch, is rejected and records nothing."
     }
   }
 }

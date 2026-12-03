@@ -1,6 +1,9 @@
 (ns ai.obney.ontology.memory-pilot
   (:require [cheshire.core :as json]
+            [clojure.java.io :as io]
             [ai.obney.grain.event-store-v3.interface :as es]
+            [ai.obney.ontology.embedder :as embedder]
+            [ai.obney.ontology.index-store :as index-store]
             [ai.obney.ontology.interface :as ontology]
             [ai.obney.ontology.memory-seeds :as seeds]
             [ai.obney.ontology.memory-lexical :as lexical]
@@ -29,10 +32,21 @@
       {:contribution-id (stable-id (str session ":" hash ":minilm-v1"))
        :source {:source-id (stable-id session) :content-hash hash}
        :concepts (mapv (fn [t] {:uri (uri t) :label (:role t) :description (:text t)
-                                :attributes (select-keys t [:session :date :id :role])
-                                :embedding (:vector t) :embedding-model "all-minilm"}) turns)
+                                :attributes (select-keys t [:session :date :id :role])}) turns)
        :relationships (mapv (fn [[a b]] {:source-uri (uri a) :target-uri (uri b)
                                           :predicate "skos:related"}) (partition 2 1 turns))}))))
+
+(defn- vector-index
+  "ctx with one vector index over turn text, whose embedder gives each turn's text, and the
+   question, the vectors the case supplied (computed by all-minilm outside this process)."
+  [ctx dir {:keys [turns question vector]}]
+  (let [vectors (assoc (into {} (map (juxt :text :vector)) turns) question vector)]
+    (assoc ctx :ontology/store-id (stable-id (str "memory-pilot:" question))
+           :ontology/index-store (index-store/directory-index-store dir)
+           :ontology/indexes {:all-minilm {:kind :vector :fields [:description]
+                                           :embedder (reify embedder/Embedder
+                                                       (model-id [_] "all-minilm")
+                                                       (embed-texts [_ texts] (mapv vectors texts)))}})))
 
 (defn refine [ctx graph {:keys [turns question date]} candidates policy]
   (case policy
@@ -50,13 +64,14 @@
    (when-not (pos-int? limit)
      (throw (ex-info "Ranking limit must be positive" {:limit limit})))
    (let [store (es/start {:conn {:type :in-memory} :event-pubsub nil :logger nil})
-         ctx {:event-store store :tenant-id (random-uuid)}]
+         dir (.toFile (java.nio.file.Files/createTempDirectory "memory-pilot-index-" (make-array java.nio.file.attribute.FileAttribute 0)))
+         ctx (vector-index {:event-store store :tenant-id (random-uuid)} dir input)]
      (try
        (let [graph (:ontology-id (checked (ontology/create-ontology! ctx {:name "Conversation history"})))
              start (System/nanoTime)
              _ (doseq [session (partition-by :session turns)] (import-session! ctx graph session))
              ready (System/nanoTime)
-             query {:query-text question :embed-query (constantly vector) :embedding-model "all-minilm" :limit 30}
+             query {:query-text question :limit 30}
              flat (checked (ontology/search ctx graph query))
              seeded (System/nanoTime)
              expanded (checked (ontology/search ctx graph
@@ -72,7 +87,8 @@
           :seconds {:ingest (/ (- ready start) 1e9)
                     :ontology-flat (/ (- seeded ready) 1e9)
                     :ontology (/ (- (System/nanoTime) ready) 1e9)}})
-       (finally (es/stop store))))))
+       (finally (es/stop store)
+                (run! io/delete-file (reverse (file-seq dir))))))))
 
 (defn -main [input output & [limit]]
   (spit output (json/generate-string (rankings (json/parse-string (slurp input) true)

@@ -7,4 +7,6 @@
 (def requests schemas/requests)
 (def records schemas/records)
 (def search schemas/search)
+(def traversal schemas/traversal)
 (def functions schemas/functions)
+(def entries schemas/entries)

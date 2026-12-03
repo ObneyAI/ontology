@@ -1,50 +1,203 @@
 
 Testing ai.obney.ontology.algorithms-test
 
+Testing ai.obney.ontology.annotating-rerankers-and-activation-subgraph-test
+
 Testing ai.obney.ontology.api-schemas-test
 
 Testing ai.obney.ontology.boundary-test
 
+Testing ai.obney.ontology.bounded-reads-more-test
+
+Testing ai.obney.ontology.bounded-reads-test
+  a relationship requirement and an attribute requirement store reads: small 4, large 4
+  creating a concept
+    small graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.697}
+    large graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.620208}
+  creating a relationship
+    small graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.526834}
+    large graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.705083}
+  updating a concept
+    small graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.549291}
+    large graph: {:store-reads 6, :events-read 5, :events-reduced 3, :append-calls 1, :events-appended 1, :texts-embedded 0, :ms 0.579291}
+  
+    small graph: {:store-reads 5, :events-read 3, :events-reduced 2, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 1.330542}
+    large graph: {:store-reads 5, :events-read 3, :events-reduced 2, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 1.624792}
+  a concept by URI
+    small graph: {:store-reads 1, :events-read 0, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.123625}
+    large graph: {:store-reads 1, :events-read 0, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.11825}
+  a target and its claims by URI, in one read
+    small graph: {:store-reads 1, :events-read 0, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.169333}
+    large graph: {:store-reads 1, :events-read 0, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.31025}
+  a concept's relationships
+    small graph: {:store-reads 2, :events-read 1, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.198042}
+    large graph: {:store-reads 2, :events-read 1, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.167333}
+  one-hop neighbours
+    small graph: {:store-reads 2, :events-read 1, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.159}
+    large graph: {:store-reads 2, :events-read 1, :events-reduced 0, :append-calls 0, :events-appended 0, :texts-embedded 0, :ms 0.243334}
+
+Testing ai.obney.ontology.concepts-by-uri-cache-test
+
+Testing ai.obney.ontology.concepts-by-uri-test
+
 Testing ai.obney.ontology.delta-test
 
 Testing ai.obney.ontology.durable-test
-SLF4J(W): No SLF4J providers were found.
-SLF4J(W): Defaulting to no-operation (NOP) logger implementation
-SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+
+Testing ai.obney.ontology.equivalence-concurrency-test
+
+Testing ai.obney.ontology.equivalence-test
 
 Testing ai.obney.ontology.errors-test
 
+Testing ai.obney.ontology.exactly-once-more-test
+
+Testing ai.obney.ontology.exactly-once-test
+
+Testing ai.obney.ontology.footprint-test
+
 Testing ai.obney.ontology.grain-test
+
+Testing ai.obney.ontology.hierarchical-change-cycle-test
+
+Testing ai.obney.ontology.host-index-kinds-test
+
+Testing ai.obney.ontology.identity-test
+
+Testing ai.obney.ontology.immutability-more-test
+
+Testing ai.obney.ontology.immutability-test
+
+Testing ai.obney.ontology.import-options-more-test
+
+Testing ai.obney.ontology.import-options-test
+
+Testing ai.obney.ontology.index-changes-more-test
+
+Testing ai.obney.ontology.index-changes-test
+
+Testing ai.obney.ontology.index-field-paths-more-test
+
+Testing ai.obney.ontology.index-field-paths-test
+
+Testing ai.obney.ontology.index-layer-more-test
+
+Testing ai.obney.ontology.index-layer-test
+
+Testing ai.obney.ontology.index-processor-more-test
+
+Testing ai.obney.ontology.index-processor-test
 
 Testing ai.obney.ontology.indexes-test
 
+Testing ai.obney.ontology.late-interaction-more-test
+{:result true, :num-tests 200, :seed 1796304859216, :time-elapsed-ms 35, :test-var "the-primitive-maxsim-equals-the-plain-reference"}
+
+Testing ai.obney.ontology.late-interaction-passage-more-test
+
+Testing ai.obney.ontology.late-interaction-passage-test
+
+Testing ai.obney.ontology.late-interaction-score-test
+
+Testing ai.obney.ontology.late-interaction-score-texts-test
+
+Testing ai.obney.ontology.late-interaction-test
+
 Testing ai.obney.ontology.lifecycle-test
+
+Testing ai.obney.ontology.lossless-export-test
 
 Testing ai.obney.ontology.memory-seeds-test
 
 Testing ai.obney.ontology.mutation-test
 
+Testing ai.obney.ontology.narrower-link-validation-test
+
+Testing ai.obney.ontology.no-concept-vectors-test
+
+Testing ai.obney.ontology.one-check-per-read-test
+
+Testing ai.obney.ontology.paths-and-subgraph-test
+
+Testing ai.obney.ontology.point-reads-one-model-test
+
+Testing ai.obney.ontology.prepare-test
+
+Testing ai.obney.ontology.prepare-validation-test
+
 Testing ai.obney.ontology.profile-test
 
+Testing ai.obney.ontology.projection-generation-test
+
 Testing ai.obney.ontology.property-test
-retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 696}
-canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 7}
-disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 305}
-literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 70}
-search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 184}
-mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1136}
-source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 275}
-resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 3}
-metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 936}
-cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1595}
+retry-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 523}
+canonical-choice {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 5}
+disjoint-import-order {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 339}
+literal-roundtrip {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 86}
+search-reachability {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 151}
+mutation-sequences {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1015}
+source-versions {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 289}
+resolution-scores {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 134}
+metadata-scopes {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 778}
+cross-ontology-views {:seed 20260918, :num-tests 60, :pass? true, :time-elapsed-ms 1233}
 
 Testing ai.obney.ontology.rdf-test
 
+Testing ai.obney.ontology.read-options-test
+
+Testing ai.obney.ontology.recipes-test
+
+Testing ai.obney.ontology.relationship-test
+
+Testing ai.obney.ontology.reranker-more-test
+
+Testing ai.obney.ontology.reranker-test
+
 Testing ai.obney.ontology.resolution-test
+
+Testing ai.obney.ontology.revision-scope-test
+
+Testing ai.obney.ontology.rich-export-edges-test
+
+Testing ai.obney.ontology.rich-export-test
+
+Testing ai.obney.ontology.schema-constraints-more-test
+
+Testing ai.obney.ontology.schema-constraints-test
+
+Testing ai.obney.ontology.schema-evolution-more-test
+
+Testing ai.obney.ontology.schema-evolution-test
+
+Testing ai.obney.ontology.schema-implications-more-test
+
+Testing ai.obney.ontology.schema-implications-test
+
+Testing ai.obney.ontology.search-filters-test
+
+Testing ai.obney.ontology.search-options-test
+
+Testing ai.obney.ontology.search-signal-floors-windows-test
 
 Testing ai.obney.ontology.search-test
 
+Testing ai.obney.ontology.search-weights-test
+
+Testing ai.obney.ontology.signal-scores-test
+
+Testing ai.obney.ontology.signals-more-test
+
+Testing ai.obney.ontology.signals-test
+
+Testing ai.obney.ontology.structural-footprint-test
+
 Testing ai.obney.ontology.structural-test
 
-Ran 145 tests containing 1418 assertions.
+Testing ai.obney.ontology.traversal-more-test
+
+Testing ai.obney.ontology.traversal-test
+
+Testing ai.obney.ontology.uri-stable-and-predicate-change-test
+
+Ran 543 tests containing 3844 assertions.
 0 failures, 0 errors.

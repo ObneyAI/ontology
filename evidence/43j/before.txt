@@ -1,0 +1,64 @@
+== in-memory batch 2000
+{:backend :in-memory,
+ :extra 2000,
+ :reads-1-80 {:median-ms 5.052, :median-calls 42.5},
+ :reads-81-160 {:median-ms 11.162, :median-calls 122.5}}
+== in-memory point 2000
+{:backend :in-memory,
+ :extra 2000,
+ :point-read {:median-ms 0.3, :median-calls 2.0}}
+== in-memory batch 20000
+{:backend :in-memory,
+ :extra 20000,
+ :reads-1-80 {:median-ms 5.084, :median-calls 42.5},
+ :reads-81-160 {:median-ms 10.11, :median-calls 122.5}}
+== in-memory point 20000
+{:backend :in-memory,
+ :extra 20000,
+ :point-read {:median-ms 0.273, :median-calls 2.0}}
+== sqlite batch 2000
+{:backend :sqlite,
+ :extra 2000,
+ :reads-1-80 {:median-ms 7.433, :median-calls 42.5},
+ :reads-81-160 {:median-ms 13.553, :median-calls 122.5}}
+== sqlite point 2000
+{:backend :sqlite,
+ :extra 2000,
+ :point-read {:median-ms 0.433, :median-calls 2.0}}
+== sqlite batch 20000
+{:backend :sqlite,
+ :extra 20000,
+ :reads-1-80 {:median-ms 5.357, :median-calls 42.5},
+ :reads-81-160 {:median-ms 13.188, :median-calls 122.5}}
+== sqlite point 20000
+{:backend :sqlite,
+ :extra 20000,
+ :point-read {:median-ms 0.507, :median-calls 2.0}}
+== postgres batch 2000
+{:backend :postgres,
+ :extra 2000,
+ :reads-1-80 {:median-ms 118.66, :median-calls 42.5},
+ :reads-81-160 {:median-ms 189.682, :median-calls 122.5}}
+== postgres point 2000
+{:backend :postgres,
+ :extra 2000,
+ :point-read {:median-ms 4.471, :median-calls 2.0}}
+== postgres batch 20000
+{:backend :postgres,
+ :extra 20000,
+ :reads-1-80 {:median-ms 117.257, :median-calls 42.5},
+ :reads-81-160 {:median-ms 167.545, :median-calls 122.5}}
+== postgres point 20000
+{:backend :postgres,
+ :extra 20000,
+ :point-read {:median-ms 4.428, :median-calls 2.0}}
+== memory 20000
+{:concepts 20000,
+ :heap-before-mb 99.99411010742188,
+ :heap-after-first-read-mb 98.00494384765625,
+ :read-model-mb -1.989166259765625}
+== memory 59000
+{:concepts 59000,
+ :heap-before-mb 217.6217269897461,
+ :heap-after-first-read-mb 215.42118072509766,
+ :read-model-mb -2.2005462646484375}

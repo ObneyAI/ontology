@@ -1,0 +1,41 @@
+
+Testing ai.obney.ontology.one-check-per-read-test
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:67)
+in-memory
+each read makes the same number of store calls however many concepts it names: [2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (apply = late)
+  actual: (not (apply #object[clojure.core$_EQ_ 0x1566b0b "clojure.core$_EQ_@1566b0b"] (12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41)))
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:70)
+in-memory
+a read checks the store for changes a fixed, small number of times: [12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (<= (apply max late) 4)
+  actual: (not (<= 41 4))
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:67)
+sqlite
+each read makes the same number of store calls however many concepts it names: [2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (apply = late)
+  actual: (not (apply #object[clojure.core$_EQ_ 0x1566b0b "clojure.core$_EQ_@1566b0b"] (12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41)))
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:70)
+sqlite
+a read checks the store for changes a fixed, small number of times: [12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (<= (apply max late) 4)
+  actual: (not (<= 41 4))
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:67)
+postgres
+each read makes the same number of store calls however many concepts it names: [2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (apply = late)
+  actual: (not (apply #object[clojure.core$_EQ_ 0x1566b0b "clojure.core$_EQ_@1566b0b"] (12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41)))
+
+FAIL in (a-read-of-named-concepts-checks-the-store-a-fixed-number-of-times-on-every-store) (one_check_per_read_test.clj:70)
+postgres
+a read checks the store for changes a fixed, small number of times: [12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41]
+expected: (<= (apply max late) 4)
+  actual: (not (<= 41 4))
+
+Ran 1 tests containing 9 assertions.
+6 failures, 0 errors.

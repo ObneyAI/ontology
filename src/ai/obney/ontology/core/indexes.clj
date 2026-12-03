@@ -19,23 +19,25 @@
 (defn labels [c]
   (into #{} (comp (keep resolver/normalize-label) (remove str/blank?))
         (cons (:label c) (:alt-labels c))))
-(defn embedding-key [oid c]
-  (when (and (some? (:embedding-model c)) (sequential? (:embedding c)) (seq (:embedding c)))
-    [oid (entity-type c) (:embedding-model c) (count (:embedding c))]))
 (defn- concept-entry [idx [oid uri :as key] c add?]
   (let [idx (-> idx
                 (membership [:concept-uris oid] uri add?)
-                (membership [:concept-ids [oid (:concept-id c)]] key add?))
-        idx (reduce #(membership %1 [:labels [oid (entity-type c) %2]] key add?) idx (labels c))]
-    (if-let [bucket (embedding-key oid c)]
-      (membership idx [:embeddings bucket] key add?) idx)))
+                (membership [:concept-ids [oid (:concept-id c)]] key add?))]
+    (reduce #(membership %1 [:labels [oid (entity-type c) %2]] key add?) idx (labels c))))
 (defn concept-change [s key before after]
   (if (and (contains? s :indexes) (not= before after))
     (update s :indexes
             (fn [idx] (cond-> idx before (concept-entry key before false) after (concept-entry key after true)))) s))
-(defn- edge-entry [idx policies [so su predicate to tu :as key] add?]
+(defn- identifier-entry
+  "Index a relationship identifier under every ontology the edge connects."
+  [idx [so _ _ to _ :as key] relationship-id add?]
+  (if relationship-id
+    (reduce #(membership %1 [:relationship-ids [%2 relationship-id]] key add?) idx (distinct [so to]))
+    idx))
+(defn- edge-entry [idx policies [so su predicate to tu :as key] add? relationship-id]
   (let [amount (if add? 1 -1)
         idx (-> idx
+                (identifier-entry key relationship-id add?)
                 (membership [:concept-edges [so su]] key add?)
                 (membership [:concept-edges [to tu]] key add?)
                 (membership [:outgoing so] key add?)
@@ -50,8 +52,15 @@
       (get-in policies [so :predicate-policies predicate :hierarchical?])
       (reference [:hierarchy [so su] [to tu]] amount))))
 (defn edge-change [s key before after]
-  (if (and (contains? s :indexes) (not= (some? before) (some? after)))
-    (update s :indexes edge-entry (:ontologies s) key (some? after)) s))
+  (cond
+    (not (contains? s :indexes)) s
+    (not= (some? before) (some? after))
+    (update s :indexes edge-entry (:ontologies s) key (some? after) (:relationship-id (or after before)))
+    (and before after (not= (:relationship-id before) (:relationship-id after)))
+    (update s :indexes #(-> %
+                            (identifier-entry key (:relationship-id before) false)
+                            (identifier-entry key (:relationship-id after) true)))
+    :else s))
 (defn reindex-policy [s oid predicate previous-policy]
   (if (and (:indexes s) (not= (boolean (:hierarchical? previous-policy))
                              (boolean (get-in s [:ontologies oid :predicate-policies predicate :hierarchical?]))))
@@ -76,7 +85,6 @@
 (defn resolution-candidates [s oid incoming]
   (trace/span :ontology.trace/resolution-candidates
     (let [keys (reduce (fn [found c]
-                         (let [found (reduce #(into %1 (get-in s [:indexes :labels [oid (entity-type c) %2]])) found (labels c))]
-                           (if-let [bucket (embedding-key oid c)]
-                             (into found (get-in s [:indexes :embeddings bucket])) found))) #{} incoming)]
+                         (reduce #(into %1 (get-in s [:indexes :labels [oid (entity-type c) %2]])) found (labels c)))
+                       #{} incoming)]
       (mapv (fn [key] (let [c (get-in s [:concepts key])] (assoc c :entity-type (entity-type c)))) (sort keys)))))
