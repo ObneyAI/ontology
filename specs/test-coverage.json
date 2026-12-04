@@ -1,5 +1,5 @@
 {
-  "spec_sha256": "20362d6866eaf8efd44cf58cbd7e17d9d555a72126fb2679a465241086378a1a",
+  "spec_sha256": "4163bd9bad2b2b89a01c46da5485c6d0d2013ae2becd0f1f5b0e1071a77c6214",
   "obligations": {
     "entity-fields.OntologyConsumer": {
       "tests": [
@@ -2314,6 +2314,100 @@
         "ai.obney.ontology.schema-evolution-test/an-ontology-update-naming-no-field-is-rejected"
       ],
       "review": "A metadata update that names no field, alone or in a batch, is rejected and records nothing."
+    },
+    "contract-signature.ScopedConceptLookup.count_concepts": {
+      "tests": [
+        "ai.obney.ontology.counts-and-summary-test/counting-concepts-equals-the-size-of-the-read",
+        "ai.obney.ontology.counts-and-summary-test/counting-and-summarising-build-no-concept-records"
+      ],
+      "review": "count-concepts takes the get-concepts selection, with :group-by :class inside it, and returns an integer or a class-to-count map; it equals the size of the matching read and builds no records."
+    },
+    "contract-signature.ScopedConceptLookup.count_relationships": {
+      "tests": [
+        "ai.obney.ontology.counts-and-summary-test/counting-relationships-equals-the-size-of-the-read"
+      ],
+      "review": "count-relationships takes the relationship selection, with :group-by :property inside it, and counts the views a read shows, so an inverse view counts under its inverse property."
+    },
+    "contract-signature.ScopedConceptLookup.summarize_graph": {
+      "tests": [
+        "ai.obney.ontology.counts-and-summary-test/the-graph-summary-orients-a-reader",
+        "ai.obney.ontology.counts-and-summary-test/counting-and-summarising-build-no-concept-records"
+      ],
+      "review": "summarize-graph returns concept count, instance counts per class, relationship counts per property, attribute keys per class and the most-connected concepts (:top, default 10), without building concept records."
+    },
+    "prose.SearchCostFollowsItsAnswer": {
+      "tests": [
+        "ai.obney.ontology.search-cost-test/every-request-returns-what-it-returned-before",
+        "ai.obney.ontology.search-cost-test/a-search-builds-records-only-for-its-results",
+        "ai.obney.ontology.search-cost-test/a-collection-read-with-a-class-and-a-limit-builds-only-the-records-it-returns",
+        "ai.obney.ontology.full-read-cost-test/a-full-read-passes-over-the-relationships-once",
+        "ai.obney.ontology.full-read-cost-test/a-small-page-reads-only-the-relationships-of-its-records",
+        "ai.obney.ontology.full-read-cost-test/both-constructions-return-the-same-records"
+      ],
+      "review": "A record-construction seam shows a search builds records only for its results; a 15-request oracle recorded at the base commit stays byte-identical. Graph search time tracks the candidates reached (bench: 1.0/2.0/6.0 ms at 2k/16k/40k, from 7.9/84.4/260.5). Keyword and BM25 still scan every stored text, without building records. Full reads derive each relationship view once."
+    },
+    "prose.CollectionArgumentsAreCollections": {
+      "tests": [
+        "ai.obney.ontology.collection-selection-test/a-set-a-list-and-a-vector-of-uris-select-the-same-concepts",
+        "ai.obney.ontology.collection-selection-test/a-set-a-list-and-a-vector-of-concepts-select-the-same-relationships"
+      ],
+      "review": "A set, a list and a vector of the same URIs or concepts select the same records; the former set failure (distinct destructuring a set) is gone."
+    },
+    "prose.UnknownSelectionKeysAreRejected": {
+      "tests": [
+        "ai.obney.ontology.collection-selection-test/an-unknown-selection-key-is-refused-by-name"
+      ],
+      "review": "The concept selection schema is closed; an unknown key is refused by name instead of selecting every concept."
+    },
+    "prose.WordFormsMatchWithAStemmingAnalyzer": {
+      "tests": [
+        "ai.obney.ontology.stemming-analyzer-test/without-an-analyzer-only-the-exact-token-matches",
+        "ai.obney.ontology.stemming-analyzer-test/the-stemming-analyzer-matches-word-forms-under-keyword-overlap",
+        "ai.obney.ontology.stemming-analyzer-test/the-stemming-analyzer-matches-word-forms-under-bm25",
+        "ai.obney.ontology.stemming-analyzer-test/an-unknown-analyzer-is-refused-by-name"
+      ],
+      "review": "Opt-in :analyzer :stemming (Snowball English) reduces documents and queries alike under keyword overlap and BM25; without it matching is unchanged; an unknown analyzer is refused."
+    },
+    "prose.UnnamedPropertiesTakeTheDefaultWeight": {
+      "tests": [
+        "ai.obney.ontology.graph-weighting-test/without-the-new-options-activation-is-weighed-by-property-alone",
+        "ai.obney.ontology.graph-weighting-test/a-default-weight-covers-the-properties-the-weights-do-not-name",
+        "ai.obney.ontology.graph-weighting-test/a-default-weight-leaves-the-hierarchy-defaults-in-force",
+        "ai.obney.ontology.graph-weighting-test/the-options-mean-the-same-for-a-subgraph-ranked-by-activation",
+        "ai.obney.ontology.graph-weighting-test/the-options-mean-the-same-for-a-searchs-graph-signal",
+        "ai.obney.ontology.graph-weighting-test/invalid-options-are-refused-by-name"
+      ],
+      "review": ":default-weight covers properties that neither the weights nor the hierarchy defaults name; skos:broader keeps 0.9 unless the weights name it; expand, activation-ranked subgraph and the search graph signal agree."
+    },
+    "prose.RelationshipScoresCanScaleActivation": {
+      "tests": [
+        "ai.obney.ontology.graph-weighting-test/a-score-path-scales-each-relationships-activation-after-its-propertys-weight",
+        "ai.obney.ontology.graph-weighting-test/the-options-mean-the-same-for-a-subgraph-ranked-by-activation",
+        "ai.obney.ontology.graph-weighting-test/the-options-mean-the-same-for-a-searchs-graph-signal",
+        "ai.obney.ontology.graph-weighting-test/invalid-options-are-refused-by-name"
+      ],
+      "review": ":score-path names relationship metadata whose number scales activation after the property weight; :default-score covers relationships without a finite number there."
+    },
+    "prose.CountsAndSummaries": {
+      "tests": [
+        "ai.obney.ontology.counts-and-summary-test/counting-concepts-equals-the-size-of-the-read",
+        "ai.obney.ontology.counts-and-summary-test/counting-relationships-equals-the-size-of-the-read",
+        "ai.obney.ontology.counts-and-summary-test/degree-is-the-relationships-reads-show-in-either-direction",
+        "ai.obney.ontology.counts-and-summary-test/the-graph-summary-orients-a-reader",
+        "ai.obney.ontology.counts-and-summary-test/counting-and-summarising-build-no-concept-records"
+      ],
+      "review": "Counts equal the sizes of the matching reads, grouped by class or property; degree counts relationship views in both directions; :order :degree orders by it and records then carry it."
+    },
+    "prose.CompletePaging": {
+      "tests": [
+        "ai.obney.ontology.complete-paging-test/concept-pages-concatenate-to-the-full-read",
+        "ai.obney.ontology.complete-paging-test/concept-pages-keep-the-order-asked",
+        "ai.obney.ontology.complete-paging-test/relationship-pages-concatenate-to-the-full-read",
+        "ai.obney.ontology.complete-paging-test/a-write-between-pages-changes-neither-later-pages-nor-their-order",
+        "ai.obney.ontology.complete-paging-test/a-cursor-is-checked",
+        "ai.obney.ontology.full-read-cost-test/both-constructions-return-the-same-records"
+      ],
+      "review": "Pages of any size concatenate to the full read in its order; the next cursor (page metadata :next-after) pins the ontology and revision, so writes between pages change nothing; foreign or malformed cursors are refused; relationship reads take :limit. In-memory backend only; SQLite and Postgres paging rest on the same state reader."
     }
   }
 }
