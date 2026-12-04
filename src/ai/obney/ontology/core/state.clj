@@ -515,12 +515,14 @@
         concepts (into {} (keep #(when-let [c (get-in g [:concepts %])] [% c])) keys)]
     {:concepts concepts
      :edges (select-keys (:edges g) edge-keys)
+     :revisions (select-keys (:revisions g) [oid])
      :concept-origins (select-keys (:concept-origins g)
                                    (into [] (map (fn [[k c]] [(first k) (:concept-id c)])) concepts))
      :ontologies (select-keys (:ontologies g) [oid])}))
 (defn- join-selections [a b]
   (-> a
       (update :concepts merge (:concepts b))
+      (update :revisions merge (:revisions b))
       (update :edges merge (:edges b))
       (update :concept-origins merge (:concept-origins b))
       (update :ontologies #(merge-with merge % (:ontologies b)))))

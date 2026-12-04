@@ -331,7 +331,8 @@
      [:exclude-classes {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:order {:optional true} [:maybe [:enum :uri :oldest :newest]]]
-     [:limit {:optional true} [:maybe pos-int?]]]
+     [:limit {:optional true} [:maybe pos-int?]]
+     [:after {:optional true} ::api/nonblank-string]]
     [:fn {:error/message "supply at most one ontology selector"}
      #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]
     [:fn {:error/message "supply class or classes, not both"}
@@ -343,7 +344,9 @@
     [:concept {:optional true} ::api/nonblank-string]
     [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
     [:direction {:optional true} [:enum :outgoing :incoming :both]]
-    [:transitive? {:optional true} :boolean]]
+    [:transitive? {:optional true} :boolean]
+    [:limit {:optional true} pos-int?]
+    [:after {:optional true} ::api/nonblank-string]]
 
    ::api/neighbours-request
    [:map {:closed true}

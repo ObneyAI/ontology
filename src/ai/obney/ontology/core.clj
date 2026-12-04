@@ -223,7 +223,7 @@
 (defn get-revision [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-revision ctx ontology-id)))
 (def ^:private concept-selection-keys
-  #{:ontology-id :ontology-ids :scope :broader-uri :class :classes :exclude-classes :uris :order :limit})
+  #{:ontology-id :ontology-ids :scope :broader-uri :class :classes :exclude-classes :uris :order :limit :after})
 (defn- with-concept-filters [ctx filters f]
   (errors/call ctx
     #(do (request! filters)
@@ -246,6 +246,10 @@
            (errors/require! (#{:uri :oldest :newest} (:order filters)) "Order must be :uri, :oldest or :newest"))
          (when (some? (:limit filters))
            (errors/require! (pos-int? (:limit filters)) "Limit must be a positive integer"))
+         (when (contains? filters :after)
+           (errors/require! (nonblank? (:after filters)) "After must be a cursor a read gave")
+           (errors/require! (or (contains? filters :ontology-id) (= 1 (count (:ontology-ids filters))))
+                            "A cursor pages the read of one ontology"))
          (when (some? (:class filters))
            (errors/require! (nonblank? (:class filters)) "Class must be a nonblank string"))
          (when (contains? filters :classes)
@@ -274,9 +278,13 @@
    (with-concept-filters ctx filters #(operations/get-concept-map ctx filters))))
 (defn- selection! [selection]
   (request! selection)
-  (errors/reject-unsupported! selection #{:property :concept :concepts :direction :transitive?} "relationship selection")
+  (errors/reject-unsupported! selection #{:property :concept :concepts :direction :transitive? :limit :after} "relationship selection")
   (doseq [k [:property :concept] :when (contains? selection k)]
     (errors/require! (nonblank? (get selection k)) (str (name k) " must be a nonblank string")))
+  (when (contains? selection :limit)
+    (errors/require! (pos-int? (:limit selection)) "Limit must be a positive integer"))
+  (when (contains? selection :after)
+    (errors/require! (nonblank? (:after selection)) "After must be a cursor a read gave"))
   (when (contains? selection :concepts)
     (errors/require! (not (contains? selection :concept)) "Supply concept or concepts, not both")
     (errors/require! (and (coll? (:concepts selection)) (not (map? (:concepts selection)))

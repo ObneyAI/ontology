@@ -8,6 +8,7 @@
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
             [ai.obney.ontology.core.graph :as graph]
+            [ai.obney.ontology.core.paging :as paging]
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
             [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.lossless :as lossless]
@@ -207,23 +208,39 @@
                                                       (constraints/concept-class %)))
              concepts)))
 
+(defn- paged-ontology
+  "The one ontology a paged read reads, or nil when it reads none or several: only a read of one
+   ontology has a cursor."
+  [ids after]
+  (let [oid (when (= 1 (count ids)) (first ids))]
+    (errors/require! (or oid (nil? after)) "A cursor pages the read of one ontology")
+    oid))
+
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes exclude-classes uris order limit]}]
+  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes exclude-classes uris order limit after]}]
    (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
-                   ontology-id #{(state/normalize-id ontology-id)})]
-     (let [s (if uris
-               (state/concepts-state (dissoc ctx :command) ids uris)
-               (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
+                   ontology-id #{(state/normalize-id ontology-id)})
+         oid (paged-ontology ids after)
+         cursor (when after (paging/decode :concepts oid after))]
+     (let [s (cond
+               cursor (let [pinned (state/state-at (dissoc ctx :command) oid (:revision cursor))]
+                        (cond-> pinned uris (update :concepts select-keys (map #(vector oid %) uris))))
+               uris (state/concepts-state (dissoc ctx :command) ids uris)
+               :else (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
        (doseq [id ids] (commands/require-ontology! s id))
-       (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri :order order})
-         (or class (seq classes))
-         (filterv (let [wanted (into #{} (map constraints/class-name) (cond-> (vec classes) class (conj class)))]
-                    #(boolean (some (constraints/closure (constraints/classes-of s (:ontology-id %))
-                                                         (constraints/concept-class %))
-                                    wanted))))
-         (seq exclude-classes) (without-classes s exclude-classes)
-         limit (into [] (take limit)))))))
+       (let [selected (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri :order order})
+                        (or class (seq classes))
+                        (filterv (let [wanted (into #{} (map constraints/class-name) (cond-> (vec classes) class (conj class)))]
+                                   #(boolean (some (constraints/closure (constraints/classes-of s (:ontology-id %))
+                                                                        (constraints/concept-class %))
+                                                   wanted))))
+                        (seq exclude-classes) (without-classes s exclude-classes))
+             key-fn (juxt :ontology-id :uri)
+             remaining (cond-> selected cursor (paging/after key-fn (:key cursor)))]
+         (if (and oid limit)
+           (paging/page remaining key-fn limit :concepts oid (or (:revision cursor) (state/revision s oid)))
+           (cond->> remaining limit (into [] (take limit)))))))))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
         s (state/point-id-state ctx oid concept-id)]
@@ -291,13 +308,14 @@
 
 (defn get-relationships
   ([ctx oid] (get-relationships ctx oid nil))
-  ([ctx oid {:keys [property concept concepts direction transitive?] :or {direction :outgoing} :as selection}]
-   (let [oid (state/normalize-id oid)]
+  ([ctx oid {:keys [property concept concepts direction transitive? limit after] :or {direction :outgoing} :as selection}]
+   (let [oid (state/normalize-id oid)
+         cursor (when after (paging/decode :relationships oid after))]
      (if (empty? selection)
        (let [s (state/relationship-state ctx oid)]
          (commands/require-ontology! s oid)
          (state/relationships s oid))
-       (let [s (state/read-state-for ctx #{oid})
+       (let [s (if cursor (state/state-at ctx oid (:revision cursor)) (state/read-state-for ctx #{oid}))
              _ (commands/require-ontology! s oid)
              properties (when property (conj (constraints/refinements s oid property) property))
              views (cond
@@ -307,14 +325,18 @@
                                    (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
                                    vals (sort-by state/edge-key) vec)
                      :else (state/relationships s oid))
-             views (cond->> views property (filterv #(contains? properties (:predicate %))))]
-         (if transitive?
-           (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])
-                                (str property " is not a transitive property"))
-               (let [stated (into #{} (map (juxt (juxt :source-ontology-id :source-uri)
-                                                 (juxt :target-ontology-id :target-uri))) views)]
-                 (into views (inferred s [oid concept] property properties direction stated))))
-           views))))))
+             views (cond->> views property (filterv #(contains? properties (:predicate %))))
+             views (if transitive?
+                     (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])
+                                          (str property " is not a transitive property"))
+                         (let [stated (into #{} (map (juxt (juxt :source-ontology-id :source-uri)
+                                                           (juxt :target-ontology-id :target-uri))) views)]
+                           (into views (inferred s [oid concept] property properties direction stated))))
+                     views)
+             views (vec views)
+             remaining (cond-> views cursor (paging/after state/edge-key (:key cursor)))]
+         (paging/page remaining state/edge-key limit :relationships oid
+                      (or (:revision cursor) (state/revision s oid))))))))
 
 ;; =============================================================================
 ;; Typed traversal
