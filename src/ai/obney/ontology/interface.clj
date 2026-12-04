@@ -910,9 +910,9 @@
     :weights         Map of property to nonnegative weight, over the defaults skos:broader
                      0.9, skos:narrower 0.85 and skos:related 0.7. Any other property weighs
                      1.0. A followed relationship weighs by the property of its view.
-    :default-weight  Optional nonnegative number: the weight of every property :weights does
-                     not name, in place of the defaults above and of 1.0. It never changes a
-                     property :weights names.
+    :default-weight  Optional nonnegative number: the weight of every property that has no
+                     weight at all, in place of 1.0. The defaults above stay in force unless
+                     :weights names those properties.
     :score-path      Optional nonempty vector of keywords or nonblank strings (either form
                      names the same key): a path into each relationship's :metadata. The
                      number there scales the relationship's contribution to activation, after

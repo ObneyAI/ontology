@@ -484,8 +484,8 @@
 (defn- spread
   "Spread activation from seeds over the properties (nil for every property). A nil
    min-activation prunes nothing and a nil max-results caps nothing. A property the weights do
-   not name weighs default-weight when one is given, else the library's default for it, else
-   1.0. When score-path names a path into relationship metadata, each relationship's activation
+   not name weighs the library's hierarchy default for it (skos:broader, skos:narrower,
+   skos:related), else default-weight when one is given, else 1.0. When score-path names a path into relationship metadata, each relationship's activation
    is also scaled by the number there, or by default-score (1.0 unless given) where it has none."
   [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results
                    default-weight score-path default-score]}]
@@ -493,9 +493,7 @@
         s (state/read-state-for ctx #{oid})
         _ (commands/require-ontology! s oid)
         properties (property-set s oid properties)
-        weight-of (if default-weight
-                    #(double (get weights % default-weight))
-                    (let [merged (merge default-weights weights)] #(double (get merged % 1.0))))
+        weight-of (let [merged (merge default-weights weights)] #(double (get merged % (or default-weight 1.0))))
         scale-of (if score-path #(relationship-score (:metadata %) score-path (or default-score 1.0)) (constantly nil))
         seeds (mapv #(vector oid %) seeds)
         reached (loop [queue (into clojure.lang.PersistentQueue/EMPTY

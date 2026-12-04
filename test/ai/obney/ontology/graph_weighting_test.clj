@@ -120,3 +120,19 @@
       (is (str/includes? (str (refused {:score-path [:confidence] :default-score ##Inf})) "default-score"))
       (is (nil? (refused {:score-path [:confidence] :default-score 0.5 :default-weight 0.5})))
       (is (h/anomaly? (o/search ctx oid {:seed-uris ["urn:fixture:cook"] :signals #{:graph} :graph-options {:default-weight -1}}))))))
+
+(deftest a-default-weight-leaves-the-hierarchy-defaults-in-force
+  (h/with-context [ctx]
+    (let [oid (kitchen! ctx)]
+      (doseq [[predicate target] [["skos:broader" "urn:fixture:soup"] ["skos:related" "urn:fixture:stew"]]]
+        (h/ok! (o/create-relationship! ctx {:source-ontology-id oid :target-ontology-id oid :source-uri "urn:fixture:pantry"
+                                            :target-uri target :predicate predicate})))
+      (let [from-pantry (fn [options] (into {} (map (juxt :uri :score))
+                                            (h/ok! (o/expand ctx oid (merge {:seeds ["urn:fixture:pantry"] :direction :outgoing
+                                                                             :max-depth 1 :min-activation 0.0} options)))))
+            with-default (from-pantry {:default-weight 0.5})]
+        (is (near? 0.9 (with-default "urn:fixture:soup")) "skos:broader keeps 0.9")
+        (is (near? 0.7 (with-default "urn:fixture:stew")) "skos:related keeps 0.7")
+        (is (near? 0.5 ((scores ctx oid {:default-weight 0.5}) "pantry")) "an unlisted predicate gets the default")
+        (is (near? 0.3 ((from-pantry {:default-weight 0.5 :weights {"skos:broader" 0.3}}) "urn:fixture:soup"))
+            "weights that name the hierarchy property override its default")))))
