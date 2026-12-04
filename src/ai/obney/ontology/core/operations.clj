@@ -249,9 +249,11 @@
          page (if (and oid limit)
                 (paging/page remaining identity limit :concepts oid (or (:revision cursor) (state/revision s oid)))
                 (cond->> remaining limit (into [] (take limit))))
-         record (fn [key] (cond-> (state/concept-record s key)
-                            (= :degree order) (assoc :degree (state/degree s key))))]
-     (with-meta (mapv record page) (meta page)))))
+         records (state/concept-records s page)]
+     (with-meta (if (= :degree order)
+                  (mapv (fn [key record] (assoc record :degree (state/degree s key))) page records)
+                  records)
+                (meta page)))))
 
 (defn count-concepts
   "The number of concepts a selection picks, or with :group-by :class a map from each class to the

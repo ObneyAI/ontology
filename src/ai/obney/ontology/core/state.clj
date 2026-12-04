@@ -610,7 +610,12 @@
                                        :revision requested-revision})))
       (with-policies ctx (graph-state ctx #{oid} event-id) #{oid} event-id))))
 
+(def ^:dynamic *edge-views-computed*
+  "A seam for tests: when bound to a function, it is called each time the views of a stored
+   relationship are derived. Unbound by default."
+  nil)
 (defn edge-views [state e]
+  (when *edge-views-computed* (*edge-views-computed*))
   (let [policy (get-in state [:ontologies (:source-ontology-id e) :predicate-policies (:predicate e)])]
     (cond-> [e]
       (or (:symmetric? policy) (:inverse policy))
@@ -719,6 +724,16 @@
   [state key]
   (when-let [c (get-in state [:concepts key])]
     (concept-record-view key c (adjacency-entry (incident-views state key) key))))
+
+(defn concept-records
+  "The records of the concepts at keys, in that order. A read that builds a quarter or more of the
+   state's concepts derives every concept's relationship views in one pass over the
+   relationships; a smaller one builds each record from its own incident relationships."
+  [state keys]
+  (if (>= (* 4 (count keys)) (count (:concepts state)))
+    (let [index (adjacency state)]
+      (mapv #(concept-record-view % (get-in state [:concepts %]) (get index %)) keys))
+    (mapv #(concept-record state %) keys)))
 
 (defn concept-keys
   "The keys of the concepts a selection picks, in its order, without building a record.
