@@ -5,6 +5,7 @@
             [ai.obney.ontology.core.errors :as errors]
             [malli.core :as m]
             [malli.util :as mu]
+            [ai.obney.ontology.core.analysis :as analysis]
             [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.operations :as operations]
             [clojure.string :as str]))
@@ -539,6 +540,10 @@
                             "On-signal-failure must be :fail or :partial"))
          (when (some? (:query-text request))
            (errors/require! (string? (:query-text request)) "Query text must be a string"))
+         (when (some? (:analyzer request))
+           (errors/require! (contains? analysis/names (:analyzer request))
+                            (str "Unknown analyzer " (pr-str (:analyzer request)) ": the analyzers are "
+                                 (str/join ", " (map pr-str (sort analysis/names))))))
          (when (some? (:lexical-method request))
            (errors/require! (#{:overlap :bm25} (:lexical-method request)) "Unknown lexical method"))
          (when (some? (:seed-uris request))

@@ -613,6 +613,7 @@
    ::api/search-request
    [:map {:closed true} [:query-text {:optional true} [:maybe :string]]
     [:lexical-method {:optional true} [:maybe [:enum :overlap :bm25]]]
+    [:analyzer {:optional true} [:maybe [:enum :stemming]]]
     [:seed-uris {:optional true} [:maybe [:and coll? [:seqable ::api/nonblank-string]]]]
     [:limit {:optional true} pos-int?] [:max-depth {:optional true} nat-int?]
     [:weights {:optional true} [:map-of ::api/search-signal ::api/nonnegative-weight]]

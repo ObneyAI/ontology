@@ -1147,6 +1147,13 @@
     :query-text         String; lexical matching uses label/description tokens.
     :lexical-method     :overlap (default) or :bm25. BM25 weights terms using the
                         concepts in this ontology (k1 1.2, b 0.75; see bm25-scores).
+    :analyzer           Optional text analyzer for the keyword (:overlap) and :bm25 signals,
+                        nil (the default) or :stemming. Without one, a token is a
+                        lower-cased run of letters and digits. :stemming reduces every
+                        document and query token to its English stem (Snowball, the Porter2
+                        algorithm), so nurse, nurses and nursing match one another. Any
+                        other name is incorrect, naming it. It does not change the embedding,
+                        late-interaction or graph signals.
     :seed-uris          Collection of URIs for graph traversal. Unknown seeds are ignored.
     :limit              Positive integer; default 10.
     :max-depth          Nonnegative integer; default 2.

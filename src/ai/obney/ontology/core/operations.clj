@@ -3,6 +3,7 @@
   (:refer-clojure :exclude [ancestors descendants])
   (:require [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.commands :as commands]
+            [ai.obney.ontology.core.analysis :as analysis]
             [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.schemas]
             [ai.obney.ontology.core.state :as state]
@@ -725,15 +726,13 @@
          {:keys [turtle triple-count]} (lossless/turtle (:env result) (:lines result))]
      {:ontology-id ontology-id :revision revision :turtle-output turtle :triple-count triple-count})))
 
-(defn- tokenize [s]
-  (re-seq #"[\p{L}\p{N}]+" (str/lower-case (or s ""))))
-
 (defn bm25-scores
   "BM25 over documents [{:id :text}] for the query string. Document frequencies and the
    average document length come from the given documents. Returns [{:id :score}] for the
    documents containing at least one query term, highest score first, then by id."
-  [documents query {:keys [k1 b] :or {k1 1.2 b 0.75}}]
-  (let [q (set (tokenize query))]
+  [documents query {:keys [k1 b analyzer] :or {k1 1.2 b 0.75}}]
+  (let [tokenize (analysis/tokenizer analyzer)
+        q (set (tokenize query))]
     (when (and (seq q) (seq documents))
       (let [docs (mapv (fn [{:keys [id text]}]
                          (let [terms (tokenize text)]
@@ -893,7 +892,7 @@
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes exclude-classes related attributes graph-options
+  [ctx ontology-id {:keys [query-text lexical-method analyzer seed-uris limit max-depth weights classes exclude-classes related attributes graph-options
                            min-scores windows signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
@@ -942,15 +941,16 @@
                       (let [ok (admitted (map (comp second key) entries))]
                         (into [] (comp (map val) (filter (comp ok :uri))) entries))
                       (mapv val entries))))
-        q (set (tokenize query-text))
         compute {:lexical
                  #(->> (if (= lexical-method :bm25)
                          (map (fn [{:keys [id score]}] {:uri id :score score})
                               (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) @cs)
-                                           query-text {}))
-                         (keep (fn [c]
-                                 (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
-                                   (when (pos? n) {:uri (:uri c) :score n}))) @cs))
+                                           query-text {:analyzer analyzer}))
+                         (let [tokenize (analysis/tokenizer analyzer)
+                               q (set (tokenize query-text))]
+                           (keep (fn [c]
+                                   (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
+                                     (when (pos? n) {:uri (:uri c) :score n}))) @cs)))
                        (sort-by (juxt (comp - :score) :uri)))
                  :graph
                  #(->> (spread ctx ontology-id (merge {:direction :both :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil}
