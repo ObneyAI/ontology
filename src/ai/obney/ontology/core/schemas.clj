@@ -399,7 +399,10 @@
     [:decay {:optional true} ::api/nonnegative-weight]
     [:max-depth {:optional true} nat-int?]
     [:min-activation {:optional true} ::api/nonnegative-weight]
-    [:max-results {:optional true} pos-int?]]
+    [:max-results {:optional true} pos-int?]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/hierarchy-request
    [:map {:closed true}
@@ -426,7 +429,10 @@
     [:max-concepts {:optional true} pos-int?]
     [:rank {:optional true} [:enum :activation]]
     [:decay {:optional true} ::api/nonnegative-weight]
-    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]]
+    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
@@ -582,7 +588,10 @@
     [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
     [:decay {:optional true} ::api/nonnegative-weight]
     [:max-depth {:optional true} nat-int?]
-    [:min-activation {:optional true} ::api/nonnegative-weight]]
+    [:min-activation {:optional true} ::api/nonnegative-weight]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/search-related-requirement
    [:and

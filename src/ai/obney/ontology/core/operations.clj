@@ -428,7 +428,7 @@
                        [(:target-ontology-id view) (:target-uri view)]
                        [(:source-ontology-id view) (:source-uri view)])
                 :predicate (:predicate view) :direction direction
-                :relationship-id (:relationship-id view)})
+                :relationship-id (:relationship-id view) :metadata (:metadata view)})
         stored (->> (get-in s [:indexes :concept-edges concept-key])
                     (keep #(get-in s [:edges %])))
         steps (case direction
@@ -462,15 +462,40 @@
 
 (def ^:private default-weights {"skos:broader" 0.9 "skos:narrower" 0.85 "skos:related" 0.7})
 
+(defn- attribute-lookup
+  "The value at path in attributes, or nil when any step is absent. A step names a key as a
+   keyword or a string, whichever form the attributes carry."
+  [attributes path]
+  (reduce (fn [m k]
+            (if (map? m)
+              (let [alt (if (keyword? k) (name k) (keyword k))]
+                (cond (contains? m k) (get m k) (contains? m alt) (get m alt) :else (reduced nil)))
+              (reduced nil)))
+          attributes path))
+
+(defn- relationship-score
+  "The number at the path in a relationship's metadata, when it is a finite number; else the
+   default score."
+  [metadata path default-score]
+  (let [value (attribute-lookup metadata path)]
+    (if (and (number? value) (Double/isFinite (double value))) (double value) (double default-score))))
+
 (defn- spread
   "Spread activation from seeds over the properties (nil for every property). A nil
-   min-activation prunes nothing and a nil max-results caps nothing."
-  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results]}]
+   min-activation prunes nothing and a nil max-results caps nothing. A property the weights do
+   not name weighs default-weight when one is given, else the library's default for it, else
+   1.0. When score-path names a path into relationship metadata, each relationship's activation
+   is also scaled by the number there, or by default-score (1.0 unless given) where it has none."
+  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results
+                   default-weight score-path default-score]}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
         _ (commands/require-ontology! s oid)
         properties (property-set s oid properties)
-        weights (merge default-weights weights)
+        weight-of (if default-weight
+                    #(double (get weights % default-weight))
+                    (let [merged (merge default-weights weights)] #(double (get merged % 1.0))))
+        scale-of (if score-path #(relationship-score (:metadata %) score-path (or default-score 1.0)) (constantly nil))
         seeds (mapv #(vector oid %) seeds)
         reached (loop [queue (into clojure.lang.PersistentQueue/EMPTY
                                    (map (fn [seed] [seed 1.0 0 seed [(second seed)]])) seeds)
@@ -482,8 +507,9 @@
                       (if (< depth max-depth)
                         (let [[queue found]
                               (reduce
-                                (fn [[queue found] {:keys [predicate] [_ uri :as to] :key}]
-                                  (let [score (* activation (double (get weights predicate 1.0)) (Math/pow decay depth))]
+                                (fn [[queue found] {:keys [predicate] [_ uri :as to] :key :as step}]
+                                  (let [score (* activation (weight-of predicate) (Math/pow decay depth))
+                                        score (if score-path (* score (double (scale-of step))) score)]
                                     (if (and (or (nil? min-activation) (> score min-activation))
                                              (or (not (contains? found to)) (> score (:score (found to)))))
                                       (let [path (conj path uri)]
@@ -587,7 +613,7 @@
    max-concepts of them (truncated? says when that count cut it), with the stored
    relationships of the followed properties among them, each once. Levels are walked only
    until the count exceeds max-concepts, which settles both the kept set and truncated?."
-  [ctx oid {:keys [seeds properties direction max-depth max-concepts rank decay weights]
+  [ctx oid {:keys [seeds properties direction max-depth max-concepts rank decay weights default-weight score-path default-score]
             :or {direction :both max-depth 1 max-concepts 100 decay 0.5}}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
@@ -599,6 +625,7 @@
         activated (when by-activation?
                     (mapv (fn [{:keys [ontology-id uri score depth]}] [[ontology-id uri] depth score])
                           (spread ctx oid {:seeds seeds :properties properties :weights weights :direction direction
+                                           :default-weight default-weight :score-path score-path :default-score default-score
                                            :decay decay :max-depth max-depth})))
         depths (when-not by-activation?
                  (loop [depth 0 frontier (vec seed-keys) seen (zipmap seed-keys (repeat 0))]
@@ -808,17 +835,6 @@
                                  ranked)
                            (remove (comp (some-fn seen excluded) :uri))
                            candidates)}))))
-
-(defn- attribute-lookup
-  "The value at path in attributes, or nil when any step is absent. A step names a key as a
-   keyword or a string, whichever form the attributes carry."
-  [attributes path]
-  (reduce (fn [m k]
-            (if (map? m)
-              (let [alt (if (keyword? k) (name k) (keyword k))]
-                (cond (contains? m k) (get m k) (contains? m alt) (get m alt) :else (reduced nil)))
-              (reduced nil)))
-          attributes path))
 
 (defn- requirement-properties
   "The properties a requirement names, as one collection."

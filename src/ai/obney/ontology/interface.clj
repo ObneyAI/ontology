@@ -910,6 +910,15 @@
     :weights         Map of property to nonnegative weight, over the defaults skos:broader
                      0.9, skos:narrower 0.85 and skos:related 0.7. Any other property weighs
                      1.0. A followed relationship weighs by the property of its view.
+    :default-weight  Optional nonnegative number: the weight of every property :weights does
+                     not name, in place of the defaults above and of 1.0. It never changes a
+                     property :weights names.
+    :score-path      Optional nonempty vector of keywords or nonblank strings (either form
+                     names the same key): a path into each relationship's :metadata. The
+                     number there scales the relationship's contribution to activation, after
+                     its property's weight. A relationship with no finite number at the path
+                     uses :default-score (finite number, default 1.0, valid only with
+                     :score-path). Without :score-path, activation is weighed by property alone.
 
   Each seed starts at activation 1.0 at depth 0. A concept one step further is given
   activation x weight x decay^depth of the step's origin, and is kept, and expanded again,
@@ -991,12 +1000,14 @@
     :rank          Optional :activation: rank by spreading activation instead of depth.
     :decay         With :rank :activation only: as for expand (default 0.5).
     :weights       With :rank :activation only: as for expand.
+    :default-weight, :score-path, :default-score
+                   With :rank :activation only: as for expand.
 
   With :rank :activation the concepts within :max-depth are scored by spreading activation from
   the seeds exactly as expand scores them (no minimum activation, no result cap), ordered by
   activation (highest first) then identity, and the first :max-concepts are kept. Each concept
   carries :score (its activation) and :depth (that of its strongest route). A :rank other than
-  :activation, or :decay or :weights without it, returns incorrect.
+  :activation, or :decay, :weights, :default-weight, :score-path or :default-score without it, returns incorrect.
 
   Otherwise concepts are reached breadth-first from all seeds, each at its smallest depth (seeds are at
   depth 0), and ordered by depth then identity. When more than :max-concepts are within the
@@ -1200,7 +1211,10 @@
                         :incoming), :decay (nonnegative), :max-depth (nonnegative integer),
                         :min-activation (nonnegative: an activation must exceed it) and
                         :weights (map of property to nonnegative weight, over expand's
-                        defaults). It is nested so that its :weights, a map of property to
+                        defaults), :default-weight, :score-path and :default-score (as for
+                        expand: a weight for every property :weights does not name, and a
+                        path into relationship metadata whose number scales each
+                        relationship's activation). It is nested so that its :weights, a map of property to
                         weight, cannot be taken for the signal :weights above. An omitted
                         option keeps the graph signal's default: every property, :both, decay
                         0.5, the search's :max-depth, no minimum activation. Its :max-depth
