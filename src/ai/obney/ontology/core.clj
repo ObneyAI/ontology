@@ -224,10 +224,15 @@
   (scoped ctx ontology-id #(operations/get-revision ctx ontology-id)))
 (def ^:private concept-selection-keys
   #{:ontology-id :ontology-ids :scope :broader-uri :class :classes :exclude-classes :uris :order :limit :after})
-(defn- with-concept-filters [ctx filters f]
+(def ^:private concept-count-keys (conj (disj concept-selection-keys :order :limit :after) :group-by))
+(defn- with-concept-filters
+  ([ctx filters f] (with-concept-filters ctx filters f concept-selection-keys))
+  ([ctx filters f allowed]
   (errors/call ctx
     #(do (request! filters)
-         (errors/reject-unsupported! filters concept-selection-keys "concept selection")
+         (errors/reject-unsupported! filters allowed "concept selection")
+         (when (contains? filters :group-by)
+           (errors/require! (= :class (:group-by filters)) "Group-by must be :class"))
          (when (contains? filters :ontology-id) (ontology-id! (:ontology-id filters)))
          (when (contains? filters :ontology-ids)
            (errors/require! (coll? (:ontology-ids filters)) "Ontology IDs must be a collection")
@@ -243,7 +248,7 @@
            (errors/require! (coll? (:uris filters)) "URIs must be a collection")
            (doseq [uri (:uris filters)] (errors/require! (nonblank? uri) "URI must be a nonblank string")))
          (when (some? (:order filters))
-           (errors/require! (#{:uri :oldest :newest} (:order filters)) "Order must be :uri, :oldest or :newest"))
+           (errors/require! (#{:uri :oldest :newest :degree} (:order filters)) "Order must be :uri, :oldest, :newest or :degree"))
          (when (some? (:limit filters))
            (errors/require! (pos-int? (:limit filters)) "Limit must be a positive integer"))
          (when (contains? filters :after)
@@ -259,11 +264,15 @@
            (errors/require! (nil? (:class filters)) "Supply :class or :classes, not both"))
          (when (some? (:broader-uri filters))
            (errors/require! (nonblank? (:broader-uri filters)) "Broader URI must be a nonblank string"))
-         (f))))
+         (f)))))
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
   ([ctx filters]
    (with-concept-filters ctx filters #(operations/get-concepts ctx filters))))
+(defn count-concepts
+  ([ctx] (count-concepts ctx {}))
+  ([ctx selection]
+   (with-concept-filters ctx selection #(operations/count-concepts ctx selection) concept-count-keys)))
 (defn get-concept [ctx ontology-id concept-id]
   (scoped ctx ontology-id
     #(do (errors/require! (uuid? concept-id) "Concept ID must be a UUID")
@@ -276,9 +285,13 @@
   ([ctx] (get-concept-map ctx {}))
   ([ctx filters]
    (with-concept-filters ctx filters #(operations/get-concept-map ctx filters))))
-(defn- selection! [selection]
+(def ^:private relationship-selection-keys #{:property :concept :concepts :direction :transitive? :limit :after})
+(def ^:private relationship-count-keys (conj (disj relationship-selection-keys :limit :after) :group-by))
+(defn- selection! [selection allowed]
   (request! selection)
-  (errors/reject-unsupported! selection #{:property :concept :concepts :direction :transitive? :limit :after} "relationship selection")
+  (errors/reject-unsupported! selection allowed "relationship selection")
+  (when (contains? selection :group-by)
+    (errors/require! (= :property (:group-by selection)) "Group-by must be :property"))
   (doseq [k [:property :concept] :when (contains? selection k)]
     (errors/require! (nonblank? (get selection k)) (str (name k) " must be a nonblank string")))
   (when (contains? selection :limit)
@@ -302,7 +315,21 @@
 (defn get-relationships
   ([ctx ontology-id] (scoped ctx ontology-id #(operations/get-relationships ctx ontology-id)))
   ([ctx ontology-id selection]
-   (scoped ctx ontology-id #(do (selection! selection) (operations/get-relationships ctx ontology-id selection)))))
+   (scoped ctx ontology-id #(do (selection! selection relationship-selection-keys)
+                                (operations/get-relationships ctx ontology-id selection)))))
+(defn count-relationships
+  ([ctx ontology-id] (scoped ctx ontology-id #(operations/count-relationships ctx ontology-id)))
+  ([ctx ontology-id selection]
+   (scoped ctx ontology-id #(do (selection! selection relationship-count-keys)
+                                (operations/count-relationships ctx ontology-id selection)))))
+(defn summarize-graph
+  ([ctx ontology-id] (scoped ctx ontology-id #(operations/summarize-graph ctx ontology-id)))
+  ([ctx ontology-id request]
+   (scoped ctx ontology-id #(do (request! request)
+                                (errors/reject-unsupported! request #{:top} "summary request")
+                                (when (contains? request :top)
+                                  (errors/require! (pos-int? (:top request)) "Top must be a positive integer"))
+                                (operations/summarize-graph ctx ontology-id request)))))
 (defn- traversal!
   "Validate a traversal request: a closed map of the allowed keys, with a concept (or seeds)."
   [request allowed]

@@ -694,8 +694,11 @@
                    model once, however many URIs are named, and never makes one point read
                    per URI. With :scope, :broader-uri, :class or :classes, only the named concepts
                    that also pass them.
-    :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest or
-                   :newest. :oldest and :newest order by the position of the event that
+    :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest,
+                   :newest or :degree. :degree orders the most connected first, ties by
+                   [ontology-id uri], and adds :degree (the number of relationships reads show
+                   for the concept, in either direction) to each record.
+                   :oldest and :newest order by the position of the event that
                    created each concept, oldest first or newest first; concepts one event
                    created tie, and a tie breaks by [ontology-id uri] in either direction.
                    A renamed or merged concept keeps its position; a concept created again
@@ -703,6 +706,14 @@
                    not a keyword, returns incorrect.
     :limit         Optional positive integer. Returns at most that many records, taken
                    after every filter and the order. Any other value returns incorrect.
+    :after         Optional cursor, from the :next-after metadata of an earlier page of the
+                   same read (the same filters and order). Returns the records after that
+                   page, from the revision the first page read, so writes between pages
+                   neither repeat nor skip records; the pages of a read are the full read,
+                   every record once, in its order. A page with more records after it carries
+                   its cursor as (:next-after (meta page)). Only a read of one ontology pages;
+                   a cursor that is not one this read gave, or that another ontology or kind
+                   of read gave, returns incorrect.
 
     Without filters, read the whole tenant. Use only one ontology selector.
     An empty :ontology-ids collection selects nothing.
@@ -720,6 +731,22 @@
   {:malli/schema (m/deref ::schemas/get-concepts)}
   ([ctx] (core/get-concepts ctx))
   ([ctx filters] (core/get-concepts ctx filters)))
+
+(defn count-concepts
+  "Count the concepts a selection picks, building no concept record.
+
+  The selection takes the filters of get-concepts that choose concepts (:ontology-id,
+  :ontology-ids, :scope, :broader-uri, :class, :classes, :exclude-classes and :uris) and means
+  by each what get-concepts means, so the count is the size of the read of the same filters.
+  A count has no :order, :limit or :after. An unknown key returns incorrect, naming it.
+    :group-by   Optional :class. The result is then a map from each class (a concept's own
+                class, as :entity-type names it) to the number of picked concepts of it.
+
+  Returns an integer, or a map when grouped ({} when nothing matches).
+  Invalid input, invalid context or any missing selected graph returns an anomaly."
+  {:malli/schema (m/deref ::schemas/count-concepts)}
+  ([ctx] (core/count-concepts ctx))
+  ([ctx selection] (core/count-concepts ctx selection)))
 
 (defn get-concept
   "Return one concept by ontology-id and concept UUID.
@@ -783,6 +810,11 @@
                   empty collection selects nothing.
     :direction    With :concept or :concepts only: :outgoing (the default, the concept is the subject),
                   :incoming (the concept is the object) or :both.
+    :limit        Optional positive integer. Returns at most that many relationships of the sorted
+                  result.
+    :after        Optional cursor from the :next-after metadata of an earlier page of the same
+                  read, as get-concepts takes it: the pages are the full read, every
+                  relationship once, from the revision the first page read.
     :transitive?  Boolean, needs :property and a single :concept (not :concepts). true also returns the transitive
                   closure of the property and its refinements from the concept, in the
                   selection's direction, in both directions for :both. The property must be
@@ -800,6 +832,43 @@
   {:malli/schema (m/deref ::schemas/get-relationships)}
   ([ctx ontology-id] (core/get-relationships ctx ontology-id))
   ([ctx ontology-id selection] (core/get-relationships ctx ontology-id selection)))
+
+(defn count-relationships
+  "Count the relationships a selection of ontology-id picks.
+
+  The selection takes the keys of get-relationships that choose relationships (:property,
+  :concept, :concepts, :direction and :transitive?) and means by each what get-relationships
+  means, so the count is the size of that read. A count has no :limit or :after. An unknown key
+  returns incorrect, naming it.
+    :group-by   Optional :property. The result is then a map from each property a read shows
+                (an inverse view counts under its inverse property) to the number of
+                relationships of it.
+
+  Returns an integer, or a map when grouped. A missing graph returns not-found; invalid input
+  or context returns an anomaly."
+  {:malli/schema (m/deref ::schemas/count-relationships)}
+  ([ctx ontology-id] (core/count-relationships ctx ontology-id))
+  ([ctx ontology-id selection] (core/count-relationships ctx ontology-id selection)))
+
+(defn summarize-graph
+  "Summarise ontology-id for a reader who has not seen it, from the graph's indexes and relationships,
+  building no concept record. An optional request {:top n} sets how many most-connected concepts
+  to report (10 by default).
+
+  Returns
+    :ontology-id, :revision, :concept-count
+    :instance-counts       Class -> the number of its concepts (a concept's own class).
+    :relationship-counts   Property -> the number of relationships a read shows of it.
+    :attribute-keys        Class -> the sorted attribute keys its concepts carry.
+    :most-connected        The top concepts by degree, most connected first, ties by URI, as
+                           {:uri :label :class :degree}. A concept's degree is the number of
+                           relationships reads show for it, in either direction; get-concepts
+                           with :order :degree returns it as :degree on each record.
+
+  A missing graph returns not-found; invalid input or context returns an anomaly."
+  {:malli/schema (m/deref ::schemas/summarize-graph)}
+  ([ctx ontology-id] (core/summarize-graph ctx ontology-id))
+  ([ctx ontology-id request] (core/summarize-graph ctx ontology-id request)))
 
 (defn neighbours
   "Return the concepts one relationship away from a concept, over every property.
