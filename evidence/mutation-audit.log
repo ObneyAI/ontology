@@ -1,7 +1,11 @@
-  a relationship requirement and an attribute requirement store reads: small 4, large 4
+Picked up JAVA_TOOL_OPTIONS: -Xmx3g
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
   a relationship requirement and an attribute requirement store reads: small 6, large 6
-  a relationship requirement and an attribute requirement store reads: small 4, large 4
-  a relationship requirement and an attribute requirement store reads: small 4004, large 6004
+  a relationship requirement and an attribute requirement store reads: small 10, large 10
+  a relationship requirement and an attribute requirement store reads: small 6, large 6
+  a relationship requirement and an attribute requirement store reads: small 5606, large 12006
 {:mutation :discard-lifecycle-rdf-changes, :control {:test 1, :pass 29, :fail 0, :error 0}, :mutant {:test 1, :pass 24, :fail 5, :error 0}, :detected true}
 {:mutation :lose-merged-alternate-labels, :control {:test 1, :pass 6, :fail 0, :error 0}, :mutant {:test 1, :pass 5, :fail 1, :error 0}, :detected true}
 {:mutation :skip-graph-validation, :control {:test 1, :pass 5, :fail 0, :error 0}, :mutant {:test 1, :pass 3, :fail 2, :error 0}, :detected true}
