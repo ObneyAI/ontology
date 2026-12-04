@@ -906,35 +906,48 @@
                    (filter signals [:lexical :graph :embedding :late-interaction])
                    (remove #(signal-unservable % request index-id li-index-id) [:lexical :graph :embedding :late-interaction]))
         _ (validate-search-filters! ctx ontology-id request)
-        cs (cond->> (get-concepts ctx (cond-> {:ontology-id ontology-id}
-                                        classes (assoc :classes classes)
-                                        exclude-classes (assoc :exclude-classes exclude-classes)))
-             (seq related) (related-filter ctx ontology-id related)
-             (seq attributes) (attributes-filter attributes))
-        filtered? (boolean (or classes exclude-classes related attributes))
-        by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
+        s (state/read-state (assoc (dissoc ctx :command) :ontology/ids #{oid}))
+        _ (commands/require-ontology! s oid)
+        acceptor (class-acceptor s {:classes classes :exclude-classes exclude-classes})
+        filtered? (boolean (or classes exclude-classes related attributes))
+        admitted (fn [uris]
+                   (let [concepts (into [] (keep (fn [uri]
+                                                   (let [key [oid uri] c (get-in s [:concepts key])]
+                                                     (when (and c (or (nil? acceptor) (acceptor key c))) c))))
+                                        uris)]
+                     (into #{} (map :uri)
+                           (cond->> concepts
+                             (seq related) (related-filter ctx ontology-id related)
+                             (seq attributes) (attributes-filter attributes)))))
+        admitted-in (fn [items] (let [ok (admitted (distinct (map :uri items)))] (filterv (comp ok :uri) items)))
+        cs (delay (let [entries (sort-by (comp second key) (filter (fn [[key _]] (= oid (first key))) (:concepts s)))]
+                    (if filtered?
+                      (let [ok (admitted (map (comp second key) entries))]
+                        (into [] (comp (map val) (filter (comp ok :uri))) entries))
+                      (mapv val entries))))
         q (set (tokenize query-text))
         compute {:lexical
                  #(->> (if (= lexical-method :bm25)
                          (map (fn [{:keys [id score]}] {:uri id :score score})
-                              (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) cs)
+                              (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) @cs)
                                            query-text {}))
                          (keep (fn [c]
                                  (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
-                                   (when (pos? n) {:uri (:uri c) :score n}))) cs))
+                                   (when (pos? n) {:uri (:uri c) :score n}))) @cs))
                        (sort-by (juxt (comp - :score) :uri)))
                  :graph
                  #(->> (spread ctx ontology-id (merge {:direction :both :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil}
                                                       graph-options
                                                       {:seeds (distinct seed-uris)}))
-                       (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
+                       (filter (fn [r] (= oid (:ontology-id r))))
+                       admitted-in)
                  :embedding
                  #(cond->> (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
-                    filtered? (filter (comp by-uri :uri)))
+                    filtered? admitted-in)
                  :late-interaction
                  #(cond->> (index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)
-                    filtered? (filter (comp by-uri :uri)))}
+                    filtered? admitted-in)}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (cond->> (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))
@@ -960,9 +973,10 @@
         best-passages (reduce (fn [acc {:keys [uri best-passage]}]
                                 (if (and best-passage (not (contains? acc uri))) (assoc acc uri best-passage) acc))
                               {} (get-in outcomes [:late-interaction :items]))
+        returnable (admitted (distinct (map :uri fused)))
         candidates (into [] (comp (keep (fn [{:keys [uri score]}]
-                                          (when-let [c (by-uri uri)]
-                                            (cond-> (assoc c :score score)
+                                          (when (returnable uri)
+                                            (cond-> (assoc (state/concept-record s [oid uri]) :score score)
                                               (seq (signal-scores uri)) (assoc :signal-scores (signal-scores uri))
                                               (best-passages uri) (assoc :best-passage (best-passages uri))))))
                                   (take (if rerank (max limit rerank-depth) limit)))
