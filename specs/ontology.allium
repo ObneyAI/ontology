@@ -54,6 +54,7 @@ value ConceptSelection {
     uris: List<String>?
     order: Any?
     limit: Integer?
+    after: String?
 }
 
 value RelationshipSelection {
@@ -62,6 +63,8 @@ value RelationshipSelection {
     concepts: List<String>?
     direction: Any?
     transitive: Boolean?
+    limit: Integer?
+    after: String?
 }
 
 value SearchRequest {
@@ -378,6 +381,9 @@ contract ScopedConceptLookup {
     get_sources: (ontology: Ontology) -> List<RegisteredSource>
     get_canonical_mappings: (ontology: Ontology) -> Any
     search: (ontology: Ontology, request: SearchRequest) -> Any
+    count_concepts: (tenant_id: String, selection: ConceptSelection?) -> Any
+    count_relationships: (ontology: Ontology, selection: RelationshipSelection?) -> Any
+    summarize_graph: (ontology: Ontology) -> Any
     export_snapshot: (ontology: Ontology, revision: Integer?) -> Any
     export_turtle: (ontology: Ontology, revision: Integer?) -> String
     fuse: (ranked_lists: Any, options: Any?) -> List<Any>
@@ -691,6 +697,67 @@ contract ScopedConceptLookup {
         -- holds exactly the statements of the N-Triples export, one per line;
         -- a name whose local part Turtle cannot abbreviate is written as a
         -- full IRI.
+
+    @invariant SearchCostFollowsItsAnswer
+        -- A search draws its candidates from its signals and the graph's
+        -- indexes and builds full concept records only for the results it
+        -- returns. Its cost grows with the candidates its signals reach, not
+        -- with the size of the ontology; a keyword or BM25 signal reaches every
+        -- stored text it scans, but scans the stored concepts without building
+        -- records. A collection read with a class and a limit likewise builds
+        -- only the records it returns.
+
+    @invariant CollectionArgumentsAreCollections
+        -- Wherever a read or search takes several URIs or concepts, any
+        -- collection of them selects the same records: a set, a list or a
+        -- vector, in any order, with duplicates counting once.
+
+    @invariant UnknownSelectionKeysAreRejected
+        -- A collection read rejects a selection key it does not recognise,
+        -- naming it, as search rejects unknown request options. A misspelt or
+        -- unsupported filter never silently selects everything.
+
+    @invariant WordFormsMatchWithAStemmingAnalyzer
+        -- A search may name a text analyzer for its keyword and BM25 signals.
+        -- The stemming analyzer reduces document and query tokens alike, so
+        -- word forms match (nurse, nurses, nursing). Without an analyzer, tokens
+        -- match as before: lower-cased runs of letters and digits.
+
+    @invariant UnnamedPropertiesTakeTheDefaultWeight
+        -- Graph options may set a default weight for every property that
+        -- neither their weights nor the library's hierarchy defaults name.
+        -- Without one, such a property weighs 1.0. The default never replaces
+        -- a weight the request names or a hierarchy default.
+
+    @invariant RelationshipScoresCanScaleActivation
+        -- Graph options may name a path into relationship metadata whose
+        -- number scales each relationship's contribution to activation, after
+        -- its property's weight. A relationship with no finite number at that
+        -- path uses the options' stated default score, or 1.0 without one.
+        -- Without the option, activation is weighed by property alone, as
+        -- before.
+
+    @invariant CountsAndSummaries
+        -- Counting concepts or relationships returns, for the same selection,
+        -- the size of the collection a read would return, grouped when the
+        -- selection asks by class (for concepts) or by property (for
+        -- relationships). A concept's degree is the number of relationships
+        -- reads show for it, in either direction. A concept collection may be
+        -- ordered by degree, and its records then carry their degree. A graph summary reports the instance count of each class,
+        -- the relationship count of each property, the attribute keys each
+        -- class's instances carry, and the most-connected concepts. Counting
+        -- builds no concept records.
+
+    @invariant CompletePaging
+        -- A concept or relationship collection read in pages returns every
+        -- record of the full read exactly once, in the read's order, whatever
+        -- the page size. A page that has records after it carries the cursor
+        -- for the next page. The cursor names the ontology and the revision the
+        -- first page read, and later pages read that revision, so writes
+        -- between pages neither repeat nor skip records. A cursor from another
+        -- ontology or of the wrong kind is refused, and paging covers one
+        -- ontology at a time. Relationship reads take a limit as concept reads
+        -- do.
 
     @invariant ScopedSearchAndExport
         -- Reads never cross tenant boundaries. Concept collections follow the

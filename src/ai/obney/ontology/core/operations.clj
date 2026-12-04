@@ -3,11 +3,13 @@
   (:refer-clojure :exclude [ancestors descendants])
   (:require [ai.obney.ontology.core.errors :as errors]
             [ai.obney.ontology.core.commands :as commands]
+            [ai.obney.ontology.core.analysis :as analysis]
             [ai.obney.ontology.core.constraints :as constraints]
             [ai.obney.ontology.core.schemas]
             [ai.obney.ontology.core.state :as state]
             [ai.obney.ontology.core.entity-resolver :as entity-resolver]
             [ai.obney.ontology.core.graph :as graph]
+            [ai.obney.ontology.core.paging :as paging]
             [ai.obney.ontology.core.graph-evolver :as graph-evolver]
             [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.lossless :as lossless]
@@ -199,31 +201,95 @@
                               (dissoc :definition)) (:concepts parsed))]
       (import-contribution! ctx ontology-id (merge (dissoc request :content) parsed {:concepts concepts})))))
 
-(defn- without-classes
-  "The concepts that are not instances of an excluded class or of a sub-class of one."
-  [s exclude-classes concepts]
-  (let [unwanted (into #{} (map constraints/class-name) exclude-classes)]
-    (filterv #(not-any? unwanted (constraints/closure (constraints/classes-of s (:ontology-id %))
-                                                      (constraints/concept-class %)))
-             concepts)))
+(defn- class-acceptor
+  "A predicate of a concept's key and stored map for the class selection of a read: the instances of
+   the classes asked for (and of their sub-classes), none of the instances of the classes excluded;
+   nil when the read selects by no class."
+  [s {:keys [class classes exclude-classes]}]
+  (let [closure-of (fn [[oid _] c] (constraints/closure (constraints/classes-of s oid) (constraints/concept-class c)))
+        wanted (when (or class (seq classes)) (into #{} (map constraints/class-name) (cond-> (vec classes) class (conj class))))
+        unwanted (when (seq exclude-classes) (into #{} (map constraints/class-name) exclude-classes))]
+    (when (or wanted unwanted)
+      (fn [key c]
+        (let [closure (closure-of key c)]
+          (and (or (nil? wanted) (boolean (some closure wanted)))
+               (or (nil? unwanted) (not-any? unwanted closure))))))))
+
+(defn- paged-ontology
+  "The one ontology a paged read reads, or nil when it reads none or several: only a read of one
+   ontology has a cursor."
+  [ids after]
+  (let [oid (when (= 1 (count ids)) (first ids))]
+    (errors/require! (or oid (nil? after)) "A cursor pages the read of one ontology")
+    oid))
+
+(defn- selected-concepts
+  "The state a selection of concepts reads and the keys it picks, in order, built from no record.
+   A selection with a cursor reads the revision the cursor names."
+  [ctx {:keys [ontology-id ontology-ids scope broader-uri uris order after] :as selection}]
+  (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
+                  ontology-id #{(state/normalize-id ontology-id)})
+        oid (paged-ontology ids after)
+        cursor (when after (paging/decode :concepts oid after))
+        s (cond
+            cursor (let [pinned (state/state-at (dissoc ctx :command) oid (:revision cursor))]
+                     (cond-> pinned uris (update :concepts select-keys (map #(vector oid %) uris))))
+            uris (state/concepts-state (dissoc ctx :command) ids uris)
+            :else (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
+    (doseq [id ids] (commands/require-ontology! s id))
+    {:state s :oid oid :cursor cursor
+     :keys (state/concept-keys s {:ids ids :scope scope :broader-uri broader-uri :order order}
+                               (class-acceptor s selection))}))
 
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
-  ([ctx {:keys [ontology-id ontology-ids scope broader-uri class classes exclude-classes uris order limit]}]
-   (let [ids (cond ontology-ids (set (map state/normalize-id ontology-ids))
-                   ontology-id #{(state/normalize-id ontology-id)})]
-     (let [s (if uris
-               (state/concepts-state (dissoc ctx :command) ids uris)
-               (state/read-state (assoc (dissoc ctx :command) :ontology/ids ids)))]
-       (doseq [id ids] (commands/require-ontology! s id))
-       (cond->> (state/concepts s {:ids ids :scope scope :broader-uri broader-uri :order order})
-         (or class (seq classes))
-         (filterv (let [wanted (into #{} (map constraints/class-name) (cond-> (vec classes) class (conj class)))]
-                    #(boolean (some (constraints/closure (constraints/classes-of s (:ontology-id %))
-                                                         (constraints/concept-class %))
-                                    wanted))))
-         (seq exclude-classes) (without-classes s exclude-classes)
-         limit (into [] (take limit)))))))
+  ([ctx {:keys [order limit] :as selection}]
+   (let [{s :state picked :keys :keys [oid cursor]} (selected-concepts ctx selection)
+         remaining (cond-> picked cursor (paging/after identity (:key cursor)))
+         page (if (and oid limit)
+                (paging/page remaining identity limit :concepts oid (or (:revision cursor) (state/revision s oid)))
+                (cond->> remaining limit (into [] (take limit))))
+         records (state/concept-records s page)]
+     (with-meta (if (= :degree order)
+                  (mapv (fn [key record] (assoc record :degree (state/degree s key))) page records)
+                  records)
+                (meta page)))))
+
+(defn count-concepts
+  "The number of concepts a selection picks, or with :group-by :class a map from each class to the
+   number of its picked concepts. Builds no concept record."
+  ([ctx] (count-concepts ctx {}))
+  ([ctx {:keys [group-by] :as selection}]
+   (let [{s :state picked :keys} (selected-concepts ctx (dissoc selection :group-by))]
+     (case group-by
+       nil (count picked)
+       :class (frequencies (map #(constraints/concept-class (get-in s [:concepts %])) picked))))))
+
+(defn summarize-graph
+  "What a reader needs to orient in an ontology, drawn from the graph's indexes and relationships
+   and building no concept record: the instance count of each class, the relationship count of
+   each property, the attribute keys each class's instances carry, and the most-connected concepts
+   (the `top` of them, 10 by default)."
+  ([ctx oid] (summarize-graph ctx oid {}))
+  ([ctx oid {:keys [top] :or {top 10}}]
+   (let [oid (state/normalize-id oid)
+         s (state/read-state (assoc (dissoc ctx :command) :ontology/ids #{oid}))
+         _ (commands/require-ontology! s oid)
+         entries (filter (fn [[[concept-oid _] _]] (= oid concept-oid)) (:concepts s))
+         class-of (fn [c] (constraints/concept-class c))
+         degrees (into {} (map (fn [[key _]] [key (state/degree s key)])) entries)]
+     {:ontology-id oid
+      :revision (state/revision s oid)
+      :concept-count (count entries)
+      :instance-counts (frequencies (map (comp class-of val) entries))
+      :relationship-counts (frequencies (map :predicate (state/relationships s oid)))
+      :attribute-keys (reduce (fn [acc [_ c]]
+                                (update acc (class-of c) (fnil into (sorted-set-by #(compare (str %1) (str %2)))) (keys (:attributes c))))
+                              {} entries)
+      :most-connected (->> entries
+                           (map (fn [[key c]] {:uri (second key) :label (:label c) :class (class-of c) :degree (degrees key)}))
+                           (sort-by (juxt (comp - :degree) :uri))
+                           (take top) vec)})))
 (defn get-concept [ctx oid concept-id]
   (let [oid (state/normalize-id oid)
         s (state/point-id-state ctx oid concept-id)]
@@ -289,32 +355,56 @@
        (into (sorted-map))
        vals vec))
 
+(defn- selected-relationships
+  "The state a selection of relationships reads and the views it picks, in order, before any
+   paging. A selection with a cursor reads the revision the cursor names."
+  [ctx oid {:keys [property concept concepts direction transitive? after] :or {direction :outgoing} :as selection}]
+  (let [cursor (when after (paging/decode :relationships oid after))]
+    (if (empty? selection)
+      (let [s (state/relationship-state ctx oid)]
+        (commands/require-ontology! s oid)
+        {:state s :views (state/relationships s oid)})
+      (let [s (if cursor (state/state-at ctx oid (:revision cursor)) (state/read-state-for ctx #{oid}))
+            _ (commands/require-ontology! s oid)
+            properties (when property (conj (constraints/refinements s oid property) property))
+            views (cond
+                    concept (views-at (concept-views s [oid concept]) [oid concept] direction)
+                    concepts (->> (into [] (distinct) concepts)
+                                  (mapcat #(views-at (concept-views s [oid %]) [oid %] direction))
+                                  (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
+                                  vals (sort-by state/edge-key) vec)
+                    :else (state/relationships s oid))
+            views (cond->> views property (filterv #(contains? properties (:predicate %))))
+            views (if transitive?
+                    (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])
+                                         (str property " is not a transitive property"))
+                        (let [stated (into #{} (map (juxt (juxt :source-ontology-id :source-uri)
+                                                          (juxt :target-ontology-id :target-uri))) views)]
+                          (into views (inferred s [oid concept] property properties direction stated))))
+                    views)]
+        {:state s :cursor cursor :views (vec views)}))))
+
 (defn get-relationships
   ([ctx oid] (get-relationships ctx oid nil))
-  ([ctx oid {:keys [property concept concepts direction transitive?] :or {direction :outgoing} :as selection}]
-   (let [oid (state/normalize-id oid)]
+  ([ctx oid {:keys [limit] :as selection}]
+   (let [oid (state/normalize-id oid)
+         {s :state :keys [cursor views]} (selected-relationships ctx oid selection)
+         remaining (cond-> views cursor (paging/after state/edge-key (:key cursor)))]
      (if (empty? selection)
-       (let [s (state/relationship-state ctx oid)]
-         (commands/require-ontology! s oid)
-         (state/relationships s oid))
-       (let [s (state/read-state-for ctx #{oid})
-             _ (commands/require-ontology! s oid)
-             properties (when property (conj (constraints/refinements s oid property) property))
-             views (cond
-                     concept (views-at (concept-views s [oid concept]) [oid concept] direction)
-                     concepts (->> (distinct concepts)
-                                   (mapcat #(views-at (concept-views s [oid %]) [oid %] direction))
-                                   (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
-                                   vals (sort-by state/edge-key) vec)
-                     :else (state/relationships s oid))
-             views (cond->> views property (filterv #(contains? properties (:predicate %))))]
-         (if transitive?
-           (do (errors/require! (get-in s [:ontologies oid :predicate-policies property :transitive?])
-                                (str property " is not a transitive property"))
-               (let [stated (into #{} (map (juxt (juxt :source-ontology-id :source-uri)
-                                                 (juxt :target-ontology-id :target-uri))) views)]
-                 (into views (inferred s [oid concept] property properties direction stated))))
-           views))))))
+       views
+       (paging/page remaining state/edge-key limit :relationships oid
+                    (or (:revision cursor) (state/revision s oid)))))))
+
+(defn count-relationships
+  "The number of relationships a selection picks (the size of the read of the same selection), or
+   with :group-by :property a map from each property to the number of its relationships."
+  ([ctx oid] (count-relationships ctx oid {}))
+  ([ctx oid {:keys [group-by] :as selection}]
+   (let [oid (state/normalize-id oid)
+         {:keys [views]} (selected-relationships ctx oid (dissoc selection :group-by))]
+     (case group-by
+       nil (count views)
+       :property (frequencies (map :predicate views))))))
 
 ;; =============================================================================
 ;; Typed traversal
@@ -341,7 +431,7 @@
                        [(:target-ontology-id view) (:target-uri view)]
                        [(:source-ontology-id view) (:source-uri view)])
                 :predicate (:predicate view) :direction direction
-                :relationship-id (:relationship-id view)})
+                :relationship-id (:relationship-id view) :metadata (:metadata view)})
         stored (->> (get-in s [:indexes :concept-edges concept-key])
                     (keep #(get-in s [:edges %])))
         steps (case direction
@@ -375,15 +465,38 @@
 
 (def ^:private default-weights {"skos:broader" 0.9 "skos:narrower" 0.85 "skos:related" 0.7})
 
+(defn- attribute-lookup
+  "The value at path in attributes, or nil when any step is absent. A step names a key as a
+   keyword or a string, whichever form the attributes carry."
+  [attributes path]
+  (reduce (fn [m k]
+            (if (map? m)
+              (let [alt (if (keyword? k) (name k) (keyword k))]
+                (cond (contains? m k) (get m k) (contains? m alt) (get m alt) :else (reduced nil)))
+              (reduced nil)))
+          attributes path))
+
+(defn- relationship-score
+  "The number at the path in a relationship's metadata, when it is a finite number; else the
+   default score."
+  [metadata path default-score]
+  (let [value (attribute-lookup metadata path)]
+    (if (and (number? value) (Double/isFinite (double value))) (double value) (double default-score))))
+
 (defn- spread
   "Spread activation from seeds over the properties (nil for every property). A nil
-   min-activation prunes nothing and a nil max-results caps nothing."
-  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results]}]
+   min-activation prunes nothing and a nil max-results caps nothing. A property the weights do
+   not name weighs the library's hierarchy default for it (skos:broader, skos:narrower,
+   skos:related), else default-weight when one is given, else 1.0. When score-path names a path into relationship metadata, each relationship's activation
+   is also scaled by the number there, or by default-score (1.0 unless given) where it has none."
+  [ctx oid {:keys [seeds properties weights direction decay max-depth min-activation max-results
+                   default-weight score-path default-score]}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
         _ (commands/require-ontology! s oid)
         properties (property-set s oid properties)
-        weights (merge default-weights weights)
+        weight-of (let [merged (merge default-weights weights)] #(double (get merged % (or default-weight 1.0))))
+        scale-of (if score-path #(relationship-score (:metadata %) score-path (or default-score 1.0)) (constantly nil))
         seeds (mapv #(vector oid %) seeds)
         reached (loop [queue (into clojure.lang.PersistentQueue/EMPTY
                                    (map (fn [seed] [seed 1.0 0 seed [(second seed)]])) seeds)
@@ -395,8 +508,9 @@
                       (if (< depth max-depth)
                         (let [[queue found]
                               (reduce
-                                (fn [[queue found] {:keys [predicate] [_ uri :as to] :key}]
-                                  (let [score (* activation (double (get weights predicate 1.0)) (Math/pow decay depth))]
+                                (fn [[queue found] {:keys [predicate] [_ uri :as to] :key :as step}]
+                                  (let [score (* activation (weight-of predicate) (Math/pow decay depth))
+                                        score (if score-path (* score (double (scale-of step))) score)]
                                     (if (and (or (nil? min-activation) (> score min-activation))
                                              (or (not (contains? found to)) (> score (:score (found to)))))
                                       (let [path (conj path uri)]
@@ -500,7 +614,7 @@
    max-concepts of them (truncated? says when that count cut it), with the stored
    relationships of the followed properties among them, each once. Levels are walked only
    until the count exceeds max-concepts, which settles both the kept set and truncated?."
-  [ctx oid {:keys [seeds properties direction max-depth max-concepts rank decay weights]
+  [ctx oid {:keys [seeds properties direction max-depth max-concepts rank decay weights default-weight score-path default-score]
             :or {direction :both max-depth 1 max-concepts 100 decay 0.5}}]
   (let [oid (state/normalize-id oid)
         s (state/read-state-for ctx #{oid})
@@ -512,6 +626,7 @@
         activated (when by-activation?
                     (mapv (fn [{:keys [ontology-id uri score depth]}] [[ontology-id uri] depth score])
                           (spread ctx oid {:seeds seeds :properties properties :weights weights :direction direction
+                                           :default-weight default-weight :score-path score-path :default-score default-score
                                            :decay decay :max-depth max-depth})))
         depths (when-not by-activation?
                  (loop [depth 0 frontier (vec seed-keys) seen (zipmap seed-keys (repeat 0))]
@@ -611,15 +726,13 @@
          {:keys [turtle triple-count]} (lossless/turtle (:env result) (:lines result))]
      {:ontology-id ontology-id :revision revision :turtle-output turtle :triple-count triple-count})))
 
-(defn- tokenize [s]
-  (re-seq #"[\p{L}\p{N}]+" (str/lower-case (or s ""))))
-
 (defn bm25-scores
   "BM25 over documents [{:id :text}] for the query string. Document frequencies and the
    average document length come from the given documents. Returns [{:id :score}] for the
    documents containing at least one query term, highest score first, then by id."
-  [documents query {:keys [k1 b] :or {k1 1.2 b 0.75}}]
-  (let [q (set (tokenize query))]
+  [documents query {:keys [k1 b analyzer] :or {k1 1.2 b 0.75}}]
+  (let [tokenize (analysis/tokenizer analyzer)
+        q (set (tokenize query))]
     (when (and (seq q) (seq documents))
       (let [docs (mapv (fn [{:keys [id text]}]
                          (let [terms (tokenize text)]
@@ -722,17 +835,6 @@
                            (remove (comp (some-fn seen excluded) :uri))
                            candidates)}))))
 
-(defn- attribute-lookup
-  "The value at path in attributes, or nil when any step is absent. A step names a key as a
-   keyword or a string, whichever form the attributes carry."
-  [attributes path]
-  (reduce (fn [m k]
-            (if (map? m)
-              (let [alt (if (keyword? k) (name k) (keyword k))]
-                (cond (contains? m k) (get m k) (contains? m alt) (get m alt) :else (reduced nil)))
-              (reduced nil)))
-          attributes path))
-
 (defn- requirement-properties
   "The properties a requirement names, as one collection."
   [{:keys [property properties]}]
@@ -790,7 +892,7 @@
 (defn search
   "Scoped concept search over the signals the request selects, fused by weighted reciprocal
    rank fusion. See the public docstring."
-  [ctx ontology-id {:keys [query-text lexical-method seed-uris limit max-depth weights classes exclude-classes related attributes graph-options
+  [ctx ontology-id {:keys [query-text lexical-method analyzer seed-uris limit max-depth weights classes exclude-classes related attributes graph-options
                            min-scores windows signals on-signal-failure index freshness rerank rerank-depth]
         :or {limit 10 max-depth 2 weights {:lexical 1.0 :graph 1.0 :embedding 1.0} on-signal-failure :fail rerank-depth 20}
         :as request}]
@@ -819,35 +921,49 @@
                    (filter signals [:lexical :graph :embedding :late-interaction])
                    (remove #(signal-unservable % request index-id li-index-id) [:lexical :graph :embedding :late-interaction]))
         _ (validate-search-filters! ctx ontology-id request)
-        cs (cond->> (get-concepts ctx (cond-> {:ontology-id ontology-id}
-                                        classes (assoc :classes classes)
-                                        exclude-classes (assoc :exclude-classes exclude-classes)))
-             (seq related) (related-filter ctx ontology-id related)
-             (seq attributes) (attributes-filter attributes))
-        filtered? (boolean (or classes exclude-classes related attributes))
-        by-uri (into {} (map (juxt :uri identity)) cs)
         oid (state/normalize-id ontology-id)
-        q (set (tokenize query-text))
+        s (state/read-state (assoc (dissoc ctx :command) :ontology/ids #{oid}))
+        _ (commands/require-ontology! s oid)
+        acceptor (class-acceptor s {:classes classes :exclude-classes exclude-classes})
+        filtered? (boolean (or classes exclude-classes related attributes))
+        admitted (fn [uris]
+                   (let [concepts (into [] (keep (fn [uri]
+                                                   (let [key [oid uri] c (get-in s [:concepts key])]
+                                                     (when (and c (or (nil? acceptor) (acceptor key c))) c))))
+                                        uris)]
+                     (into #{} (map :uri)
+                           (cond->> concepts
+                             (seq related) (related-filter ctx ontology-id related)
+                             (seq attributes) (attributes-filter attributes)))))
+        admitted-in (fn [items] (let [ok (admitted (distinct (map :uri items)))] (filterv (comp ok :uri) items)))
+        cs (delay (let [entries (sort-by (comp second key) (filter (fn [[key _]] (= oid (first key))) (:concepts s)))]
+                    (if filtered?
+                      (let [ok (admitted (map (comp second key) entries))]
+                        (into [] (comp (map val) (filter (comp ok :uri))) entries))
+                      (mapv val entries))))
         compute {:lexical
                  #(->> (if (= lexical-method :bm25)
                          (map (fn [{:keys [id score]}] {:uri id :score score})
-                              (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) cs)
-                                           query-text {}))
-                         (keep (fn [c]
-                                 (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
-                                   (when (pos? n) {:uri (:uri c) :score n}))) cs))
+                              (bm25-scores (map (fn [c] {:id (:uri c) :text (str (:label c) " " (:description c))}) @cs)
+                                           query-text {:analyzer analyzer}))
+                         (let [tokenize (analysis/tokenizer analyzer)
+                               q (set (tokenize query-text))]
+                           (keep (fn [c]
+                                   (let [n (count (set/intersection q (set (tokenize (str (:label c) " " (:description c))))))]
+                                     (when (pos? n) {:uri (:uri c) :score n}))) @cs)))
                        (sort-by (juxt (comp - :score) :uri)))
                  :graph
                  #(->> (spread ctx ontology-id (merge {:direction :both :decay 0.5 :max-depth max-depth :min-activation nil :max-results nil}
                                                       graph-options
                                                       {:seeds (distinct seed-uris)}))
-                       (filter (fn [{:keys [uri] :as r}] (and (= oid (:ontology-id r)) (by-uri uri)))))
+                       (filter (fn [r] (= oid (:ontology-id r))))
+                       admitted-in)
                  :embedding
                  #(cond->> (index-layer/search-items ctx ontology-id index-id query-text freshness cosine-similarity)
-                    filtered? (filter (comp by-uri :uri)))
+                    filtered? admitted-in)
                  :late-interaction
                  #(cond->> (index-layer/search-late-interaction-items ctx ontology-id li-index-id query-text freshness)
-                    filtered? (filter (comp by-uri :uri)))}
+                    filtered? admitted-in)}
         outcomes (into (array-map)
                        (map (fn [signal]
                               [signal (try {:status :ok :items (cond->> (mapv #(assoc (select-keys % [:uri :score :best-passage]) :ontology-id oid) ((compute signal)))
@@ -873,9 +989,10 @@
         best-passages (reduce (fn [acc {:keys [uri best-passage]}]
                                 (if (and best-passage (not (contains? acc uri))) (assoc acc uri best-passage) acc))
                               {} (get-in outcomes [:late-interaction :items]))
+        returnable (admitted (distinct (map :uri fused)))
         candidates (into [] (comp (keep (fn [{:keys [uri score]}]
-                                          (when-let [c (by-uri uri)]
-                                            (cond-> (assoc c :score score)
+                                          (when (returnable uri)
+                                            (cond-> (assoc (state/concept-record s [oid uri]) :score score)
                                               (seq (signal-scores uri)) (assoc :signal-scores (signal-scores uri))
                                               (best-passages uri) (assoc :best-passage (best-passages uri))))))
                                   (take (if rerank (max limit rerank-depth) limit)))

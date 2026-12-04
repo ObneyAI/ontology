@@ -694,8 +694,11 @@
                    model once, however many URIs are named, and never makes one point read
                    per URI. With :scope, :broader-uri, :class or :classes, only the named concepts
                    that also pass them.
-    :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest or
-                   :newest. :oldest and :newest order by the position of the event that
+    :order         Optional :uri (the default: sorted by [ontology-id uri]), :oldest,
+                   :newest or :degree. :degree orders the most connected first, ties by
+                   [ontology-id uri], and adds :degree (the number of relationships reads show
+                   for the concept, in either direction) to each record.
+                   :oldest and :newest order by the position of the event that
                    created each concept, oldest first or newest first; concepts one event
                    created tie, and a tie breaks by [ontology-id uri] in either direction.
                    A renamed or merged concept keeps its position; a concept created again
@@ -703,6 +706,14 @@
                    not a keyword, returns incorrect.
     :limit         Optional positive integer. Returns at most that many records, taken
                    after every filter and the order. Any other value returns incorrect.
+    :after         Optional cursor, from the :next-after metadata of an earlier page of the
+                   same read (the same filters and order). Returns the records after that
+                   page, from the revision the first page read, so writes between pages
+                   neither repeat nor skip records; the pages of a read are the full read,
+                   every record once, in its order. A page with more records after it carries
+                   its cursor as (:next-after (meta page)). Only a read of one ontology pages;
+                   a cursor that is not one this read gave, or that another ontology or kind
+                   of read gave, returns incorrect.
 
     Without filters, read the whole tenant. Use only one ontology selector.
     An empty :ontology-ids collection selects nothing.
@@ -720,6 +731,22 @@
   {:malli/schema (m/deref ::schemas/get-concepts)}
   ([ctx] (core/get-concepts ctx))
   ([ctx filters] (core/get-concepts ctx filters)))
+
+(defn count-concepts
+  "Count the concepts a selection picks, building no concept record.
+
+  The selection takes the filters of get-concepts that choose concepts (:ontology-id,
+  :ontology-ids, :scope, :broader-uri, :class, :classes, :exclude-classes and :uris) and means
+  by each what get-concepts means, so the count is the size of the read of the same filters.
+  A count has no :order, :limit or :after. An unknown key returns incorrect, naming it.
+    :group-by   Optional :class. The result is then a map from each class (a concept's own
+                class, as :entity-type names it) to the number of picked concepts of it.
+
+  Returns an integer, or a map when grouped ({} when nothing matches).
+  Invalid input, invalid context or any missing selected graph returns an anomaly."
+  {:malli/schema (m/deref ::schemas/count-concepts)}
+  ([ctx] (core/count-concepts ctx))
+  ([ctx selection] (core/count-concepts ctx selection)))
 
 (defn get-concept
   "Return one concept by ontology-id and concept UUID.
@@ -783,6 +810,11 @@
                   empty collection selects nothing.
     :direction    With :concept or :concepts only: :outgoing (the default, the concept is the subject),
                   :incoming (the concept is the object) or :both.
+    :limit        Optional positive integer. Returns at most that many relationships of the sorted
+                  result.
+    :after        Optional cursor from the :next-after metadata of an earlier page of the same
+                  read, as get-concepts takes it: the pages are the full read, every
+                  relationship once, from the revision the first page read.
     :transitive?  Boolean, needs :property and a single :concept (not :concepts). true also returns the transitive
                   closure of the property and its refinements from the concept, in the
                   selection's direction, in both directions for :both. The property must be
@@ -800,6 +832,43 @@
   {:malli/schema (m/deref ::schemas/get-relationships)}
   ([ctx ontology-id] (core/get-relationships ctx ontology-id))
   ([ctx ontology-id selection] (core/get-relationships ctx ontology-id selection)))
+
+(defn count-relationships
+  "Count the relationships a selection of ontology-id picks.
+
+  The selection takes the keys of get-relationships that choose relationships (:property,
+  :concept, :concepts, :direction and :transitive?) and means by each what get-relationships
+  means, so the count is the size of that read. A count has no :limit or :after. An unknown key
+  returns incorrect, naming it.
+    :group-by   Optional :property. The result is then a map from each property a read shows
+                (an inverse view counts under its inverse property) to the number of
+                relationships of it.
+
+  Returns an integer, or a map when grouped. A missing graph returns not-found; invalid input
+  or context returns an anomaly."
+  {:malli/schema (m/deref ::schemas/count-relationships)}
+  ([ctx ontology-id] (core/count-relationships ctx ontology-id))
+  ([ctx ontology-id selection] (core/count-relationships ctx ontology-id selection)))
+
+(defn summarize-graph
+  "Summarise ontology-id for a reader who has not seen it, from the graph's indexes and relationships,
+  building no concept record. An optional request {:top n} sets how many most-connected concepts
+  to report (10 by default).
+
+  Returns
+    :ontology-id, :revision, :concept-count
+    :instance-counts       Class -> the number of its concepts (a concept's own class).
+    :relationship-counts   Property -> the number of relationships a read shows of it.
+    :attribute-keys        Class -> the sorted attribute keys its concepts carry.
+    :most-connected        The top concepts by degree, most connected first, ties by URI, as
+                           {:uri :label :class :degree}. A concept's degree is the number of
+                           relationships reads show for it, in either direction; get-concepts
+                           with :order :degree returns it as :degree on each record.
+
+  A missing graph returns not-found; invalid input or context returns an anomaly."
+  {:malli/schema (m/deref ::schemas/summarize-graph)}
+  ([ctx ontology-id] (core/summarize-graph ctx ontology-id))
+  ([ctx ontology-id request] (core/summarize-graph ctx ontology-id request)))
 
 (defn neighbours
   "Return the concepts one relationship away from a concept, over every property.
@@ -841,6 +910,15 @@
     :weights         Map of property to nonnegative weight, over the defaults skos:broader
                      0.9, skos:narrower 0.85 and skos:related 0.7. Any other property weighs
                      1.0. A followed relationship weighs by the property of its view.
+    :default-weight  Optional nonnegative number: the weight of every property that has no
+                     weight at all, in place of 1.0. The defaults above stay in force unless
+                     :weights names those properties.
+    :score-path      Optional nonempty vector of keywords or nonblank strings (either form
+                     names the same key): a path into each relationship's :metadata. The
+                     number there scales the relationship's contribution to activation, after
+                     its property's weight. A relationship with no finite number at the path
+                     uses :default-score (finite number, default 1.0, valid only with
+                     :score-path). Without :score-path, activation is weighed by property alone.
 
   Each seed starts at activation 1.0 at depth 0. A concept one step further is given
   activation x weight x decay^depth of the step's origin, and is kept, and expanded again,
@@ -922,12 +1000,14 @@
     :rank          Optional :activation: rank by spreading activation instead of depth.
     :decay         With :rank :activation only: as for expand (default 0.5).
     :weights       With :rank :activation only: as for expand.
+    :default-weight, :score-path, :default-score
+                   With :rank :activation only: as for expand.
 
   With :rank :activation the concepts within :max-depth are scored by spreading activation from
   the seeds exactly as expand scores them (no minimum activation, no result cap), ordered by
   activation (highest first) then identity, and the first :max-concepts are kept. Each concept
   carries :score (its activation) and :depth (that of its strongest route). A :rank other than
-  :activation, or :decay or :weights without it, returns incorrect.
+  :activation, or :decay, :weights, :default-weight, :score-path or :default-score without it, returns incorrect.
 
   Otherwise concepts are reached breadth-first from all seeds, each at its smallest depth (seeds are at
   depth 0), and ordered by depth then identity. When more than :max-concepts are within the
@@ -1067,6 +1147,13 @@
     :query-text         String; lexical matching uses label/description tokens.
     :lexical-method     :overlap (default) or :bm25. BM25 weights terms using the
                         concepts in this ontology (k1 1.2, b 0.75; see bm25-scores).
+    :analyzer           Optional text analyzer for the keyword (:overlap) and :bm25 signals,
+                        nil (the default) or :stemming. Without one, a token is a
+                        lower-cased run of letters and digits. :stemming reduces every
+                        document and query token to its English stem (Snowball, the Porter2
+                        algorithm), so nurse, nurses and nursing match one another. Any
+                        other name is incorrect, naming it. It does not change the embedding,
+                        late-interaction or graph signals.
     :seed-uris          Collection of URIs for graph traversal. Unknown seeds are ignored.
     :limit              Positive integer; default 10.
     :max-depth          Nonnegative integer; default 2.
@@ -1131,7 +1218,10 @@
                         :incoming), :decay (nonnegative), :max-depth (nonnegative integer),
                         :min-activation (nonnegative: an activation must exceed it) and
                         :weights (map of property to nonnegative weight, over expand's
-                        defaults). It is nested so that its :weights, a map of property to
+                        defaults), :default-weight, :score-path and :default-score (as for
+                        expand: a weight for every property :weights does not name, and a
+                        path into relationship metadata whose number scales each
+                        relationship's activation). It is nested so that its :weights, a map of property to
                         weight, cannot be taken for the signal :weights above. An omitted
                         option keeps the graph signal's default: every property, :both, decay
                         0.5, the search's :max-depth, no minimum activation. Its :max-depth

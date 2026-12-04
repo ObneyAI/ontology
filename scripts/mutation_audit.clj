@@ -38,6 +38,7 @@
       prepare lifecycle/prepare
       name->iri lossless/name->iri
       related-filter @#'operations/related-filter
+      class-acceptor @#'operations/class-acceptor
       attribute-lookup @#'operations/attribute-lookup
       get-relationships operations/get-relationships
       mutants [{:name :discard-lifecycle-rdf-changes
@@ -66,7 +67,7 @@
                 :replace {#'footprint/overlaps? (fn [& _] false)}}
                {:name :exclusion-keeps-everything
                 :test #'filter-tests/excluded-classes-remove-instances-of-those-classes-and-their-subclasses
-                :replace {#'operations/without-classes (fn [_ _ concepts] concepts)}}
+                :replace {#'operations/class-acceptor (fn [s selection] (class-acceptor s (dissoc selection :exclude-classes)))}}
                {:name :related-requirement-ignored
                 :test #'filter-tests/a-relationship-requirement-keeps-candidates-with-such-a-relationship-in-the-direction-named
                 :replace {#'operations/related-filter (fn [_ _ _ concepts] concepts)}}

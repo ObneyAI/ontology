@@ -515,12 +515,14 @@
         concepts (into {} (keep #(when-let [c (get-in g [:concepts %])] [% c])) keys)]
     {:concepts concepts
      :edges (select-keys (:edges g) edge-keys)
+     :revisions (select-keys (:revisions g) [oid])
      :concept-origins (select-keys (:concept-origins g)
                                    (into [] (map (fn [[k c]] [(first k) (:concept-id c)])) concepts))
      :ontologies (select-keys (:ontologies g) [oid])}))
 (defn- join-selections [a b]
   (-> a
       (update :concepts merge (:concepts b))
+      (update :revisions merge (:revisions b))
       (update :edges merge (:edges b))
       (update :concept-origins merge (:concept-origins b))
       (update :ontologies #(merge-with merge % (:ontologies b)))))
@@ -529,7 +531,7 @@
    each selected from its ontology's one stable projection and carrying its policies: one
    check of the store for changes per ontology, whatever the number of concepts named."
   [ctx oids uris]
-  (let [named (distinct uris)]
+  (let [named (into [] (distinct) uris)]
     (reduce (fn [joined oid]
               (join-selections
                joined
@@ -608,7 +610,12 @@
                                        :revision requested-revision})))
       (with-policies ctx (graph-state ctx #{oid} event-id) #{oid} event-id))))
 
+(def ^:dynamic *edge-views-computed*
+  "A seam for tests: when bound to a function, it is called each time the views of a stored
+   relationship are derived. Unbound by default."
+  nil)
 (defn edge-views [state e]
+  (when *edge-views-computed* (*edge-views-computed*))
   (let [policy (get-in state [:ontologies (:source-ontology-id e) :predicate-policies (:predicate e)])]
     (cond-> [e]
       (or (:symmetric? policy) (:inverse policy))
@@ -634,13 +641,18 @@
                 (= predicate "skos:broader") (update-in [target :narrower] (fnil conj #{}) (:source-uri e))
                 (= predicate "skos:related") (update-in [source :related] (fnil conj #{}) (:target-uri e)))))
           {} (logical-edges state)))
-(defn- concept-record-view [c relations]
+(def ^:dynamic *record-built*
+  "A seam for tests: when bound to a function, it is called with the key of every concept record a
+   read builds, so a test can assert which reads build records. Unbound by default."
+  nil)
+(defn- concept-record-view [key c relations]
+  (when *record-built* (*record-built* key))
   (merge c
          {:broader #{} :narrower #{} :related #{} :relations {}}
          relations))
 (defn concept-view [state key]
   (when-let [c (get-in state [:concepts key])]
-    (concept-record-view c (get (adjacency state) key))))
+    (concept-record-view key c (get (adjacency state) key))))
 (defn- by-position
   "Compare the positions of two events, an absent position first."
   [a b]
@@ -661,5 +673,82 @@
      (->> (:concepts state)
           (filter (fn [[[oid _] c]] (and (or (nil? ids) (contains? ids oid)) (or (nil? scope) (= scope (:scope c))))))
           (sort (ordering state order))
-          (map (fn [[key c]] (concept-record-view c (get index key))))
+          (map (fn [[key c]] (concept-record-view key c (get index key))))
           (filter #(or (nil? broader-uri) (contains? (:broader %) broader-uri))) vec))))
+
+;; ================================================================================
+;; Selecting keys before building records
+;; ================================================================================
+(defn- incident-edges
+  "The stored relationships incident to a concept, through the concept-edge index; a state without
+   indexes (a selection of named concepts) holds only incident edges and is scanned."
+  [state key]
+  (if (contains? state :indexes)
+    (keep #(get-in state [:edges %]) (get-in state [:indexes :concept-edges key]))
+    (filter #(or (= key [(:source-ontology-id %) (:source-uri %)])
+                 (= key [(:target-ontology-id %) (:target-uri %)]))
+            (vals (:edges state)))))
+
+(defn incident-views
+  "The distinct views a read shows of the relationships incident to the concept, in either
+   direction, read through its entries in the concept-edge index."
+  [state key]
+  (->> (incident-edges state key)
+       (mapcat #(edge-views state %))
+       (reduce (fn [views view] (assoc views (edge-key view) view)) {})
+       vals))
+
+(defn degree
+  "The number of relationships reads show for the concept, in either direction."
+  [state key]
+  (count (incident-views state key)))
+
+(defn- adjacency-entry
+  "What `adjacency` holds for one concept, from the views incident to it."
+  [views key]
+  (reduce (fn [entry view]
+            (let [source [(:source-ontology-id view) (:source-uri view)]
+                  target [(:target-ontology-id view) (:target-uri view)]
+                  predicate (:predicate view)
+                  entry (if (= source key)
+                          (cond-> (update-in entry [:relations predicate] (fnil conj #{}) target)
+                            (= predicate "skos:broader") (update :broader (fnil conj #{}) (:target-uri view))
+                            (= predicate "skos:related") (update :related (fnil conj #{}) (:target-uri view)))
+                          entry)]
+              (cond-> entry
+                (and (= target key) (= predicate "skos:broader")) (update :narrower (fnil conj #{}) (:source-uri view)))))
+          nil views))
+
+(defn concept-record
+  "The record a read shows of one concept, built from its own incident relationships alone."
+  [state key]
+  (when-let [c (get-in state [:concepts key])]
+    (concept-record-view key c (adjacency-entry (incident-views state key) key))))
+
+(defn concept-records
+  "The records of the concepts at keys, in that order. A read that builds a quarter or more of the
+   state's concepts derives every concept's relationship views in one pass over the
+   relationships; a smaller one builds each record from its own incident relationships."
+  [state keys]
+  (if (>= (* 4 (count keys)) (count (:concepts state)))
+    (let [index (adjacency state)]
+      (mapv #(concept-record-view % (get-in state [:concepts %]) (get index %)) keys))
+    (mapv #(concept-record state %) keys)))
+
+(defn concept-keys
+  "The keys of the concepts a selection picks, in its order, without building a record.
+   :ids, :scope and :broader-uri select as `concepts` does; `accept?`, when given, is a predicate
+   of a concept's key and stored map that further selects. The order is :uri (the default),
+   :oldest, :newest or :degree (most connected first, ties by key)."
+  [state {:keys [ids scope broader-uri order]} accept?]
+  (let [broader? (fn [key] (contains? (:broader (adjacency-entry (incident-views state key) key)) broader-uri))
+        entries (into [] (filter (fn [[[oid _ :as key] c]]
+                                   (and (or (nil? ids) (contains? ids oid))
+                                        (or (nil? scope) (= scope (:scope c)))
+                                        (or (nil? accept?) (accept? key c))
+                                        (or (nil? broader-uri) (broader? key)))))
+                      (:concepts state))]
+    (if (= :degree order)
+      (let [degrees (into {} (map (fn [[key _]] [key (degree state key)])) entries)]
+        (mapv key (sort-by (fn [[key _]] [(- (degrees key)) key]) entries)))
+      (mapv key (sort (ordering state order) entries)))))

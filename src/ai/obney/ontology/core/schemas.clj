@@ -322,19 +322,57 @@
 
    ::api/filters
    [:and
-    [:map [:ontology-id {:optional true} ::api/ontology-id]
+    [:map {:closed true} [:ontology-id {:optional true} ::api/ontology-id]
      [:ontology-ids {:optional true} [:and coll? [:seqable ::api/ontology-id]]]
      [:scope {:optional true} [:maybe ::api/scope]]
      [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
      [:class {:optional true} [:maybe ::api/nonblank-string]]
      [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+     [:exclude-classes {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
-     [:order {:optional true} [:maybe [:enum :uri :oldest :newest]]]
-     [:limit {:optional true} [:maybe pos-int?]]]
+     [:order {:optional true} [:maybe [:enum :uri :oldest :newest :degree]]]
+     [:limit {:optional true} [:maybe pos-int?]]
+     [:after {:optional true} ::api/nonblank-string]]
     [:fn {:error/message "supply at most one ontology selector"}
      #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]
     [:fn {:error/message "supply class or classes, not both"}
      #(not (and (some? (:class %)) (contains? % :classes)))]]
+
+   ::api/concept-count-selection
+   [:and
+    [:map {:closed true} [:ontology-id {:optional true} ::api/ontology-id]
+     [:ontology-ids {:optional true} [:and coll? [:seqable ::api/ontology-id]]]
+     [:scope {:optional true} [:maybe ::api/scope]]
+     [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
+     [:class {:optional true} [:maybe ::api/nonblank-string]]
+     [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+     [:exclude-classes {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
+     [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
+     [:group-by {:optional true} [:= :class]]]
+    [:fn {:error/message "supply at most one ontology selector"}
+     #(not (and (contains? % :ontology-id) (contains? % :ontology-ids)))]
+    [:fn {:error/message "supply class or classes, not both"}
+     #(not (and (some? (:class %)) (contains? % :classes)))]]
+
+   ::api/relationship-count-selection
+   [:map {:closed true}
+    [:property {:optional true} ::api/nonblank-string]
+    [:concept {:optional true} ::api/nonblank-string]
+    [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
+    [:direction {:optional true} [:enum :outgoing :incoming :both]]
+    [:transitive? {:optional true} :boolean]
+    [:group-by {:optional true} [:= :property]]]
+
+   ::api/summary-request
+   [:map {:closed true} [:top {:optional true} pos-int?]]
+
+   ::api/graph-summary
+   [:map {:closed true}
+    [:ontology-id :uuid] [:revision nat-int?] [:concept-count nat-int?]
+    [:instance-counts [:map-of :string nat-int?]]
+    [:relationship-counts [:map-of :string nat-int?]]
+    [:attribute-keys [:map-of :string [:vector [:or :keyword :string]]]]
+    [:most-connected [:vector [:map {:closed true} [:uri :string] [:label :string] [:class :string] [:degree nat-int?]]]]]
 
    ::api/relationship-selection
    [:map {:closed true}
@@ -342,7 +380,9 @@
     [:concept {:optional true} ::api/nonblank-string]
     [:concepts {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
     [:direction {:optional true} [:enum :outgoing :incoming :both]]
-    [:transitive? {:optional true} :boolean]]
+    [:transitive? {:optional true} :boolean]
+    [:limit {:optional true} pos-int?]
+    [:after {:optional true} ::api/nonblank-string]]
 
    ::api/neighbours-request
    [:map {:closed true}
@@ -359,7 +399,10 @@
     [:decay {:optional true} ::api/nonnegative-weight]
     [:max-depth {:optional true} nat-int?]
     [:min-activation {:optional true} ::api/nonnegative-weight]
-    [:max-results {:optional true} pos-int?]]
+    [:max-results {:optional true} pos-int?]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/hierarchy-request
    [:map {:closed true}
@@ -386,7 +429,10 @@
     [:max-concepts {:optional true} pos-int?]
     [:rank {:optional true} [:enum :activation]]
     [:decay {:optional true} ::api/nonnegative-weight]
-    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]]
+    [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/nonnegative-weight
    [:and number? [:fn {:error/message "must be finite and nonnegative"}
@@ -542,7 +588,10 @@
     [:weights {:optional true} [:map-of ::api/nonblank-string ::api/nonnegative-weight]]
     [:decay {:optional true} ::api/nonnegative-weight]
     [:max-depth {:optional true} nat-int?]
-    [:min-activation {:optional true} ::api/nonnegative-weight]]
+    [:min-activation {:optional true} ::api/nonnegative-weight]
+    [:default-weight {:optional true} ::api/nonnegative-weight]
+    [:score-path {:optional true} [:vector {:min 1} [:or :keyword ::api/nonblank-string]]]
+    [:default-score {:optional true} [:and number? [:fn {:error/message "must be finite"} #(Double/isFinite (double %))]]]]
 
    ::api/search-related-requirement
    [:and
@@ -564,6 +613,7 @@
    ::api/search-request
    [:map {:closed true} [:query-text {:optional true} [:maybe :string]]
     [:lexical-method {:optional true} [:maybe [:enum :overlap :bm25]]]
+    [:analyzer {:optional true} [:maybe [:enum :stemming]]]
     [:seed-uris {:optional true} [:maybe [:and coll? [:seqable ::api/nonblank-string]]]]
     [:limit {:optional true} pos-int?] [:max-depth {:optional true} nat-int?]
     [:weights {:optional true} [:map-of ::api/search-signal ::api/nonnegative-weight]]
@@ -637,6 +687,7 @@
              [:map [:concept-id :uuid] [:ontology-id :uuid] [:created-at :string]
               [:updated-at {:optional true} :string]
               [:entity-type {:optional true} [:or :string :keyword]]
+              [:degree {:optional true} nat-int?]
               [:broader [:set :string]] [:narrower [:set :string]] [:related [:set :string]]
               [:relations [:map-of :string [:set ::api/concept-key]]]])
 
@@ -754,6 +805,13 @@
    ::api/get-revision (signature [::api/context ::api/ontology-id] [:maybe ::api/revision])
    ::api/get-concepts [:function (signature [::api/context] [:vector ::api/concept])
                   (signature [::api/context ::api/filters] [:vector ::api/concept])]
+   ::api/count-concepts [:function (signature [::api/context] nat-int?)
+                         (signature [::api/context ::api/concept-count-selection] [:or nat-int? [:map-of :string nat-int?]])]
+   ::api/count-relationships [:function (signature [::api/context ::api/ontology-id] nat-int?)
+                              (signature [::api/context ::api/ontology-id ::api/relationship-count-selection]
+                                         [:or nat-int? [:map-of :string nat-int?]])]
+   ::api/summarize-graph [:function (signature [::api/context ::api/ontology-id] ::api/graph-summary)
+                          (signature [::api/context ::api/ontology-id ::api/summary-request] ::api/graph-summary)]
    ::api/get-concept (signature [::api/context ::api/ontology-id :uuid] [:maybe ::api/concept])
    ::api/get-concept-by-uri (signature [::api/context ::api/ontology-id ::api/nonblank-string] [:maybe ::api/concept])
    ::api/get-concept-map [:function (signature [::api/context] ::api/concept-map)

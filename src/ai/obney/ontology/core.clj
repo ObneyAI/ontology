@@ -5,6 +5,7 @@
             [ai.obney.ontology.core.errors :as errors]
             [malli.core :as m]
             [malli.util :as mu]
+            [ai.obney.ontology.core.analysis :as analysis]
             [ai.obney.ontology.core.index-layer :as index-layer]
             [ai.obney.ontology.core.operations :as operations]
             [clojure.string :as str]))
@@ -222,9 +223,17 @@
   (scoped ctx ontology-id #(operations/ontology-exists? ctx ontology-id)))
 (defn get-revision [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-revision ctx ontology-id)))
-(defn- with-concept-filters [ctx filters f]
+(def ^:private concept-selection-keys
+  #{:ontology-id :ontology-ids :scope :broader-uri :class :classes :exclude-classes :uris :order :limit :after})
+(def ^:private concept-count-keys (conj (disj concept-selection-keys :order :limit :after) :group-by))
+(defn- with-concept-filters
+  ([ctx filters f] (with-concept-filters ctx filters f concept-selection-keys))
+  ([ctx filters f allowed]
   (errors/call ctx
     #(do (request! filters)
+         (errors/reject-unsupported! filters allowed "concept selection")
+         (when (contains? filters :group-by)
+           (errors/require! (= :class (:group-by filters)) "Group-by must be :class"))
          (when (contains? filters :ontology-id) (ontology-id! (:ontology-id filters)))
          (when (contains? filters :ontology-ids)
            (errors/require! (coll? (:ontology-ids filters)) "Ontology IDs must be a collection")
@@ -240,9 +249,13 @@
            (errors/require! (coll? (:uris filters)) "URIs must be a collection")
            (doseq [uri (:uris filters)] (errors/require! (nonblank? uri) "URI must be a nonblank string")))
          (when (some? (:order filters))
-           (errors/require! (#{:uri :oldest :newest} (:order filters)) "Order must be :uri, :oldest or :newest"))
+           (errors/require! (#{:uri :oldest :newest :degree} (:order filters)) "Order must be :uri, :oldest, :newest or :degree"))
          (when (some? (:limit filters))
            (errors/require! (pos-int? (:limit filters)) "Limit must be a positive integer"))
+         (when (contains? filters :after)
+           (errors/require! (nonblank? (:after filters)) "After must be a cursor a read gave")
+           (errors/require! (or (contains? filters :ontology-id) (= 1 (count (:ontology-ids filters))))
+                            "A cursor pages the read of one ontology"))
          (when (some? (:class filters))
            (errors/require! (nonblank? (:class filters)) "Class must be a nonblank string"))
          (when (contains? filters :classes)
@@ -252,11 +265,15 @@
            (errors/require! (nil? (:class filters)) "Supply :class or :classes, not both"))
          (when (some? (:broader-uri filters))
            (errors/require! (nonblank? (:broader-uri filters)) "Broader URI must be a nonblank string"))
-         (f))))
+         (f)))))
 (defn get-concepts
   ([ctx] (get-concepts ctx {}))
   ([ctx filters]
    (with-concept-filters ctx filters #(operations/get-concepts ctx filters))))
+(defn count-concepts
+  ([ctx] (count-concepts ctx {}))
+  ([ctx selection]
+   (with-concept-filters ctx selection #(operations/count-concepts ctx selection) concept-count-keys)))
 (defn get-concept [ctx ontology-id concept-id]
   (scoped ctx ontology-id
     #(do (errors/require! (uuid? concept-id) "Concept ID must be a UUID")
@@ -269,11 +286,19 @@
   ([ctx] (get-concept-map ctx {}))
   ([ctx filters]
    (with-concept-filters ctx filters #(operations/get-concept-map ctx filters))))
-(defn- selection! [selection]
+(def ^:private relationship-selection-keys #{:property :concept :concepts :direction :transitive? :limit :after})
+(def ^:private relationship-count-keys (conj (disj relationship-selection-keys :limit :after) :group-by))
+(defn- selection! [selection allowed]
   (request! selection)
-  (errors/reject-unsupported! selection #{:property :concept :concepts :direction :transitive?} "relationship selection")
+  (errors/reject-unsupported! selection allowed "relationship selection")
+  (when (contains? selection :group-by)
+    (errors/require! (= :property (:group-by selection)) "Group-by must be :property"))
   (doseq [k [:property :concept] :when (contains? selection k)]
     (errors/require! (nonblank? (get selection k)) (str (name k) " must be a nonblank string")))
+  (when (contains? selection :limit)
+    (errors/require! (pos-int? (:limit selection)) "Limit must be a positive integer"))
+  (when (contains? selection :after)
+    (errors/require! (nonblank? (:after selection)) "After must be a cursor a read gave"))
   (when (contains? selection :concepts)
     (errors/require! (not (contains? selection :concept)) "Supply concept or concepts, not both")
     (errors/require! (and (coll? (:concepts selection)) (not (map? (:concepts selection)))
@@ -291,7 +316,24 @@
 (defn get-relationships
   ([ctx ontology-id] (scoped ctx ontology-id #(operations/get-relationships ctx ontology-id)))
   ([ctx ontology-id selection]
-   (scoped ctx ontology-id #(do (selection! selection) (operations/get-relationships ctx ontology-id selection)))))
+   (scoped ctx ontology-id #(do (selection! selection relationship-selection-keys)
+                                (operations/get-relationships ctx ontology-id selection)))))
+(defn count-relationships
+  ([ctx ontology-id] (scoped ctx ontology-id #(operations/count-relationships ctx ontology-id)))
+  ([ctx ontology-id selection]
+   (scoped ctx ontology-id #(do (selection! selection relationship-count-keys)
+                                (operations/count-relationships ctx ontology-id selection)))))
+(defn summarize-graph
+  ([ctx ontology-id] (scoped ctx ontology-id #(operations/summarize-graph ctx ontology-id)))
+  ([ctx ontology-id request]
+   (scoped ctx ontology-id #(do (request! request)
+                                (errors/reject-unsupported! request #{:top} "summary request")
+                                (when (contains? request :top)
+                                  (errors/require! (pos-int? (:top request)) "Top must be a positive integer"))
+                                (operations/summarize-graph ctx ontology-id request)))))
+(defn- finite-number? [x] (and (number? x) (Double/isFinite (double x))))
+(defn- finite-nonnegative? [x] (and (finite-number? x) (not (neg? x))))
+(defn- score-path? [x] (and (vector? x) (seq x) (every? #(or (keyword? %) (nonblank? %)) x)))
 (defn- traversal!
   "Validate a traversal request: a closed map of the allowed keys, with a concept (or seeds)."
   [request allowed]
@@ -315,6 +357,13 @@
   (doseq [k [:decay :min-activation] :when (contains? request k)]
     (errors/require! (let [x (k request)] (and (number? x) (Double/isFinite (double x)) (not (neg? x))))
                      (str (case k :decay "Decay" :min-activation "Minimum activation") " must be a finite nonnegative number")))
+  (when (contains? request :default-weight)
+    (errors/require! (finite-nonnegative? (:default-weight request)) "Default weight (:default-weight) must be a finite nonnegative number"))
+  (when (contains? request :score-path)
+    (errors/require! (score-path? (:score-path request)) "Score path (:score-path) must be a nonempty vector of keywords or nonblank strings"))
+  (when (contains? request :default-score)
+    (errors/require! (contains? request :score-path) "Default score (:default-score) needs a score path")
+    (errors/require! (finite-number? (:default-score request)) "Default score (:default-score) must be a finite number"))
   (when (contains? request :weights)
     (errors/require! (let [w (:weights request)]
                        (and (map? w) (every? nonblank? (keys w))
@@ -327,7 +376,7 @@
          (operations/neighbours ctx ontology-id request))))
 (defn expand [ctx ontology-id request]
   (scoped ctx ontology-id
-    #(do (traversal! request #{:seeds :properties :direction :weights :decay :max-depth :min-activation :max-results})
+    #(do (traversal! request #{:seeds :properties :direction :weights :decay :max-depth :min-activation :max-results :default-weight :score-path :default-score})
          (errors/require! (contains? request :seeds) "Expansion needs seeds")
          (operations/expand ctx ontology-id request))))
 (defn- closure-request [ctx ontology-id request f]
@@ -361,13 +410,13 @@
          (operations/paths ctx ontology-id request))))
 (defn subgraph [ctx ontology-id request]
   (scoped ctx ontology-id
-    #(do (traversal! request #{:seeds :properties :direction :max-depth :max-concepts :rank :decay :weights})
+    #(do (traversal! request #{:seeds :properties :direction :max-depth :max-concepts :rank :decay :weights :default-weight :score-path :default-score})
          (errors/require! (contains? request :seeds) "A subgraph needs seeds")
          (when (contains? request :rank)
            (errors/require! (= :activation (:rank request)) "Rank must be :activation"))
          (errors/require! (or (= :activation (:rank request))
-                              (not-any? (partial contains? request) [:decay :weights]))
-                          "Decay and weights are valid only with :rank :activation")
+                              (not-any? (partial contains? request) [:decay :weights :default-weight :score-path :default-score]))
+                          "Decay, weights and scoring are valid only with :rank :activation")
          (bounds! request [:max-concepts])
          (operations/subgraph ctx ontology-id request))))
 (defn get-contributions [ctx ontology-id]
@@ -401,13 +450,19 @@
                "a map of nonblank property to finite nonnegative number"]
      :decay [weight? "a finite nonnegative number"]
      :max-depth [nat-int? "a nonnegative integer"]
-     :min-activation [weight? "a finite nonnegative number"]}))
+     :min-activation [weight? "a finite nonnegative number"]
+     :default-weight [weight? "a finite nonnegative number"]
+     :score-path [#(and (vector? %) (seq %) (every? (fn [step] (or (keyword? step) (nonblank? step))) %))
+                  "a nonempty vector of keywords or nonblank strings"]
+     :default-score [#(and (number? %) (Double/isFinite (double %))) "a finite number"]}))
 
 (defn- graph-options! [options]
   (errors/require! (map? options) "Search :graph-options must be a map")
   (errors/reject-unsupported! options (set (keys graph-option-checks)) "search :graph-options")
   (doseq [[k v] options :let [[ok? expected] (graph-option-checks k)]]
-    (errors/require! (and (some? v) (ok? v)) (str "Search :graph-options " k " must be " expected))))
+    (errors/require! (and (some? v) (ok? v)) (str "Search :graph-options " k " must be " expected)))
+  (errors/require! (or (not (contains? options :default-score)) (contains? options :score-path))
+                   "Search :graph-options :default-score needs :score-path"))
 
 (defn- related-requirements! [requirements]
   (errors/require! (and (vector? requirements) (seq requirements) (every? map? requirements))
@@ -485,6 +540,10 @@
                             "On-signal-failure must be :fail or :partial"))
          (when (some? (:query-text request))
            (errors/require! (string? (:query-text request)) "Query text must be a string"))
+         (when (some? (:analyzer request))
+           (errors/require! (contains? analysis/names (:analyzer request))
+                            (str "Unknown analyzer " (pr-str (:analyzer request)) ": the analyzers are "
+                                 (str/join ", " (map pr-str (sort analysis/names))))))
          (when (some? (:lexical-method request))
            (errors/require! (#{:overlap :bm25} (:lexical-method request)) "Unknown lexical method"))
          (when (some? (:seed-uris request))

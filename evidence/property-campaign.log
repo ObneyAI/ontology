@@ -1,15 +1,15 @@
 
 Testing ai.obney.ontology.property-test
-retry-scopes {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 4784}
-canonical-choice {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 33}
-disjoint-import-order {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 2485}
-literal-roundtrip {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 479}
-search-reachability {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 1121}
-mutation-sequences {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 7887}
-source-versions {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 2307}
-resolution-scores {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 1181}
-metadata-scopes {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 6075}
-cross-ontology-views {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 9113}
+retry-scopes {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 5145}
+canonical-choice {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 34}
+disjoint-import-order {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 2867}
+literal-roundtrip {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 795}
+search-reachability {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 1277}
+mutation-sequences {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 9323}
+source-versions {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 2435}
+resolution-scores {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 1206}
+metadata-scopes {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 6511}
+cross-ontology-views {:seed 7, :num-tests 500, :pass? true, :time-elapsed-ms 9530}
 
 Ran 10 tests containing 10 assertions.
 0 failures, 0 errors.
