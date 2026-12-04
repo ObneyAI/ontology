@@ -529,7 +529,7 @@
    each selected from its ontology's one stable projection and carrying its policies: one
    check of the store for changes per ontology, whatever the number of concepts named."
   [ctx oids uris]
-  (let [named (distinct uris)]
+  (let [named (into [] (distinct) uris)]
     (reduce (fn [joined oid]
               (join-selections
                joined

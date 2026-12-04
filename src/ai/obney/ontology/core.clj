@@ -222,9 +222,12 @@
   (scoped ctx ontology-id #(operations/ontology-exists? ctx ontology-id)))
 (defn get-revision [ctx ontology-id]
   (scoped ctx ontology-id #(operations/get-revision ctx ontology-id)))
+(def ^:private concept-selection-keys
+  #{:ontology-id :ontology-ids :scope :broader-uri :class :classes :exclude-classes :uris :order :limit})
 (defn- with-concept-filters [ctx filters f]
   (errors/call ctx
     #(do (request! filters)
+         (errors/reject-unsupported! filters concept-selection-keys "concept selection")
          (when (contains? filters :ontology-id) (ontology-id! (:ontology-id filters)))
          (when (contains? filters :ontology-ids)
            (errors/require! (coll? (:ontology-ids filters)) "Ontology IDs must be a collection")

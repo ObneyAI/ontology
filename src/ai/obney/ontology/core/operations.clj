@@ -302,7 +302,7 @@
              properties (when property (conj (constraints/refinements s oid property) property))
              views (cond
                      concept (views-at (concept-views s [oid concept]) [oid concept] direction)
-                     concepts (->> (distinct concepts)
+                     concepts (->> (into [] (distinct) concepts)
                                    (mapcat #(views-at (concept-views s [oid %]) [oid %] direction))
                                    (reduce (fn [views view] (assoc views (state/edge-key view) view)) {})
                                    vals (sort-by state/edge-key) vec)

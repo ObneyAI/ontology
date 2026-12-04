@@ -322,12 +322,13 @@
 
    ::api/filters
    [:and
-    [:map [:ontology-id {:optional true} ::api/ontology-id]
+    [:map {:closed true} [:ontology-id {:optional true} ::api/ontology-id]
      [:ontology-ids {:optional true} [:and coll? [:seqable ::api/ontology-id]]]
      [:scope {:optional true} [:maybe ::api/scope]]
      [:broader-uri {:optional true} [:maybe ::api/nonblank-string]]
      [:class {:optional true} [:maybe ::api/nonblank-string]]
      [:classes {:optional true} [:and coll? [:seqable ::api/nonblank-string] [:fn {:error/message "must not be empty"} seq]]]
+     [:exclude-classes {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:uris {:optional true} [:and coll? [:seqable ::api/nonblank-string]]]
      [:order {:optional true} [:maybe [:enum :uri :oldest :newest]]]
      [:limit {:optional true} [:maybe pos-int?]]]
