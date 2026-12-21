@@ -224,3 +224,86 @@
               (is (= (o/get-concept base oid (:concept-id c))
                      (o/get-concept fresh oid (:concept-id c)))))))
         (finally (es/stop (:event-store base)) (when file (durable/cleanup file)))))))
+
+(deftest revision-reads-check-only-the-new-append
+  (h/with-context [base]
+    (is (= [] (o/list-ontologies base)))
+    (let [oid (h/graph base)
+          [ctx reads] (observed base)
+          revision #(o/get-revision ctx oid)]
+      (is (= 1 (revision)))
+      (is (nil? (o/get-revision (assoc ctx :tenant-id (random-uuid)) oid)))
+      (h/add! base oid "urn:first")
+      (reset! reads [])
+      (is (= 2 (revision)))
+      (is (= [:ontology/concept-created :grain/tx] (mapv :event/type (consumed reads))))
+      (reset! reads [])
+      (is (= [2 2 2] (repeatedly 3 revision)))
+      (is (every? :after (query-maps reads)))
+      (is (empty? (consumed reads)))
+      (h/add! base oid "urn:second")
+      (reset! reads [])
+      (is (= 3 (revision)))
+      (is (= [:ontology/concept-created :grain/tx] (mapv :event/type (consumed reads)))))))
+
+(deftest historical-and-live-projections-keep-independent-progress
+  (h/with-context [base]
+    (let [oid (h/graph base)
+          [ctx reads] (observed base)
+          snapshots (mapv (fn [uri]
+                            (h/add! base oid uri)
+                            (o/export-snapshot base oid))
+                          ["urn:first" "urn:second" "urn:third"])
+          revisions [2 3 nil]
+          read! #(o/export-snapshot ctx oid %)]
+      (is (= [1 2 3] (mapv (comp count :concepts) snapshots)))
+      (is (= snapshots (mapv read! revisions)))
+      (reset! reads [])
+      (let [go (promise)
+            requests (into revisions (reverse revisions))
+            jobs (mapv (fn [revision] (future @go (read! revision))) requests)]
+        (deliver go true)
+        (is (= (into snapshots (reverse snapshots))
+               (mapv #(deref % 10000 :timeout) jobs))))
+      (is (empty? (consumed reads)))
+      (is (not-any? #(and (:after %) (:as-of %)) (query-maps reads)))
+      (h/add! base oid "urn:fourth")
+      (is (= (subvec snapshots 0 2) (mapv read! [2 3])))
+      (is (= 5 (:revision (read! nil)))))))
+
+(defrecord StoreHandle [store]
+  esp/EventStore
+  (start [this] this) (stop [this] this)
+  (tenants [_] (es/tenants store))
+  (append [_ args] (es/append store args))
+  (read [_ query] (es/read store query)))
+
+(deftest equal-store-handles-retain-their-own-watermarks
+  (h/with-context [base]
+    (let [oid (h/graph base)
+          [ctx reads] (observed base)
+          a (->StoreHandle (:event-store ctx))
+          b (->StoreHandle (:event-store ctx))
+          revision #(o/get-revision (assoc ctx :event-store %) oid)]
+      (is (= a b))
+      (is (not (identical? a b)))
+      (is (= 1 (revision a)))
+      (reset! reads [])
+      (is (= 1 (revision b)))
+      (is (seq (consumed reads)))
+      (reset! reads [])
+      (is (= [1 1 1 1] (mapv revision [a b a b])))
+      (is (empty? (consumed reads))))))
+
+(deftest graph-selection-scopes-progress-without-multiplying-grain-metric-names
+  (h/with-context [ctx]
+    (let [a (h/graph ctx)
+          b (h/graph ctx)
+          model-names (atom [])
+          project rmp/p]
+      (h/add! ctx b "urn:second")
+      (with-redefs [rmp/p (fn [context args]
+                            (swap! model-names conj (:name args))
+                            (project context args))]
+        (is (= [1 2 1] (mapv #(o/get-revision ctx %) [a b a]))))
+      (is (= #{:ontology.graph/metadata} (set @model-names))))))

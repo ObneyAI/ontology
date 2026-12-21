@@ -231,7 +231,7 @@
         prior (or cached (get-in s [:requests [oid request-id]]))]
     (if prior
       (if (= request-hash (:request-hash prior))
-        {:command-result/events [] :command-result/data (:result prior)}
+        {:command-result/data (:result prior)}
         {::anom/category ::anom/conflict ::anom/message "Idempotency key reused with different payload"})
       (do
         (when oid (require-ontology! s oid))
@@ -240,8 +240,7 @@
           (fail! ::anom/conflict "Stale ontology revision"))
         (let [change (make-change s)]
           (if (contains? change :replay)
-            {:command-result/events []
-             :command-result/data (cond-> (:replay change)
+            {:command-result/data (cond-> (:replay change)
                                     (:request change) (vary-meta assoc ::original-request (:request change)))}
             (let [{:keys [type body result]} change
                   request-ontology-id oid

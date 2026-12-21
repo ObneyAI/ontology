@@ -129,6 +129,14 @@ clojure -J--add-opens=java.base/java.nio=ALL-UNNAMED \
 
 Pass the started cache as `:cache` and a stable `:ontology/store-id` alongside the event store and tenant ID. Keep the store ID across restarts of the same event store and change it when replacing that store. Omitting the ID isolates the cache to the current event store instance. Stop the cache with `(kv/stop cache)` at shutdown.
 
+### Upgrading Grain
+
+Use the same Grain revision as the library’s `deps.edn` for both the core and the event store. Hosts that omit `:cache` can still use the in-process read cache. A custom Grain KV store must implement `read-snapshot` so a read sees a consistent set of values.
+
+Grain now uses different keys for scoped projections. Existing events stay in place. Each projection rebuilds from its matching events on first access, which can take longer. Allow room for both sets of keys if you reuse an existing cache directory. Keep the same started store and cache objects across calls to reuse in-process progress.
+
+A successful retry returns its original result without appending a transaction marker. Code calling Grain’s command processor directly can receive a result without the optional `:command-result/events` key on replay. Prepared host batches still carry their event vectors and guards.
+
 ## Commit graph and application events together
 
 Use `ai.obney.ontology.grain/prepare-vocabulary` when a host command must commit a graph change and its own events atomically. Supply an `:ontology` definition with a stable `:request-id`, a vector of `:concepts`, and a vector of `:relationships` with endpoints identified by URI.

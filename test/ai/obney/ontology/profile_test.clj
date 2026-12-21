@@ -57,3 +57,9 @@
           (is (contains? names :ai.obney.grain.event-store-sqlite-v3.core/append))
           (is (contains? names :ai.obney.grain.event-store-sqlite-v3.core/write-transaction)))
         (is (= 1 (count (:measurements result))))))))
+
+(deftest duration-metrics-are-not-child-spans
+  (let [metric (assoc (event "read" "root" :metric/metric 10 nil) :metric/name "EventReadDuration")]
+    (is (not (profile/timed-span? metric)))
+    (is (profile/timed-span? (assoc metric :mulog/outcome :ok)))
+    (is (profile/timed-span? (assoc metric :mulog/outcome :error)))))
