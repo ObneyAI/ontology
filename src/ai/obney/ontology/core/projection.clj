@@ -8,28 +8,17 @@
 
 (def projection-generation
   "Raise it whenever any reducer's output changes, so a projection cached by an earlier lib is
-   never read by a later one. It is part of every projection's cache name."
+   never read by a later one. It is part of every projection's cache scope."
   7)
 
 (def ^:private no-l2
   (reify kv/KVStore
     (start [this] this) (stop [this] this)
+    (read-snapshot [_ f] (f (constantly nil)))
     (get! [_ _] nil) (put! [_ _] nil) (put-batch! [_ _] nil)))
-(defonce ^:private stores (java.util.WeakHashMap.))
+(defonce ^:private sources (atom []))
 (defonce ^:private locks (vec (repeatedly 128 #(Object.))))
-(defn- store-key [ctx]
-  (or (:ontology/store-id ctx)
-      (locking stores
-        (or (.get stores (:event-store ctx))
-            (let [key (random-uuid)] (.put stores (:event-store ctx) key) key)))))
-(defn- canonical [x]
-  (cond (map? x) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2))) (map (fn [[k v]] [k (canonical v)]) x))
-        (set? x) (vec (sort-by pr-str (map canonical x)))
-        (sequential? x) (mapv canonical x)
-        :else x))
-(defn- digest [x]
-  (format "%064x" (java.math.BigInteger. 1 (.digest (java.security.MessageDigest/getInstance "SHA-256")
-                                                 (.getBytes (pr-str (canonical x)) "UTF-8")))))
+
 (defn authorize! [ctx]
   (when-not (:tenant-id ctx)
     (throw (ex-info "A tenant-id is required" {:cognitect.anomalies/category :cognitect.anomalies/forbidden}))))
@@ -71,35 +60,68 @@
                       (conj markers marker) (conj kept event))
         :else (vec (sort-by :event/id by-id (into kept markers)))))))
 
-(defn- bounded-store [store bound]
+(defn- projection-query
+  "Grain adds :after when a projection is warm. Carry the upper bound
+   separately to the ontology adapter so each backing read uses only one
+   of :after and :as-of. The original queries still identify the projection."
+  [queries]
+  (let [selection (mapv #(if-let [bound (:as-of %)]
+                           (assoc (dissoc % :as-of) ::through bound)
+                           %) queries)]
+    (if (= 1 (count selection)) (first selection) selection)))
+
+(defn- projection-store [^java.lang.ref.WeakReference source]
   (reify event-protocol/EventStore
     (start [this] this) (stop [this] this)
-    (tenants [_] (es/tenants store))
-    (append [_ args] (es/append store args))
+    (tenants [_] (es/tenants (.get source)))
+    (append [_ args] (es/append (.get source) args))
     (read [_ query]
-      (let [bounded #(cond-> % bound (assoc :as-of bound))]
+      (let [store (.get source)
+            bounded #(if-let [id (::through %)] (assoc (dissoc % ::through) :as-of id) %)]
         (if (and (vector? query) (some marker-query? query))
           (let [queries (mapv bounded (remove marker-query? query))]
             (with-append-markers store (:tenant-id (first queries)) (into [] (read-bounded store queries))))
           (read-bounded store (if (vector? query) (mapv bounded query) (bounded query))))))))
 
+(defn- backing-store [entry]
+  (.get ^java.lang.ref.WeakReference (:source entry)))
+
+(defn- projection-source
+  "Grain owns a projection by store and cache identity. Reuse one adapter
+   per backing store, even when distinct store records compare equal.
+   Retire closed stores on the next registration without retaining them."
+  [store]
+  (let [find-owner #(some (fn [entry] (when (identical? store (backing-store entry)) entry)) @sources)]
+    (or (find-owner)
+        (locking sources
+          (or (find-owner)
+              (let [ref (java.lang.ref.WeakReference. store)
+                    entry {:source ref :adapter (projection-store ref) :id (random-uuid)}]
+                (reset! sources (into [entry] (filter backing-store) @sources))
+                entry))))))
+
 (defn project
-  "Serialize updates to a store- and tenant-qualified Grain projection. The cache
-   namespace isolates this layout from previously persisted version-1 entries."
+  "Grain adds tenant identity to the cache scope. Keep the model name
+   stable for metrics and isolate progress by store, projection generation,
+   query and options."
   ([ctx model queries] (project ctx model queries {}))
   ([ctx model queries options]
    (authorize! ctx)
    (if (empty? queries) {}
        (let [{:keys [reducer-fn version]} (get (rmp/global-read-model-registry) model)
              _ (when-not reducer-fn (throw (ex-info "Unknown ontology projection" {:model model})))
-             name (str "ontology-projections/" model "/" (digest [projection-generation (store-key ctx) (:tenant-id ctx) queries options]))
-             lock (nth locks (mod (hash name) (count locks)))
+             store (:event-store ctx)
+             {:keys [id adapter]} (projection-source store)
+             scope [projection-generation (or (:ontology/store-id ctx) id) queries options]
+             lock (nth locks (mod (hash [(:tenant-id ctx) model scope]) (count locks)))
              reducer (if (seq options)
                        (fn [s e] (reducer-fn s (assoc e :projection/options options
                                                      :projection/concept-key (:concept-key options))))
                        reducer-fn)]
-         (locking lock
-           (rmp/p (assoc ctx :cache (or (:cache ctx) no-l2) :event-store (bounded-store (:event-store ctx) (:as-of (first queries))))
-                  {:name name :version version :f reducer :query (let [live (mapv #(dissoc % :as-of) queries)]
-                                                                            (if (= 1 (count live)) (first live) live))
-                   :scope {:queries queries :options options} :l1-ttl-ms 0}))))))
+         (try
+           (locking lock
+             (rmp/p (assoc ctx :cache (or (:cache ctx) no-l2) :event-store adapter)
+                    {:name model :version version :f reducer
+                     :query (projection-query queries)
+                     :scope scope :l1-ttl-ms 0}))
+           (finally (java.lang.ref.Reference/reachabilityFence store)))))))

@@ -35,6 +35,7 @@
       (start [this] this)
       (stop [this] this)
       (get! [_ {:keys [k]}] (get @data (k* k)))
+      (read-snapshot [_ f] (let [view @data] (f (fn [{:keys [k]}] (get view (k* k))))))
       (put! [_ {:keys [k v]}] (swap! data assoc (k* k) v) nil)
       (put-batch! [_ {:keys [entries]}] (doseq [{:keys [k v]} entries] (swap! data assoc (k* k) v)) nil))))
 

@@ -21,6 +21,7 @@
       (start [this] this)
       (stop [this] this)
       (get! [_ {:keys [k]}] (get @data (key-name k)))
+      (read-snapshot [_ f] (let [view @data] (f (fn [{:keys [k]}] (get view (key-name k))))))
       (put! [_ {:keys [k v]}] (swap! data assoc (key-name k) v) (swap! written + (size v)) nil)
       (put-batch! [_ {:keys [entries]}]
         (doseq [{:keys [k v]} entries] (swap! data assoc (key-name k) v) (swap! written + (size v)))

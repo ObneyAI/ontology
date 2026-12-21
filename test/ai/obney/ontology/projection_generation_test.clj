@@ -25,6 +25,7 @@
      :store (reify kv/KVStore
               (start [this] this) (stop [this] this)
               (get! [_ {:keys [k]}] (let [k (key-name k) v (get @data k)] (when v (swap! hits conj k)) v))
+              (read-snapshot [_ f] (let [view @data] (f (fn [{:keys [k]}] (let [k (key-name k) v (get view k)] (when v (swap! hits conj k)) v)))))
               (put! [_ {:keys [k v]}] (let [k (key-name k)] (swap! data assoc k v) (swap! written conj k)) nil)
               (put-batch! [_ {:keys [entries]}]
                 (doseq [{:keys [k v]} entries] (let [k (key-name k)] (swap! data assoc k v) (swap! written conj k))) nil))}))

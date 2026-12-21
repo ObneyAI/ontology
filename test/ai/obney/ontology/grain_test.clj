@@ -42,3 +42,22 @@
         (is (= 2 (graph/get-revision ctx graph-id))))
       (is (h/anomaly? (grain/prepare-vocabulary ctx (assoc-in request [:ontology :name] "Another payload"))))
       (is (h/anomaly? (grain/prepare-vocabulary (dissoc ctx :tenant-id) request))))))
+
+(deftest retrying-a-creation-does-not-append-a-transaction-marker
+  (h/with-context [ctx]
+    (let [oid (h/graph ctx)
+          request (assoc (h/concept "urn:retried") :concept-id (random-uuid) :request-id (random-uuid))
+          create! #(graph/create-concept! ctx oid %)
+          head #(es/head (:event-store ctx) (:tenant-id ctx))
+          created (h/ok! (create! request))
+          before (head)]
+      (is (uuid? before))
+      (is (= created (create! request)))
+      (is (= before (head)))
+      (is (= created (create! (assoc request :request-id (random-uuid)))))
+      (is (= before (head)))
+      (is (= 2 (:revision created) (graph/get-revision ctx oid)))
+      (is (= (:concept-id created) (:concept-id (graph/get-concept-by-uri ctx oid "urn:retried"))))
+      (let [batch (grain/prepare ctx [[:create-concept (assoc request :ontology-id oid)]])]
+        (is (= [] (:command-result/events batch)))
+        (is (fn? (get-in batch [:command-result/cas :predicate-fn])))))))

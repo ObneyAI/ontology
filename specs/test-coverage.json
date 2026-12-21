@@ -992,6 +992,10 @@
     "prose.ScopedIncrementalReads": {
       "tests": [
         "ai.obney.ontology.structural-test/point-streams-use-grain-and-incremental-watermarks",
+        "ai.obney.ontology.structural-test/revision-reads-check-only-the-new-append",
+        "ai.obney.ontology.structural-test/historical-and-live-projections-keep-independent-progress",
+        "ai.obney.ontology.structural-test/equal-store-handles-retain-their-own-watermarks",
+        "ai.obney.ontology.structural-test/graph-selection-scopes-progress-without-multiplying-grain-metric-names",
         "ai.obney.ontology.structural-test/parent-streams-track-removed-and-added-edges",
         "ai.obney.ontology.structural-test/contributions-tag-changes-without-tagging-unchanged-snapshot-records",
         "ai.obney.ontology.structural-test/relationships-ignore-label-only-events",
@@ -1311,6 +1315,7 @@
         "ai.obney.ontology.identity-test/caller-chosen-concept-identifier-is-honoured",
         "ai.obney.ontology.identity-test/generated-identifiers-remain-the-default",
         "ai.obney.ontology.identity-test/same-identifier-and-request-replays-the-original-result",
+        "ai.obney.ontology.grain-test/retrying-a-creation-does-not-append-a-transaction-marker",
         "ai.obney.ontology.identity-test/same-identifier-and-definition-under-a-new-request-replays",
         "ai.obney.ontology.identity-test/chosen-identifier-is-never-a-request-identifier",
         "ai.obney.ontology.identity-test/identifier-of-a-deleted-or-merged-concept-is-not-reused",

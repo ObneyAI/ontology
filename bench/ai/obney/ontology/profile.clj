@@ -26,6 +26,12 @@
           (select-keys event exported-keys)
           [:mulog/trace-id :mulog/parent-trace :mulog/root-trace]))
 
+(defn timed-span?
+  "Grain also emits duration metrics for work already timed by a trace.
+   Only trace spans report an outcome and have exclusive time."
+  [event]
+  (and (some? (:mulog/duration event)) (contains? event :mulog/outcome)))
+
 (defn collector [run-id samples]
   (let [events (atom []) complete (promise) inbox (buffer/agent-buffer 10000)
         p (reify publisher/PPublisher
@@ -33,7 +39,7 @@
             (publish-delay [_] 50)
             (publish [_ buf]
               (let [batch (->> (buffer/items buf) (map second)
-                               (filter #(and (= run-id (:profile/run-id %)) (:mulog/duration %)))
+                               (filter #(and (= run-id (:profile/run-id %)) (timed-span? %)))
                                (mapv sanitize))
                     all (swap! events into batch)]
                 (when (= samples (count (filter #(= root-name (:mulog/event-name %)) all)))
